@@ -8,12 +8,15 @@ a call. Every model sentence passes an output filter before it is spoken.
 """
 from __future__ import annotations
 
+import logging
 import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import companion, config, db, llm, rules, safety
+from . import companion, config, db, llm, memory, rules, safety
 from .rules import normalize
+
+log = logging.getLogger("rafik.conversation")
 
 TZ = ZoneInfo(config.TIMEZONE)
 
@@ -62,6 +65,41 @@ T = {
         "route_oral": "",
     },
     "fr": {
+        "taper_new_stage": "Une nouvelle étape commence aujourd'hui, la dose change par rapport à hier: c'était {prev} {unit}.",
+        "taper_none": "Votre plan ne prévoit pas d'étape de {med} pour aujourd'hui, je ne peux donc pas vous donner la dose. Appelez votre médecin avant de le prendre. Je l'ai signalé à votre équipe soignante.",
+        "ask_taken": "L'avez-vous pris?",
+        "taken_ok": ["Parfait, c'est noté.", "Très bien, je l'ai noté.", "Bravo, c'est noté.", "Chouf, j'ai noté que c'est pris."],
+        "ask_site": "À quel endroit avez-vous fait l'injection?",
+        "site_logged": "Merci, j'ai noté {site}. Selon votre rotation, la prochaine fois: {next}.",
+        "site_same": "Vous avez déjà utilisé {site} la dernière fois. Votre plan demande de changer de site à chaque fois pour protéger la peau; la prochaine fois: {next}.",
+        "site_unclear": "Je n'ai pas compris l'endroit. Vos sites de rotation sont: {sites}. Lequel avez-vous utilisé?",
+        "not_taken": "D'accord. Votre plan dit: {missed}. Je le note pour votre équipe soignante.",
+        "later": ["D'accord. Je vous rappelle dans environ 15 minutes.", "Pas de problème, je vous rappelle dans 15 minutes.", "Bon, prenez votre temps. Je vous appelle dans 15 minutes."],
+        "unclear_taken": ["Pardon, je n'ai pas compris. Avez-vous pris votre {med}? Vous pouvez dire oui, non, ou plus tard.", "Désolé, je n'ai pas compris. Avez-vous pris votre {med}? Oui, non, ou plus tard?"],
+        "ask_anything": ["Y a autre chose que vous voulez me dire?", "Quelque chose d'autre à l'esprit avant de finir?", "Est-ce qu'y a autre chose à dire?"],
+        "bye": ["Saha brouk, {name}. Je vous rappelle plus tard. Bonne fin de journée!", "Chouf alik, {name}. Je vous laisse profiter de votre jour. A bientôt!", "Mnt7ab bach n'alik, {name}. Dzayr tchouf fik.", "Khalli fik rou7, {name}. Je reviens plus tard. Bye for now!"],
+        "checkin_intro": ["Je vous appelle pour prendre de vos nouvelles. Comment vous sentez-vous aujourd'hui?", "Je pensais à vous. Comment ça va aujourd'hui?", "Comment se passe votre jour?", "Comment ça va aujourd'hui vraiment?"],
+        "ask_fatigue": "De 0 à 10, quel est votre niveau de fatigue aujourd'hui? 0, pas du tout; 10, épuisé.",
+        "ask_pain": "De 0 à 10, quel est votre niveau de douleur ou de raideur aujourd'hui?",
+        "ask_mood": "Et votre moral, de 0 à 10, 10 étant très bien?",
+        "ask_sleep": "Comment avez-vous dormi cette nuit, de 0 à 10?",
+        "ask_day": ["Parlez-moi un peu de votre journée. Qu'avez-vous fait?", "Donc, quoi de neuf aujourd'hui?", "Qu'avez-vous fait pendant votre journée?"],
+        "ask_glucose": "Avez-vous mesuré votre glycémie aujourd'hui? Si oui, quelle valeur, avec l'unité?",
+        "ask_glucose_unit": "C'était {value} en milligrammes par décilitre, en grammes par litre, ou en millimoles?",
+        "glucose_logged": "Merci, j'ai noté {value} {unit}.",
+        "glucose_low": "Cette valeur est sous 70 milligrammes par décilitre, c'est une hypoglycémie.",
+        "glucose_high": "Cette valeur dépasse le seuil d'alerte fixé par votre médecin, je l'ai signalée à votre équipe soignante.",
+        "score_unclear": ["Pardon, pouvez-vous me donner un chiffre de 0 à 10?", "Juste un chiffre de 0 à 10, ce qui vous semble juste."],
+        "lunch_intro": "C'est bientôt l'heure du déjeuner! Qu'allez-vous manger aujourd'hui?",
+        "lunch_unknown": "Ça a l'air bon. Je ne trouve pas ce plat dans ma liste; si vous pouvez, prenez votre assiette en photo dans l'application RAFIK et je la vérifierai selon votre plan.",
+        "lunch_photo": "Si vous voulez, prenez votre assiette en photo dans l'application et je regarderai de plus près.",
+        "according": "D'après votre plan: ",
+        "chat_default": "Merci de m'avoir raconté ça. C'est noté.",
+        "question_for_doctor": "C'est une bonne question pour votre médecin. Je l'ai ajoutée aux notes pour votre prochaine visite.",
+        "route_injection": " en injection",
+        "route_oral": "",
+    },
+    "fr": {
         "hello": ["Bonjour {name}, c'est RAFIK.", "{greet} {name}, c'est RAFIK.", "Salut {name}, RAFIK à l'appareil."],
         "pill_intro": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, comme l'a prescrit {prescriber}.",
         "pill_intro_unconfirmed": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, selon le plan que vous avez saisi. Votre médecin ne l'a pas encore confirmé.",
@@ -104,7 +142,21 @@ T = {
 }
 
 
-GREET = {"en": ["Good morning", "Good afternoon", "Good evening"], "fr": ["Bonjour", "Bon après-midi", "Bonsoir"]}
+GREET = {"en": ["Good morning", "Good afternoon", "Good evening"], "fr": ["Bonjour", "Bon après-midi", "Bonsoir"], "ar": ["Sbah el khir", "Sbah el 9ar"]}
+
+NUM_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "zéro": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7, "huit": 8, "neuf": 9, "dix": 10,
+    "wa7ed": 1, "wahed": 1, "wahdi": 1, "wahdy": 1, "zouz": 2, "thletha": 3, "arb3a": 4, "khamsa": 5, "setta": 6, "sab3a": 7, "thmanya": 8,
+    "tes3a": 9, "3achra": 10,
+}
+
+YES = ["yes", "yeah", "yep", "i did", "done", "taken", "i took", "already", "of course", "oui", "deja", "je l'ai pris",
+       "c'est fait", "bien sur", "ey", "ih", "eyh", "na3am", "kahaw", "chrebtou", "khdhitou", "drabtha", "na7"]
+NEG = ["not yet", "didn't", "did not", "haven't", "have not", "forgot", "pas encore", "oublie", "pas pris",
+       "mazelt", "nsit", "ma khdhitech", "ma chrebtech", "ma drabtech", "mhach"]
+NO = ["no", "nope", "non", "la2", "laazek"] + NEG
+LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed", "mleh", "kal", "bella"]
 
 
 def _greet(lang: str) -> str:
@@ -130,11 +182,11 @@ def v(call: dict, key: str, **kw) -> str:
 # Understanding answers (offline rules first, Claude when available)
 # --------------------------------------------------------------------------
 YES = ["yes", "yeah", "yep", "i did", "done", "taken", "i took", "already", "of course", "oui", "deja", "je l'ai pris",
-       "c'est fait", "bien sur", "ey", "ih", "eyh", "na3am", "kahaw", "chrebtou", "khdhitou", "drabtha"]
+       "c'est fait", "bien sur", "ey", "ih", "eyh", "na3am", "kahaw", "chrebtou", "khdhitou", "drabtha", "na7"]
 NEG = ["not yet", "didn't", "did not", "haven't", "have not", "forgot", "pas encore", "oublie", "pas pris",
-       "mazelt", "nsit", "ma khdhitech", "ma chrebtech", "ma drabtech"]
-NO = ["no", "nope", "non", "la2"] + NEG
-LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed"]
+       "mazelt", "nsit", "ma khdhitech", "ma chrebtech", "ma drabtech", "mhach"]
+NO = ["no", "nope", "non", "la2", "laazek"] + NEG
+LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed", "mleh", "kal", "bella"]
 
 NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -346,6 +398,7 @@ def patient_facts(patient: dict, call: dict | None = None) -> str:
         topics = (call.get("state") or {}).get("topics") or []
         if topics:
             facts.append("Topics in this call so far: " + ", ".join(topics) + ".")
+    facts.extend(memory.for_prompt(patient))
     return "\n".join("- " + f for f in facts) or "- Nothing special."
 
 
@@ -858,6 +911,7 @@ SCORE_REACT = {
            "pain_high": ["Je suis désolé, c'est beaucoup. Je l'ai noté."], "pain_low": ["Bien, les articulations sont plus calmes."],
            "mood_high": ["Super, ça me fait plaisir."], "mood_mid": ["D'accord, une journée moyenne."],
            "sleep_low": ["Une nuit difficile, alors. Je suis désolé."], "sleep_high": ["Bien dormir, c'est précieux."]},
+    "ar": {"fatigue_high": ["Haja l 3a7la l 7mira."], "fatigue_low": ["9a3la l nhar."], "pain_high": ["Zra9et, zidi l3laa."], "pain_low": ["9a9a l articulations."], "mood_high": ["Choufich tamarin."], "mood_mid": ["N7a moyen."], "sleep_low": ["Nuit difficile."], "sleep_high": ["Nuit d'argoub."]},
 }
 
 
@@ -1052,10 +1106,24 @@ def _finish_checkin(call, patient) -> list[str]:
     return [v(call, "ask_anything")]
 
 
-def end_call(call: dict, reason: str = "hangup") -> None:
-    if call["status"] in ("ended", "missed"):
+def _remember(call: dict, patient: dict) -> None:
+    """Extract non-clinical memories once, after the call. Never blocks safety."""
+    st = call.get("state") or {}
+    if st.get("memory_done"):
         return
+    st["memory_done"] = True
+    try:
+        memory.extract(call, patient)
+    except Exception:  # noqa: BLE001
+        log.exception("memory extraction failed")
+
+
+def end_call(call: dict, reason: str = "hangup") -> None:
     patient = db.get_patient(call["patient_id"])
+    if call["status"] in ("ended", "missed"):
+        if patient:
+            _remember(call, patient)
+        return
     st = call.get("state") or {}
     if call["context"]["kind"] == "checkin" and st.get("scores") is not None and patient:
         _save_checkin(call, patient)
@@ -1066,6 +1134,8 @@ def end_call(call: dict, reason: str = "hangup") -> None:
                 _log_dose(call, patient, med, "unconfirmed", {"reason": reason})
     call["status"] = "ended"
     call["ended_at"] = db.now_iso()
+    if patient:
+        _remember(call, patient)
     db.save_call(call)
 
 
