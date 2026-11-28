@@ -555,6 +555,34 @@ function renderCare() {
     h("div", { class: "chips left" },
       h("button", { class: "chip", onclick: () => startCall("pill") }, icon("pill", 16), "Medicine call now"),
       h("button", { class: "chip", onclick: () => startCall("lunch") }, icon("plate", 16), "Lunch call now"))));
+  body.append(h("button", { class: "row-card", onclick: openMemories },
+    h("span", { class: "badge-ic blue" }, icon("spark")),
+    h("span", { class: "grow" }, h("div", { class: "t" }, "What Rafik remembers"), h("div", { class: "s" }, "Learned from your calls — you can remove anything")),
+    icon("chevron")));
+}
+
+// ---------- What Rafik remembers ----------
+async function openMemories() {
+  const r = await api(`/api/patients/${ME.id}/memories`);
+  const box = h("div", {},
+    h("h2", { style: "margin:0 0 6px" }, "What Rafik remembers"),
+    h("div", { class: "muted", style: "margin-bottom:14px" }, "Only everyday things you told him — never medical details. Remove anything that is wrong."));
+  if (!r.memories.length) box.append(h("div", { class: "muted" }, "Nothing yet. After a call, the little things you share will appear here."));
+  for (const m of r.memories) {
+    box.append(h("div", { class: "medrow" },
+      h("div", { style: "flex:1;min-width:0" }, h("div", {}, m.text),
+        h("div", { class: "muted" }, m.status === "proposed" ? "Is this right?" : m.category.replace("_", " "))),
+      m.status === "proposed" ? h("button", { class: "chip", onclick: async () => {
+        await api(`/api/patients/${ME.id}/memories/${m.id}`, { method: "POST", json: { status: "confirmed" } });
+        openMemories();
+      } }, "Yes") : null,
+      h("button", { class: "chip", onclick: async () => {
+        await api(`/api/patients/${ME.id}/memories/${m.id}`, { method: "DELETE" });
+        toast("Forgotten"); openMemories();
+      } }, "Forget")));
+  }
+  box.append(h("button", { class: "btn quiet", onclick: closeSheet }, "Close"));
+  sheet(box);
 }
 
 // ---------- Reports ----------
