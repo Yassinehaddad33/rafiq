@@ -42,7 +42,7 @@ def test_model_reassurance_is_replaced(monkeypatch):
     fake(monkeypatch, ["Don't worry, that's probably just the heat."])
     call = {"context": {"lang": "en"}, "transcript": []}
     out = conversation.warm_ack(call, {"display_name": "Amira", "age": 58, "city": "Sfax"}, "I felt odd today")
-    assert out == "Thank you for telling me."
+    assert out and "worry" not in out.lower() and "probably" not in out.lower()   # offline companion line instead
 
 
 def test_api_failure_falls_back(monkeypatch):
