@@ -6,6 +6,21 @@
 <meta name="theme-color" content="#f5eee2">
 <title>Rafik · your caring companion</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Rafik"><meta name="apple-mobile-web-app-capable" content="yes">
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const langEl = document.querySelector('html');
+  try {
+    const resp = await api('/api/me');
+    const lang = resp.language || 'en';
+    langEl.setAttribute('lang', lang);
+    if (lang === 'ar') {
+      langEl.setAttribute('dir', 'rtl');
+    }
+  } catch (e) {
+    // if we can't reach the API, just keep LTR default
+  }
+});
+</script>
 <link rel="stylesheet" href="/static/mobile.css">
 </head>
 <body>
@@ -152,5 +167,23 @@
 <script src="/static/common.js"></script>
 <script src="/static/icons.js"></script>
 <script src="/static/patient.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Detect patient language from API and set dir/ lang attributes
+  fetch('/api/me', {credentials: 'same-origin'})
+    .then(response => response.json())
+    .then(data => {
+      const html = document.documentElement;
+      const lang = data.language || 'en';
+      html.setAttribute('lang', lang);
+      html.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    })
+    .catch(err => {
+      // Fallback to English LTR if API fails
+      document.documentElement.setAttribute('lang', 'en');
+      document.documentElement.setAttribute('dir', 'ltr');
+    });
+});
+</script>
 </body>
 </html>

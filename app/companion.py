@@ -90,6 +90,32 @@ STRONG = ["lonely", "low", "anxious", "angry"]
 ORDER = ["lonely", "low", "anxious", "angry", "moody", "sleep_bad", "tired", "pain", "diet", "appetite", "mild_low",
          "football", "activity", "food", "family", "work", "weather", "good", "okay"]
 
+# Derja emotional keywords (Tunisian Arabic, Latin script)
+DERJA_LEX = {
+    "lonely": ["wahdi", "wa7di", "isolation", "wahd", "seul", "seule", "alone", "isolated", "seul(e)"],
+    "low": ["s5an", "21bayech nhar", "disappointed", "fed up", "ras le bol", "tired", "fed up", "mcharr3", "m3asse9"],
+    "anxious": ["stressed", "angoisse", "angoissee", "on edge", "m9ala9", "mqala9", "scared", "afraid", "panik"],
+    "angry": ["en colere", "agace", "agacee", "frustrated", "ma9hour", "mte9le9", "annoyed", "irritable"],
+    "sleep_bad": ["mal dormi", "ma r9adtech", "ma rgadtech", "insomnia", "woke up at", "kept waking"],
+    "tired": ["fatigue", "epuise", "crevee", "ta3ban", "t3ab", "worn out", "drained"],
+    "pain": ["raide", "youja3ni", "yewja3ni", "douleur", "j'ai mal", "stiff"],
+    "good": ["marrifach", "9a9", "super", "bien", "marrant"],
+    "okay": ["ca va", "labes", "hamdoulah", "el hamdoulah", "normal", "al hamdoulah"],
+}
+
+# Derja emotional valence keywords (Tunisian Arabic, Latin script)
+DERJA = {
+    "lonely": ["wahdi", "wa7di", "isolation", "wahd", "seul", "seule", "alone", "isolated", "seul(e)"],
+    "low": ["s5an", "21bayech nhar", "disappointed", "fed up", "ras le bol", "tired", "fed up", "mcharr3", "m3asse9"],
+    "anxious": ["stressed", "angoisse", "angoissee", "on edge", "m9ala9", "mqala9", "scared", "afraid", "panik"],
+    "angry": ["en colere", "agace", "agacee", "frustrated", "ma9hour", "mte9le9", "annoyed", "irritable"],
+    "sleep_bad": ["mal dormi", "ma r9adtech", "ma rgadtech", "insomnia", "woke up at", "kept waking"],
+    "tired": ["fatigue", "epuise", "crevee", "ta3ban", "t3ab", "worn out", "drained"],
+    "pain": ["raide", "youja3ni", "yewja3ni", "douleur", "j'ai mal", "stiff"],
+    "good": ["marrifach", "9a9", "super", "bien", "marrant"],
+    "okay": ["ca va", "labes", "hamdoulah", "el hamdoulah", "normal", "al hamdoulah"],
+}
+
 
 def _has(n: str, phrase: str) -> bool:
     p = normalize(phrase)
@@ -182,7 +208,98 @@ EN = {
     "default": ["Ah, I see.", "Oh, that's nice.", "Mm, I hear you.", "Thanks for telling me, {name}.", "Really? Tell me.",
                 "I like hearing about your day."],
 }
-EN_COND = {
+AR = {
+    "lonely": ["Ana wahdi, {name}. C'est lourd, mais merci m3andich l3talik.",
+                "Alone hurts. Thank you for trusting me with that."],
+    "low": ["Ana s5an, {name}. C'est okay de ne pas aller bien.",
+            "I hear you. It's heavy today. Merci m3andich l'honnêteté."],
+    "anxious": ["Zew9et, {name}. L'inquiétude s'assied sur votre poitrine toute la journée.",
+                "I can hear the worry in that. It makes sense to feel that way."],
+    "angry": ["Z8al, {name}. Vous avez le droit d'être frustré.",
+              "I'd be frustrated too, honestly. Thank you for letting it out."],
+    "moody": ["A7la l7wa, {name}. C'est fatigant d'avoir le moral en dents de scie. Merci m3andich l'7dar."],
+    "sleep_bad": ["Nuit mauvaise, {name}. C'est plus dur le lendemain. Je suis désolé.",
+                  "Poor sleep really drags on you. Let's take today gently."],
+    "tired": ["7a9et 3la, {name}. Ménagez-vous aujourd'hui.",
+              "That kind of tiredness is real. Thank you for telling me."],
+    "pain": ["Z3jit, {name}. Je l'ai noté pour votre équipe soignante.",
+             "Pain wears you down. Thank you for telling me about it."],
+    "diet": ["C'est dur de voir les autres profiter des sucreries que vous aimez. C'est très humain."],
+    "appetite": ["Avoir plus faim ou remarquer votre poids qui change peut être frustrant. Je l'ai noté pour votre médecin."],
+    "mild_low": ["Pas votre meilleure journée, alors. Merci d'être honnête.",
+                 "Alright, a bit of an off day. I'm listening."],
+    "family": ["La famille, c'est précieux, {name}.", "That's lovely to hear about your family."],
+    "activity": ["C'est bon à entendre, sortir fait beaucoup pour l'esprit."],
+    "food": ["Mmm, ça a l'air bon, {name}."],
+    "football": ["Ah, football! Every match is a little drama, isn't it?"],
+    "work": ["Le travail peut really vous épuiser, {name}.",
+             "That sounds like a full day of work."],
+    "weather": ["Le temps changes l'humeur d'une journée, {name}.",
+                "Ah, the weather in Tunisia keeps us guessing."],
+    "good": ["I'm really glad to hear that, {name}.", "That's lovely, it makes me happy to hear it."],
+    "okay": ["Okay, good to hear.", "Alright, a steady day then."],
+    "default": ["Ah, I see.", "Oh, that's nice."],
+}
+AR_COND = {
+    ("t2d", "low"): ["Living with diabetes every single day, the meals, the readings, it's real work. Feeling worn out by it is very human."],
+    ("t2d", "angry"): ["Managing diabetes all day, every day, would frustrate anyone. You're doing more than you give yourself credit for."],
+    ("t2d", "diet"): ["Your care team can help you find ways to enjoy family meals within your plan. I've added it to your notes."],
+    ("t2d", "anxious"): ["Keeping an eye on your numbers all the time can be stressful. You're paying attention, and that matters."],
+    ("steroid_taper", "moody"): ["Many people notice their mood shifting while a taper is going on. It's worth telling your doctor, and I've noted it."],
+    ("steroid_taper", "sleep_bad"): ["Sleep changes are worth mentioning to your doctor during a taper, so I've added it to your notes."],
+    ("steroid_taper", "tired"): ["Tiredness during a taper is something your care team wants to hear about, so I've written it down for them."],
+    ("steroid_taper", "pain"): ["Your doctor will want to know about the stiffness during the taper. It's in your notes now."],
+    ("steroid_taper", "low"): ["A taper can be a bumpy road, and feeling low along the way is worth telling your doctor about too."],
+    ("steroid_taper", "anxious"): ["Changes in your plan can make anyone a bit anxious. You're handling a lot right now."],
+}
+AR_REFLECT = ["So it's been hard {why}. That makes a lot of sense.",
+              "I can understand feeling that way {why}.",
+              "Of course, {why}, anyone would feel it."]
+AR_FOLLOW = {
+    "lonely": ["Is there someone you could call or sit with today, even for a few minutes?",
+               "Who usually makes you feel less alone?"],
+    "low": ["What's been weighing on you the most?", "Do you want to tell me a little more about it?"],
+    "anxious": ["What's worrying you the most right now?", "Is it one thing in particular, or a bit of everything?"],
+    "angry": ["What happened?", "What got under your skin today?"],
+    "sleep_bad": ["Was it your thoughts keeping you up, or something else?", "Did anything help you rest a little?"],
+    "tired": ["Have you been able to rest at all today?", "Is there something you can put off until tomorrow?"],
+    "pain": ["Where is it bothering you most today?", "Is it worse than yesterday, or about the same?"],
+    "family": ["How are they doing?", "When did you last see them?", "What have they been up to?"],
+    "activity": ["Where did you go?", "Did it lift your mood a bit?"],
+    "food": ["Who cooked?", "Is that a family recipe?"],
+    "football": ["Who were you supporting?", "Did you watch it with anyone?"],
+    "work": ["How did it go?", "Are you able to take a break today?"],
+    "weather": ["Have you been able to get outside at all?"],
+    "good": ["What made it a good day?", "Anything special happen?"],
+}
+AR_SUPPORT = {
+    "offer_breath": ["Would you like to try a slow breathing exercise with me? It only takes a minute.",
+                     "Can I show you a little breathing trick that helps calm the body? One minute, that's all."],
+    "offer_ground": ["Would you like to try something small with me that can bring you back to the present? It takes a minute."],
+    "offer_kind": ["Would you like to try something small with me that can ease the heaviness a little? It takes a minute.",
+                   "Can we try a tiny exercise together? It's gentle, and it only takes a minute."],
+    "breath": ["Let's do it together, nice and slow.", "Breathe in through your nose... two, three, four.",
+               "And out through your mouth... two, three, four, five, six.", "Once more. In... and out, letting your shoulders drop.",
+               "How do you feel now, even a little?"],
+    "ground": ["Let's come back to this moment together.", "Look around and name five things you can see.",
+               "Now four things you can touch, like your chair or your clothes.", "Three sounds you can hear right now.",
+               "And one slow breath, in... and out.", "How does that feel?"],
+    "kind": ["Let's try this together.", "Put one hand on your chest and take one slow breath.",
+             "Now think of one small thing that went okay today, even a tiny one, like a cup of tea or a kind word.",
+             "Hold it in your mind for a moment.", "What came to mind?"],
+    "declined": ["That's completely fine. I'm just glad you told me how you feel.",
+                 "No problem at all. Talking about it already counts for something."],
+    "better": ["I'm really glad. You can do that any time you feel it building up.",
+               "Good. Remember that little trick, it's yours now.",
+               "That's lovely to hear. You did well."],
+    "still_bad": ["Thank you for trying with me. Some days are just heavy, and that's okay.",
+                  "That's alright. Not every feeling shifts in a minute."],
+    "care_team": ["I've let your care team know you're having a hard time, so they can check in with you too."],
+    "mood_low": ["A {score} out of 10 sounds like a hard day, {name}. I'm sorry.",
+                 "Only {score} out of 10. That's low, and I'm glad you told me honestly."],
+    "after_share": ["Thank you for telling me all that. It takes courage."],
+}
+AR_COND = {
     ("t2d", "low"): ["Living with diabetes every single day, the meals, the readings, it's real work. Feeling worn out by it is very human."],
     ("t2d", "angry"): ["Managing diabetes all day, every day, would frustrate anyone. You're doing more than you give yourself credit for."],
     ("t2d", "diet"): ["Your care team can help you find ways to enjoy family meals within your plan. I've added it to your notes."],
@@ -218,6 +335,41 @@ EN_FOLLOW = {
     "diet": ["Which treat do you miss the most?", "Was there a family gathering?"],
     "default": ["Tell me more.", "What else has been happening?", "And how have you been keeping busy?",
                 "What else is on your mind today?"],
+}
+
+AR_FOLLOW = {
+    "lonely": [
+        "Chouf, n7obbtek n9ades n7a9. T9talchi li mteach t9alli?",
+        "7a9tech n7a9, ts9a7 li achi 3lik?",
+        "3lik achi men t9alli? Ts9a7 n9s."
+    ],
+    "low": [
+        "S5an n3assek. Ach9al lhom l8na. Tsaw l7la ach n9at?",
+        "S7l9et lhwa ach n9at? Y7ot l7wa ach9at tf9el?",
+        "Ts9a7 n9s! Inti nbre7 in 4 chwi, out 6 chwi. T9tchi n7a9?"
+    ],
+    "anxious": [
+        "Chouf, b9et7ess n7ettha bghit. Ts9a7 l7at?",
+        "Ch7i 5chi ts7ti tm9ach tmach7. 5ach t7awt?",
+        "T9tchi n9s! T9talchi 5chi ts3ed tmach9 tekhdmt?"
+    ],
+    "angry": [
+        "Chouf, n9et7ess n3chour. M3ach n3malch l7wl l9.",
+        "Ts9a7 s7a l9. M3ach ts9a7 tkhdmet l8na.",
+        "3lik achi n7et7ess l3ndach? Ts9a7 n9s."
+    ],
+    "sleep_bad": [
+        "Mal dormi bghit? Tahi l7la l8na. Y9ed t7awt?",
+        "Zzinech n7as, tf9el l7la tchouf tchouf."
+    ],
+    "tired": [
+        "T3ban n9ades? Tsaw l7la l8na.",
+        "M3a9 l7wa tf9el ach n9at?"
+    ],
+    "good": [
+        "Marrifach! Ach9 lhom bhal.",
+        "Super! Tsaw l9na ach n9at?"
+    ],
 }
 EN_SUPPORT = {
     "offer_breath": ["Would you like to try a slow breathing exercise with me? It only takes a minute.",
@@ -335,6 +487,8 @@ FR_SUPPORT = {
 def _tables(lang: str):
     if lang == "fr":
         return FR, FR_COND, FR_REFLECT, FR_FOLLOW, FR_SUPPORT
+    if lang == "ar":
+        return AR, AR_COND, AR_REFLECT, AR_FOLLOW, AR_SUPPORT
     return EN, EN_COND, EN_REFLECT, EN_FOLLOW, EN_SUPPORT
 
 
