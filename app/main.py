@@ -1,0 +1,540 @@
+"""RAFIK web API and demo app."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import hmac
+import json
+import zlib
+import logging
+from contextlib import asynccontextmanager
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import config, conversation, db, labs, llm, meal, rules, scheduler, seed, summary, telephony, voice
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.conn()
+    seed.seed()
+    task = asyncio.create_task(scheduler.run_forever()) if config.SCHEDULER_ENABLED else None
+    yield
+    if task:
+        task.cancel()
+
+
+app = FastAPI(title="RAFIK", version="0.1.0", lifespan=lifespan)
+_ready = {"done": False}
+
+
+@app.middleware("http")
+async def ensure_ready(request, call_next):
+    """Serverless hosts may skip the startup hook: make sure the demo data exists."""
+    if not _ready["done"]:
+        db.conn()
+        seed.seed()
+        _ready["done"] = True
+    return await call_next(request)
+app.include_router(telephony.router)
+app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
+
+
+# --------------------------------------------------------------------------
+# Access control: patients see only their own record; clinicians see their
+# patients. Every read and write of a record is written to the audit log.
+# --------------------------------------------------------------------------
+def actor(x_rafik_token: str | None = Header(default=None), token: str | None = Query(default=None)) -> dict:
+    tok = x_rafik_token or token
+    if not tok:
+        raise HTTPException(401, "missing access token")
+    c = db.clinician_by_token(tok)
+    if c:
+        return {"role": "clinician", "id": c["id"], "name": c["display_name"]}
+    p = db.patient_by_token(tok)
+    if p:
+        return {"role": "patient", "id": p["id"], "name": p["display_name"]}
+    raise HTTPException(401, "invalid access token")
+
+
+def patient_for(pid: str, who: dict, action: str) -> dict:
+    p = db.get_patient(pid)
+    if not p:
+        raise HTTPException(404, "patient not found")
+    if who["role"] == "patient" and who["id"] != pid:
+        raise HTTPException(403, "patients can only access their own record")
+    db.audit(f"{who['role']}:{who['id']}", action, pid)
+    return p
+
+
+def public(p: dict) -> dict:
+    return {k: v for k, v in p.items() if k != "token"}
+
+
+def require_clinician(who: dict):
+    if who["role"] != "clinician":
+        raise HTTPException(403, "clinician access only")
+
+
+# --------------------------------------------------------------------------
+# Pages
+# --------------------------------------------------------------------------
+@app.get("/")
+def index():
+    return FileResponse(config.STATIC_DIR / "index.html")
+
+
+@app.get("/patient")
+def patient_page():
+    return FileResponse(config.STATIC_DIR / "patient.html")
+
+
+@app.get("/clinician")
+def clinician_page():
+    return FileResponse(config.STATIC_DIR / "clinician.html")
+
+
+# --------------------------------------------------------------------------
+# API
+# --------------------------------------------------------------------------
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(config.STATIC_DIR / "icons" / "favicon.ico", media_type="image/x-icon")
+
+
+@app.get("/apple-touch-icon.png", include_in_schema=False)
+@app.get("/apple-touch-icon-precomposed.png", include_in_schema=False)
+def touch_icon():
+    return FileResponse(config.STATIC_DIR / "icons" / "apple-touch-icon.png", media_type="image/png")
+
+
+@app.get("/api/status")
+def status():
+    return {"claude": "online" if llm.available() else "offline (rule-based fallback, simulated meal detection)",
+            "model": config.RAFIK_MODEL if llm.available() else None,
+            "voice": voice.status(),
+            "listening": "ElevenLabs speech to text" if voice.stt_enabled() else "browser speech recognition",
+            "phone_calls": "twilio" if config.TWILIO_ENABLED else "simulated (in-app call screen)",
+            "rules_version": rules.rules()["version"], "foods_version": rules.foods()["version"],
+            "timezone": config.TIMEZONE, "local_time": conversation.local_now().strftime("%Y-%m-%d %H:%M")}
+
+
+@app.get("/api/me")
+def me(who: dict = Depends(actor)):
+    return who
+
+
+@app.get("/api/rules")
+def rule_list():
+    return {"version": rules.rules()["version"], "rules": rules.rule_index(), "sources": rules.rules()["sources"]}
+
+
+@app.get("/api/foods")
+def food_list():
+    return rules.foods()
+
+
+@app.get("/api/patients")
+def list_patients(who: dict = Depends(actor)):
+    require_clinician(who)
+    db.audit(f"clinician:{who['id']}", "list_patients")
+    return [public(p) for p in db.list_patients()]
+
+
+@app.get("/api/patients/{pid}")
+def get_patient(pid: str, who: dict = Depends(actor)):
+    p = patient_for(pid, who, "view_record")
+    out = public(p)
+    plan = p.get("plan") or {}
+    today = conversation.local_now().date()
+    out["today"] = []
+    for m in plan.get("medications", []):
+        d = rules.dose_for(m, today)
+        out["today"].append({"id": m["id"], "name": m["name"], "times": m.get("times", []), "known": d["known"],
+                             "dose": d.get("dose"), "unit": d.get("unit"), "taper": d.get("taper"),
+                             "is_insulin": m.get("is_insulin", False), "rule_ids": d.get("rule_ids", [])})
+    last = db.last_event(pid, "injection")
+    ins = next((m for m in plan.get("medications", []) if m.get("is_insulin")), None)
+    if ins:
+        out["next_injection_site"] = rules.next_injection_site(ins.get("injection_sites", []),
+                                                               last["data"]["site"] if last else None)
+    # today's doses, for the patient's "My care" screen
+    start_local = datetime.combine(today, datetime.min.time(), conversation.TZ).astimezone(timezone.utc).isoformat()
+    status = {}
+    for e in db.list_events(pid, since_iso=start_local, kind="dose"):
+        status[f"{e['data']['med_id']}|{e['data'].get('slot')}"] = e["data"]["status"]
+    out["today_doses"] = status
+    last = db.last_event(pid, "symptom")
+    out["last_checkin"] = {"ts": last["ts"], **last["data"]} if last else None
+    out["checkin_times_today"] = scheduler.checkin_times(pid, today.isoformat(), (plan.get("schedule") or {}).get("checkin_windows") or [])
+    return out
+
+
+class PlanBody(BaseModel):
+    plan: dict
+    language: str | None = None
+    phone: str | None = None
+
+
+@app.put("/api/patients/{pid}/plan")
+def put_plan(pid: str, body: PlanBody, who: dict = Depends(actor)):
+    patient_for(pid, who, "edit_plan")
+    errs = rules.validate_plan(body.plan)
+    if errs:
+        raise HTTPException(422, {"message": "The plan is incomplete; RAFIK will not use it until these are fixed.", "errors": errs})
+    fields = {"plan": body.plan, "plan_entered_by": who["name"]}
+    if who["role"] == "clinician":
+        fields.update(plan_status="confirmed", confirmed_by=who["name"], confirmed_at=db.now_iso())
+    else:
+        fields.update(plan_status="unconfirmed", confirmed_by=None, confirmed_at=None)
+    if body.language in ("en", "fr"):
+        fields["language"] = body.language
+    if body.phone is not None:
+        fields["phone"] = body.phone.strip() or None
+    db.update_patient(pid, **fields)
+    return public(db.get_patient(pid))
+
+
+@app.post("/api/patients/{pid}/plan/confirm")
+def confirm_plan(pid: str, who: dict = Depends(actor)):
+    require_clinician(who)
+    p = patient_for(pid, who, "confirm_plan")
+    if not p.get("plan"):
+        raise HTTPException(400, "no plan to confirm")
+    errs = rules.validate_plan(p["plan"])
+    if errs:
+        raise HTTPException(422, {"message": "The plan is incomplete.", "errors": errs})
+    db.update_patient(pid, plan_status="confirmed", confirmed_by=who["name"], confirmed_at=db.now_iso())
+    return public(db.get_patient(pid))
+
+
+@app.post("/api/validate-plan")
+def validate(body: PlanBody):
+    return {"errors": rules.validate_plan(body.plan)}
+
+
+class ConsentBody(BaseModel):
+    accepted: bool
+
+
+@app.post("/api/patients/{pid}/consent")
+def consent(pid: str, body: ConsentBody, who: dict = Depends(actor)):
+    p = patient_for(pid, who, "consent" if body.accepted else "withdraw_consent")
+    if who["role"] != "patient":
+        raise HTTPException(403, "only the patient can give or withdraw consent")
+    db.update_patient(pid, consent_at=db.now_iso() if body.accepted else None)
+    return public(db.get_patient(p["id"]))
+
+
+class CallBody(BaseModel):
+    kind: str = "pill"                # pill | checkin | lunch
+    channel: str | None = None        # web | phone
+    med_ids: list[str] | None = None
+    slot: str | None = None
+    date: str | None = None           # demo only: pretend today is this date (taper stage changes)
+
+
+@app.post("/api/patients/{pid}/calls")
+def create_call(pid: str, body: CallBody, who: dict = Depends(actor)):
+    p = patient_for(pid, who, f"start_call:{body.kind}")
+    if body.kind not in ("pill", "checkin", "lunch"):
+        raise HTTPException(400, "kind must be pill, checkin or lunch")
+    if not p.get("consent_at"):
+        raise HTTPException(409, "the patient has not consented to calls")
+    if not p.get("plan"):
+        raise HTTPException(409, "no plan yet")
+    if body.channel == "phone" and not (config.TWILIO_ENABLED and p.get("phone")):
+        raise HTTPException(409, "phone calls need Twilio settings and a patient phone number; use channel=web")
+    on = date.fromisoformat(body.date) if body.date else None
+    c = scheduler.start_call(p, body.kind, slot=body.slot, med_ids=body.med_ids, channel=body.channel or "web", on=on)
+    return {**c, "snapshot": snapshot(c)}
+
+
+@app.get("/api/patients/{pid}/calls")
+def calls(pid: str, who: dict = Depends(actor), ringing: bool = False):
+    patient_for(pid, who, "list_calls")
+    if ringing:
+        return [{**c, "snapshot": snapshot(c)} for c in db.ringing_calls(pid)]
+    return db.list_calls(pid)
+
+
+CALL_FIELDS = ("id", "patient_id", "kind", "channel", "status", "created_at", "started_at", "ended_at",
+               "context", "state", "transcript")
+
+
+def snapshot(c: dict) -> str:
+    """Signed copy of the call, carried by the phone app (header X-Rafik-Call)."""
+    raw = base64.urlsafe_b64encode(zlib.compress(json.dumps({k: c.get(k) for k in CALL_FIELDS}).encode())).decode()
+    sig = hmac.new(config.SECRET.encode(), raw.encode(), hashlib.sha256).hexdigest()[:32]
+    return raw + "." + sig
+
+
+def _from_snapshot(snap: str | None, cid: str) -> dict | None:
+    try:
+        raw, sig = (snap or "").rsplit(".", 1)
+        good = hmac.new(config.SECRET.encode(), raw.encode(), hashlib.sha256).hexdigest()[:32]
+        if not hmac.compare_digest(sig, good):
+            return None
+        c = json.loads(zlib.decompress(base64.urlsafe_b64decode(raw)))
+        return c if c.get("id") == cid else None
+    except Exception:
+        return None
+
+
+def _call_for(cid: str, who: dict, snap: str | None = None) -> dict:
+    c = db.get_call(cid)
+    if not c:
+        restored = _from_snapshot(snap, cid)
+        if restored:
+            db.restore_call(restored)
+            c = db.get_call(cid)
+    if not c:
+        raise HTTPException(404, "call not found")
+    if who["role"] == "patient" and who["id"] != c["patient_id"]:
+        raise HTTPException(403)
+    return c
+
+
+@app.get("/api/calls/{cid}")
+def get_call(cid: str, who: dict = Depends(actor)):
+    return _call_for(cid, who)
+
+
+@app.post("/api/calls/{cid}/answer")
+def answer(cid: str, who: dict = Depends(actor), x_rafik_call: str | None = Header(default=None)):
+    c = _call_for(cid, who, x_rafik_call)
+    if c["status"] != "ringing":
+        raise HTTPException(409, f"call is {c['status']}")
+    say = conversation.start(c)
+    c = db.get_call(cid)
+    return {"say": say, "ended": False, "lang": c["context"]["lang"], "kind": c["kind"], "step": c["state"].get("step"),
+            "context": c["context"], "med_id": (c["state"].get("queue") or [None])[0], "snapshot": snapshot(c)}
+
+
+class SayBody(BaseModel):
+    text: str
+
+
+@app.post("/api/calls/{cid}/say")
+def say(cid: str, body: SayBody, who: dict = Depends(actor), x_rafik_call: str | None = Header(default=None)):
+    c = _call_for(cid, who, x_rafik_call)
+    if c["status"] != "active":
+        raise HTTPException(409, f"call is {c['status']}")
+    res = conversation.respond(c, body.text)
+    c = db.get_call(cid)
+    res["med_id"] = (c["state"].get("queue") or [None])[0]
+    res["snapshot"] = snapshot(c)
+    return res
+
+
+@app.post("/api/calls/{cid}/hangup")
+def hangup(cid: str, who: dict = Depends(actor), x_rafik_call: str | None = Header(default=None)):
+    c = _call_for(cid, who, x_rafik_call)
+    conversation.end_call(c)
+    return {"ok": True}
+
+
+@app.post("/api/calls/{cid}/decline")
+def decline(cid: str, who: dict = Depends(actor), x_rafik_call: str | None = Header(default=None)):
+    c = _call_for(cid, who, x_rafik_call)
+    if c["status"] == "ringing":
+        conversation.mark_missed(c)
+    return {"ok": True}
+
+
+@app.post("/api/patients/{pid}/meals")
+async def meal_photo(pid: str, who: dict = Depends(actor), photo: UploadFile | None = File(default=None),
+                     demo: str | None = Form(default=None)):
+    p = patient_for(pid, who, "meal_photo")
+    data, mt = None, "image/jpeg"
+    if photo is not None and not demo:
+        data = await photo.read()
+        if len(data) > 8 * 1024 * 1024:
+            raise HTTPException(413, "photo too large (max 8 MB)")
+        mt = photo.content_type if photo.content_type in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
+    return meal.analyze(p, data, mt)
+
+
+class CorrectBody(BaseModel):
+    items: list[dict]
+
+
+@app.put("/api/patients/{pid}/meals/{eid}")
+def meal_correct(pid: str, eid: str, body: CorrectBody, who: dict = Depends(actor)):
+    p = patient_for(pid, who, "meal_correct")
+    try:
+        return meal.correct(p, eid, body.items)
+    except KeyError:
+        # another server took the photo (serverless host): log the corrected plate here instead
+        e = db.add_event(p["id"], "meal", {"items": [], "simulated": False}, [], source="app")
+        return meal.correct(p, e["id"], body.items)
+
+
+@app.post("/api/stt")
+async def stt(who: dict = Depends(actor), audio: UploadFile = File(...), lang: str = Form(default="en")):
+    """What the patient just said, as text. 503 means: use the browser's speech recognition."""
+    data = await audio.read()
+    if len(data) > 4_000_000:
+        raise HTTPException(413, "recording too long")
+    if len(data) < 800:
+        return {"text": ""}
+    text = await asyncio.to_thread(voice.transcribe, data, audio.filename or "speech.webm",
+                                   audio.content_type or "audio/webm", lang)
+    if text is None:
+        # 503: off for good (key without speech-to-text rights), use the browser; 502: a hiccup, try again
+        raise HTTPException(503 if not voice.stt_enabled() else 502, "speech to text unavailable")
+    return {"text": text}
+
+
+class TtsBody(BaseModel):
+    text: str
+    lang: str = "en"
+
+
+@app.post("/api/tts")
+async def tts(body: TtsBody, who: dict = Depends(actor)):
+    """Rafik's ElevenLabs voice for one sentence. 503 means: use the browser voice."""
+    if len(body.text) > 2000:
+        raise HTTPException(400, "text too long")
+    out = await asyncio.to_thread(voice.synth, body.text, body.lang)
+    if not out:
+        raise HTTPException(503, voice.status())
+    return Response(out[1], media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+HELLO = "Hello, I'm Rafik. I'm here with you, every day."
+
+
+@app.get("/api/voice/hello")
+async def voice_hello():
+    """One fixed greeting for the landing page, so anyone can hear Rafik's voice."""
+    out = await asyncio.to_thread(voice.synth, HELLO, "en")
+    if not out:
+        raise HTTPException(503, voice.status())
+    return Response(out[1], media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/voice/{key}.mp3")
+def voice_file(key: str):
+    """Audio already generated for a Twilio call (the key is an unguessable hash)."""
+    data = voice.cached(key)
+    if not data:
+        raise HTTPException(404)
+    return Response(data, media_type="audio/mpeg")
+
+
+class PrefsBody(BaseModel):
+    language: str | None = None
+    family_sharing: bool | None = None
+
+
+@app.post("/api/patients/{pid}/prefs")
+def prefs(pid: str, body: PrefsBody, who: dict = Depends(actor)):
+    """Non-medical preferences the patient can change without un-confirming the plan."""
+    p = patient_for(pid, who, "prefs")
+    if body.language in ("en", "fr"):
+        db.update_patient(pid, language=body.language)
+    if body.family_sharing is not None and p.get("plan"):
+        plan = p["plan"]
+        plan.setdefault("family", {})["sharing"] = body.family_sharing
+        db.update_patient(pid, plan=plan)
+    return public(db.get_patient(pid))
+
+
+class NoteBody(BaseModel):
+    kind: str
+    text: str
+
+
+@app.post("/api/patients/{pid}/notes")
+def add_note(pid: str, body: NoteBody, who: dict = Depends(actor)):
+    patient_for(pid, who, f"note:{body.kind}")
+    if body.kind not in ("question_for_doctor", "family_message", "shared"):
+        raise HTTPException(400, "unknown note kind")
+    text = body.text.strip()[:600]
+    if not text:
+        raise HTTPException(422, "empty note")
+    from . import safety
+    hit = safety.check(text, use_llm=False)
+    e = db.add_event(pid, "note", {"kind": body.kind, "text": text})
+    if hit:
+        db.add_event(pid, "flag", {"label": hit["label"], "severity": hit["severity"], "utterance": text, "layer": "rules",
+                                   "script": hit["script"]}, rule_ids=[h["id"] for h in hit["all"]])
+        p = db.get_patient(pid)
+        return {"event": e, "escalation": {"id": hit["id"], "label": hit["label"], "severity": hit["severity"],
+                                           "script": safety.script_text(hit["script"], p.get("language") or "en", p["plan"])}}
+    return {"event": e, "escalation": None}
+
+
+@app.post("/api/patients/{pid}/lab-report")
+async def lab_report(pid: str, who: dict = Depends(actor), photo: UploadFile | None = File(default=None),
+                     demo: str | None = Form(default=None)):
+    p = patient_for(pid, who, "lab_report")
+    data, mt = None, "image/jpeg"
+    if photo is not None and not demo:
+        data = await photo.read()
+        if len(data) > 8 * 1024 * 1024:
+            raise HTTPException(413, "photo too large (max 8 MB)")
+        mt = photo.content_type if photo.content_type in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
+    return labs.analyze(p, data, mt)
+
+
+class GlucoseBody(BaseModel):
+    text: str
+
+
+@app.post("/api/patients/{pid}/glucose")
+def glucose(pid: str, body: GlucoseBody, who: dict = Depends(actor)):
+    p = patient_for(pid, who, "glucose_entry")
+    g = rules.parse_glucose(body.text)
+    if not g["found"]:
+        raise HTTPException(422, "no reading found")
+    if g["needs_unit"]:
+        raise HTTPException(422, {"message": "Please add the unit: mg/dL, g/L or mmol/L.", "rule_ids": ["GLU-UNIT-01"]})
+    ev = rules.evaluate_glucose(g["mg_dl"], p["plan"])
+    e = db.add_event(pid, "glucose", {**g, "level": ev["level"], "said": body.text}, rule_ids=ev["rule_ids"] + ["GLU-UNIT-01"])
+    if ev["flag"]:
+        db.add_event(pid, "flag", {"label": f"Glucose {g['mg_dl']} mg/dL ({ev['level']})",
+                                   "severity": "urgent" if ev["level"].startswith("hypo") else "clinician"}, rule_ids=ev["rule_ids"])
+    return {"event": e, "evaluation": ev}
+
+
+@app.get("/api/patients/{pid}/events")
+def events(pid: str, who: dict = Depends(actor), days: int = 14, kind: str | None = None):
+    patient_for(pid, who, "view_events")
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    return db.list_events(pid, since_iso=since, kind=kind)
+
+
+@app.get("/api/patients/{pid}/summary")
+def get_summary(pid: str, who: dict = Depends(actor), days: int = 14):
+    p = patient_for(pid, who, "view_summary")
+    return summary.build(p, days=max(1, min(days, 60)))
+
+
+@app.get("/api/patients/{pid}/audit")
+def audit(pid: str, who: dict = Depends(actor)):
+    require_clinician(who)
+    patient_for(pid, who, "view_audit")
+    return db.list_audit(pid)
+
+
+@app.post("/api/demo/reset")
+def demo_reset(who: dict = Depends(actor)):
+    require_clinician(who)
+    seed.seed(force=True)
+    return {"ok": True}
+
+
+@app.post("/api/demo/tick")
+def demo_tick(who: dict = Depends(actor)):
+    """Run the scheduler once now (for tests and demos)."""
+    require_clinician(who)
+    return {"created": scheduler.tick()}

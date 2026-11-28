@@ -1,0 +1,57 @@
+"""Endpoints added for the phone app: preferences, notes, lab report explainer."""
+from tests.conftest import AMIRA, KARIM, CLIN, call
+
+
+def test_prefs_keep_plan_confirmed(client):
+    r = client.post("/api/patients/pat_amira/prefs", json={"language": "fr", "family_sharing": False}, headers=AMIRA)
+    assert r.status_code == 200
+    p = client.get("/api/patients/pat_amira", headers=AMIRA).json()
+    assert p["language"] == "fr"
+    assert p["plan"]["family"]["sharing"] is False
+    assert p["plan_status"] == "confirmed"
+
+
+def test_patient_cannot_change_other_patient(client):
+    assert client.post("/api/patients/pat_karim/prefs", json={"language": "fr"}, headers=AMIRA).status_code in (403, 404)
+    assert client.post("/api/patients/pat_karim/notes", json={"kind": "question_for_doctor", "text": "hi"}, headers=AMIRA).status_code in (403, 404)
+
+
+def test_question_note_is_logged(client):
+    r = client.post("/api/patients/pat_amira/notes", json={"kind": "question_for_doctor", "text": "Why is my HbA1c high?"}, headers=AMIRA).json()
+    assert not r.get("escalation")
+    s = client.get("/api/patients/pat_amira/summary?days=14", headers=CLIN).json()
+    assert any("HbA1c" in (q.get("text") or str(q)) for q in s["questions"])
+
+
+def test_alarming_note_escalates(client):
+    r = client.post("/api/patients/pat_amira/notes", json={"kind": "family_message", "text": "I have chest pain right now"}, headers=AMIRA).json()
+    assert r["escalation"]
+    assert "190" in r["escalation"]["script"]
+
+
+def test_unknown_note_kind_rejected(client):
+    assert client.post("/api/patients/pat_amira/notes", json={"kind": "dose_change", "text": "x"}, headers=AMIRA).status_code in (400, 422)
+
+
+def test_lab_report_compares_with_doctor_targets(client):
+    r = client.post("/api/patients/pat_amira/lab-report", data={"demo": "1"}, headers=AMIRA).json()
+    assert r["simulated"] is True
+    levels = {i["name"]: i["level"] for i in r["items"]}
+    assert levels["HbA1c"] == "above"
+    assert any(lv == "info" for lv in levels.values())  # unknown tests are passed to the doctor
+    text = " ".join(i["text"] for i in r["items"]) + r["closing"]
+    for bad in ("don't worry", "nothing serious", "normal for you"):
+        assert bad not in text.lower()
+    assert "doctor" in r["closing"].lower() or "Dr." in r["closing"]
+
+
+def test_pill_call_returns_med_id_and_slot(client):
+    _, first = call(client, "pat_amira", AMIRA, "pill", slot="21:00", channel="web")
+    assert first["med_id"] == "insulin_glargine" or first["med_id"]
+    assert first["context"]["slot"] == "21:00"
+
+
+def test_patient_view_has_today_and_appointments(client):
+    p = client.get("/api/patients/pat_karim", headers=KARIM).json()
+    assert p["plan"]["appointments"][0]["time"] == "09:00"
+    assert "today_doses" in p and p["today"]

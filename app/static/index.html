@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5eee2">
+<title>Rafik, a caring voice between doctor visits</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Rafik"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preload" as="image" href="/static/img/rafik-home.jpg">
+<link rel="stylesheet" href="/static/landing.css">
+</head>
+<body>
+<div class="glow"></div><div class="grain"></div>
+
+<div class="wrap nav">
+  <div class="bar">
+    <a class="logo" href="/"><img class="face" src="/static/icons/icon-192.png" alt="">Rafik</a>
+    <nav class="links"><a href="#how">How it works</a><a href="#safety">Safety</a><a href="#demo">Try the demo</a></nav>
+    <span class="grow"></span>
+    <span class="pills" id="pills"></span>
+    <a class="btn primary small" href="#demo">Meet Rafik</a>
+  </div>
+</div>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <span class="eyebrow reveal"><b>HackNHeal 2026</b> <span class="lg">Track 02 · Diabetes &amp; systemic diseases</span><span class="sm">Track 02</span></span>
+      <h1 class="reveal d1">A caring voice <em>between</em> doctor visits.</h1>
+      <div class="say reveal d2">
+        <span class="ar" lang="ar">رفيق</span>
+        <span class="ph">ra·<b>FEEK</b></span>
+        <span>“companion” in Arabic</span>
+        <button id="hear" aria-label="Hear Rafik say hello" title="Hear Rafik say hello"></button>
+      </div>
+      <p class="lede reveal d2">Rafik phones people living with type 2 diabetes or a steroid taper. He reminds them of each medicine exactly as prescribed, asks how they really feel, checks their plate against their own targets, and turns it all into a clear timeline their doctor reads before the next visit.</p>
+      <div class="ctas reveal d3">
+        <a class="btn primary" href="/patient?token=demo-amira"><span data-icon="phone" data-size="20" data-sw="2"></span>Open the patient app<span class="arrow">→</span></a>
+        <a class="btn ghost" href="/clinician?token=demo-clinician"><span data-icon="report" data-size="20"></span>Doctor's dashboard</a>
+      </div>
+      <div class="trust reveal d4">
+        <span><span data-icon="checkCircle" data-size="18"></span>Never diagnoses</span>
+        <span><span data-icon="checkCircle" data-size="18"></span>Never changes a dose</span>
+        <span><span data-icon="checkCircle" data-size="18"></span>Fictional patients only</span>
+      </div>
+    </div>
+
+    <div class="stagewrap reveal d2" aria-hidden="true">
+      <div class="halo"></div><div class="ring"></div>
+      <div class="arch"><img src="/static/img/rafik-home.jpg" alt=""></div>
+      <div class="float f-call"><span class="ico" data-icon="phone" data-size="20" data-sw="2.2"></span><div><div class="t">Rafik is calling…</div><div class="s">for your 21:00 insulin</div></div></div>
+      <div class="float f-chat"><img class="av" src="/static/img/rafik-avatar.jpg" alt=""><p>Good evening, Amira! Have you taken your insulin? Where did you inject it?</p></div>
+      <div class="float f-dose"><span class="ico" data-icon="pill" data-size="22"></span><div><div class="t">88% of doses confirmed</div><div class="bar"><i></i></div></div></div>
+      <div class="float f-wave"><div class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    </div>
+  </div>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="head">
+        <div class="reveal"><div class="kicker">How it works</div><h2>Small calls, <em>every day.</em></h2></div>
+        <p class="sub reveal d1">No app to learn and no forms to fill. Patients just pick up the phone and talk, in English or French.</p>
+      </div>
+      <div class="steps">
+        <div class="step reveal"><div class="ico c-sage" data-icon="phone" data-size="26"></div><h3>He calls on time</h3><p>At each medicine time, plus a few check-ins at different hours, so the day never feels scripted.</p></div>
+        <div class="step reveal d1"><div class="ico c-blue" data-icon="chat" data-size="26"></div><h3>He listens</h3><p>Fatigue, mood, sleep, glucose readings and what happened today, in the patient's own words.</p></div>
+        <div class="step reveal d2"><div class="ico c-amber" data-icon="camera" data-size="26"></div><h3>He looks at the plate</h3><p>A meal photo is compared with the carbohydrate, salt and protein targets the doctor prescribed.</p></div>
+        <div class="step reveal d3"><div class="ico c-rose" data-icon="report" data-size="26"></div><h3>He briefs the doctor</h3><p>A 14-day timeline of doses, symptoms, meals and flags, with every sentence linked to its source.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="safety">
+    <div class="wrap">
+      <div class="band reveal">
+        <svg class="leaf" viewBox="0 0 200 200" fill="currentColor"><path d="M170 20C90 20 30 70 30 140c0 14 3 26 8 36 8-40 40-80 90-100-44 26-70 62-78 104 10 4 22 6 34 6 70 0 106-70 86-166z"/></svg>
+        <div class="kicker">Safety first</div>
+        <h2>Built to be <em>safe,</em> not clever.</h2>
+        <p class="sub">Rafik supports the plan a doctor wrote. Everything medical he says comes from a versioned rule file that a clinician can read and check.</p>
+        <div class="rules">
+          <div class="rule"><div class="ico" data-icon="alert" data-size="22"></div><h3>Alarming answers, fixed scripts</h3><p>Chest pain, stroke signs, low sugar or dark thoughts stop the chat and trigger a fixed script and an alert to the care team.</p></div>
+          <div class="rule"><div class="ico" data-icon="pill" data-size="22"></div><h3>The prescription is the rule</h3><p>Doses, taper stages and meal targets only come from a plan the doctor confirmed. Rafik never invents or adjusts them.</p></div>
+          <div class="rule"><div class="ico" data-icon="spark" data-size="22"></div><h3>Every claim has a source</h3><p>Each finding carries a rule ID (ADA 2026, EULAR, the prescription), so the doctor can see why Rafik said it.</p></div>
+        </div>
+        <div class="samu"><b>SAMU 190</b> Emergencies are always sent to the real emergency number.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="wrap">
+      <div class="head">
+        <div class="reveal"><div class="kicker">Try the demo</div><h2>Meet the <em>people</em> Rafik calls.</h2></div>
+        <p class="sub reveal d1">Three fictional people, three views. Open a patient's phone and their doctor's dashboard side by side.</p>
+      </div>
+      <div class="people">
+        <div class="person reveal">
+          <div class="top"><span class="mono c-sage">A</span><div><h3>Amira, 58</h3><div class="where">Sfax · fictional patient</div></div></div>
+          <div class="tags"><span class="tag">Type 2 diabetes</span><span class="tag">Metformin</span><span class="tag">Insulin at night</span></div>
+          <p>Twice-daily metformin and basal insulin, with carbohydrate and salt targets. Rafik also tracks where she injects.</p>
+          <a class="btn primary" href="/patient?token=demo-amira"><span data-icon="phone" data-size="18" data-sw="2"></span>Open Amira's phone</a>
+        </div>
+        <div class="person reveal d1">
+          <div class="top"><span class="mono c-amber">K</span><div><h3>Karim, 34</h3><div class="where">Tunis · fictional patient</div></div></div>
+          <div class="tags"><span class="tag">Lupus</span><span class="tag">Prednisone taper</span><span class="tag">New stage today</span></div>
+          <p>On a prescribed steroid taper. Rafik says the exact dose for today's stage and never lets him stop it on his own.</p>
+          <a class="btn primary" href="/patient?token=demo-karim"><span data-icon="phone" data-size="18" data-sw="2"></span>Open Karim's phone</a>
+        </div>
+        <div class="person doc reveal d2">
+          <div class="top"><span class="mono c-blue">H</span><div><h3>Dr. Hela Gharbi</h3><div class="where">General practice · fictional</div></div></div>
+          <div class="tags"><span class="tag">Confirms plans</span><span class="tag">14-day timeline</span><span class="tag">Safety flags</span></div>
+          <p>Enters and confirms each plan, reads the timeline before the visit, and starts a call to a patient in one click.</p>
+          <a class="btn ghost" href="/clinician?token=demo-clinician"><span data-icon="report" data-size="18"></span>Open the dashboard</a>
+        </div>
+      </div>
+      <div class="tip reveal"><span data-icon="spark" data-size="20"></span><span><b>Demo tip:</b> open the dashboard on a laptop and a patient app on a phone on the same Wi-Fi, then start a call from the dashboard and watch the phone ring.</span></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap row">
+    <a class="logo" href="/"><img class="face" src="/static/icons/icon-192.png" alt="">Rafik</a>
+    <span>Demo with fictional patients only. No real patient data. Rafik is not a doctor and does not replace one.</span>
+    <span id="ver"></span>
+  </div>
+</footer>
+
+<script src="/static/common.js"></script>
+<script src="/static/icons.js"></script>
+<script>
+for (const el of document.querySelectorAll("[data-icon]")) el.prepend(icon(el.dataset.icon, +(el.dataset.size || 22), +(el.dataset.sw || 1.8)));
+document.getElementById("hear").append(icon("speaker", 18, 2));
+
+// reveal on scroll
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .12 });
+document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+
+// gentle parallax on the portrait
+const arch = document.querySelector(".arch img");
+addEventListener("mousemove", e => { if (innerWidth < 1020) return; const x = (e.clientX / innerWidth - .5) * 10, y = (e.clientY / innerHeight - .5) * 8; arch.style.translate = `${x}px ${y}px`; });
+
+// live status
+api("/api/status").then(s => {
+  const pills = document.getElementById("pills");
+  const p = (on, txt, title) => pills.append(h("span", { class: "pill " + (on ? "on" : "sim"), title }, h("i"), txt));
+  p(s.claude.startsWith("online"), s.claude.startsWith("online") ? "Claude online" : "Offline mode", s.claude);
+  p((s.voice || "").startsWith("ElevenLabs"), (s.voice || "").startsWith("ElevenLabs") ? "Rafik's voice" : "Browser voice", s.voice);
+  p(s.phone_calls === "twilio", s.phone_calls === "twilio" ? "Real calls" : "In-app calls", s.phone_calls);
+  document.getElementById("ver").textContent = "Rules " + s.rules_version;
+}).catch(() => {});
+
+// hear Rafik say hello (his ElevenLabs voice if set up, otherwise the browser's)
+let playing = null;
+document.getElementById("hear").onclick = async () => {
+  if (playing) { playing.pause(); playing = null; return; }
+  try {
+    const r = await fetch("/api/voice/hello");
+    if (!r.ok) throw 0;
+    playing = new Audio(URL.createObjectURL(await r.blob())); playing.onended = () => playing = null; await playing.play();
+  } catch (e) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance("Hello, I'm Rafeek. I'm here with you, every day."); u.lang = "en-US"; u.rate = .95;
+    speechSynthesis.speak(u);
+  }
+};
+</script>
+</body>
+</html>

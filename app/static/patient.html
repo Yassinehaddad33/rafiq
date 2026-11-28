@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5eee2">
+<title>Rafik · your caring companion</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Rafik"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/mobile.css">
+</head>
+<body>
+
+<aside class="brand-panel">
+  <div class="script">Rafik</div>
+  <div class="tag">Your caring companion<br>through every step of recovery</div>
+  <ul id="brandList"></ul>
+  <div class="links">
+    <a href="/patient?token=demo-amira">Amira's phone</a>
+    <a href="/patient?token=demo-karim">Karim's phone</a>
+    <a href="/clinician?token=demo-clinician">Clinician dashboard</a>
+  </div>
+  <p class="fine">Demo with fictional patients. Rafik supports the plan the doctor prescribed; it does not diagnose or change treatment. Alarming answers get a fixed safety script and SAMU 190.</p>
+</aside>
+
+<div class="device">
+  <div class="screen" id="screen">
+    <div class="statusbar" id="statusbar"><span id="clock">9:41</span><span class="sys">
+      <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+      <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0M4 7a5.8 5.8 0 0 1 8 0"/><circle cx="8" cy="10" r="1.2" fill="currentColor" stroke="none"/></svg>
+      <span class="bat"><i></i></span></span></div>
+
+    <!-- HOME -->
+    <section class="view" id="v-home">
+      <div class="scroll">
+        <div class="hero">
+          <img src="/static/img/rafik-home.jpg" alt="Rafik, your companion" decoding="async">
+          <div class="brandrow">
+            <div class="logo"><img class="face" src="/static/icons/icon-192.png" alt="">Rafik</div>
+            <button class="iconbtn" id="openSettings" aria-label="Settings" data-icon="gear"></button>
+          </div>
+          <div class="greet"><span class="online"><i></i>Online</span><b id="greet1">Good morning!</b><br><span id="greet2">How are you feeling today?</span></div>
+        </div>
+        <div class="talkzone">
+          <div class="arc"></div>
+          <button class="mic" id="tapTalk" aria-label="Tap to talk" data-icon="mic" data-size="38"></button>
+          <div class="label">Tap to talk</div>
+          <div class="sub">You can speak naturally</div>
+        </div>
+        <div class="pad">
+          <div class="tiles">
+            <button class="tile" data-go="care"><span class="badge-ic amber" data-icon="pill"></span><span><div class="t">My Medication</div><div class="s" id="tileMed">Today</div></span></button>
+            <button class="tile" data-go="care"><span class="badge-ic sage" data-icon="calendar"></span><span><div class="t">Appointments</div><div class="s" id="tileAppt">Upcoming</div></span></button>
+          </div>
+          <button class="row-card" data-go="reports"><span class="badge-ic sage" data-icon="report"></span><span class="grow"><div class="t">My Medical Reports</div><div class="s">Rafik explains them in simple words</div></span><span data-icon="chevron"></span></button>
+          <button class="row-card" data-go="meal"><span class="badge-ic rose" data-icon="camera"></span><span class="grow"><div class="t">Scan my meal</div><div class="s">Checked against your own targets</div></span><span data-icon="chevron"></span></button>
+          <div class="spacer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TALK -->
+    <section class="view" id="v-talk">
+      <div class="stage" id="stage"><img src="/static/img/rafik-listen.jpg" alt="" decoding="async"><div class="glow"></div></div>
+      <div class="talk-top">
+        <button class="iconbtn" id="talkBack" aria-label="End and go back" data-icon="back"></button>
+        <button class="iconbtn" id="muteBtn" aria-label="Sound on or off" data-icon="speaker"></button>
+      </div>
+      <div class="listening off" id="listenPill"><span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="listenTxt">Listening...</span></div>
+      <div class="chat" id="chat"></div>
+      <div class="dock">
+        <div class="chips" id="chips"></div>
+        <div class="dockrow">
+          <form class="typebox" id="typeForm"><input id="typeIn" placeholder="Type a message..." autocomplete="off"><button aria-label="Send" data-icon="send" data-size="18"></button></form>
+          <button class="mic small" id="talkMic" aria-label="Speak" data-icon="mic" data-size="30"></button>
+          <button class="hang" id="hangBtn" aria-label="Hang up" data-icon="phone" data-size="24"></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- MEDICATION -->
+    <section class="view" id="v-med">
+      <div class="topbar"><button class="iconbtn plain" id="medBack" data-icon="back"></button><h1><span data-icon="pill"></span>Medication</h1></div>
+      <div class="scroll" style="position:relative">
+        <div class="med-hero"><div class="pillorb">
+          <svg width="120" height="64" viewBox="0 0 120 64"><defs>
+            <linearGradient id="pa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e9e1d3"/></linearGradient>
+            <linearGradient id="pb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6c27e"/><stop offset="1" stop-color="#d98a37"/></linearGradient></defs>
+            <path d="M32 2h28v60H32A30 30 0 0 1 32 2z" fill="url(#pa)"/><path d="M60 2h28a30 30 0 0 1 0 60H60z" fill="url(#pb)"/>
+            <path d="M20 14c6-6 16-7 26-7" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/><path d="M70 12h16" stroke="#ffe5bf" stroke-width="5" stroke-linecap="round"/></svg>
+        </div></div>
+        <div class="med-title" id="medTitle">It's time for your medication</div>
+        <div class="med-sub" id="medSub">Have you taken it?</div>
+        <div style="text-align:center"><span class="med-dose" id="medDose"></span></div>
+        <div class="pad" style="margin-top:22px;display:flex;flex-direction:column;gap:12px" id="medActions"></div>
+        <div class="rafik-says"><img class="avatar lg" src="/static/img/rafik-avatar.jpg" alt=""><div class="msg rafik" id="medSays">Hello! It's Rafik.</div></div>
+        <div class="listening med off" id="medListen"><span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="medListenTxt">Listening...</span></div>
+        <svg class="leaf-deco" viewBox="0 0 160 220" fill="#9fbf98"><path d="M120 210C60 170 40 110 70 30c40 50 60 110 50 180z" opacity=".55"/><path d="M130 215c-10-60 0-120 25-160 10 60 5 120-25 160z" opacity=".4"/></svg>
+      </div>
+    </section>
+
+    <!-- CARE -->
+    <section class="view" id="v-care">
+      <div class="topbar"><h1><span data-icon="pill"></span>My Care</h1><span id="planBadge"></span></div>
+      <div class="scroll"><div class="pad" id="careBody"></div></div>
+    </section>
+
+    <!-- REPORTS -->
+    <section class="view" id="v-reports">
+      <div class="topbar"><h1><span data-icon="report"></span>Medical Report</h1></div>
+      <div class="scroll"><div class="pad" id="reportBody"></div></div>
+    </section>
+
+    <!-- FAMILY -->
+    <section class="view" id="v-family">
+      <div class="topbar"><h1><span data-icon="family"></span>Family Care</h1></div>
+      <div class="scroll"><div class="pad" id="familyBody"></div></div>
+    </section>
+
+    <!-- MEAL -->
+    <section class="view" id="v-meal">
+      <div class="topbar"><button class="iconbtn plain" data-go="home" data-icon="back"></button><h1><span data-icon="plate"></span>My Meal</h1></div>
+      <div class="scroll"><div class="pad" id="mealBody"></div></div>
+    </section>
+
+    <nav class="nav" id="nav">
+      <button data-tab="home" class="on"><span data-icon="home"></span>Home</button>
+      <button data-tab="care"><span data-icon="pill"></span>Care</button>
+      <button data-tab="reports"><span data-icon="report"></span>Reports</button>
+      <button data-tab="family"><span data-icon="family"></span>Family</button>
+    </nav>
+
+    <!-- incoming call -->
+    <div class="incoming" id="incoming">
+      <div class="bg" style="background-image:url(/static/img/rafik-home.jpg)"></div><div class="shade"></div>
+      <div class="inner">
+        <div class="ringwrap"><i></i><i></i><i></i><img src="/static/img/rafik-avatar.jpg" alt=""></div>
+        <div class="who">Rafik</div>
+        <div class="callwhy" id="incomingWhy">is calling you</div>
+        <div class="acts">
+          <button class="no" id="declineBtn"><span class="b" data-icon="phone" data-size="30"></span>Decline</button>
+          <button class="yes" id="acceptBtn"><span class="b" data-icon="phone" data-size="30"></span>Accept</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-bg" id="sheetBg"></div>
+    <div class="sheet" id="sheet"><div class="grab"></div><div id="sheetBody"></div></div>
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script src="/static/common.js"></script>
+<script src="/static/icons.js"></script>
+<script src="/static/patient.js"></script>
+</body>
+</html>

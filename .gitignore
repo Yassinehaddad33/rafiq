@@ -1,0 +1,14 @@
+.env
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+
+.vercel
+.env.*
+!.env.example
+.vercel/
+*.db
+app/static/img/*-hd.jpg

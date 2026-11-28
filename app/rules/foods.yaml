@@ -1,0 +1,43 @@
+# Nutrient table used by the meal check. Values are per 100 g of food as eaten.
+# The vision model only names foods and estimates grams; every number below comes
+# from this table, never from the model.
+#
+# provenance:
+#   USDA  = USDA FoodData Central (SR Legacy / FNDDS), closest matching item
+#   EST   = project estimate for a home-cooked Tunisian dish, built from USDA values
+#           of its main ingredients plus an assumed amount of salt. MUST be reviewed
+#           (e.g. against the Tunisian INNTA food composition table) before real use.
+version: "2026.11.28-1"
+foods:
+  couscous_dish:   {name: "Couscous with vegetables and sauce", carbs_g: 18, protein_g: 4.5, sodium_mg: 320, category: refined_starch, typical_g: 350, provenance: EST}
+  couscous_plain:  {name: "Couscous (semolina), cooked", carbs_g: 23, protein_g: 3.8, sodium_mg: 5, category: refined_starch, typical_g: 200, provenance: USDA}
+  bread_baguette:  {name: "White bread (baguette / tabouna)", carbs_g: 51, protein_g: 10.7, sodium_mg: 600, category: refined_starch, typical_g: 60, provenance: USDA}
+  bread_wholegrain: {name: "Wholegrain bread", carbs_g: 43, protein_g: 13, sodium_mg: 450, category: whole_grain, typical_g: 60, provenance: USDA}
+  rice_white:      {name: "White rice, cooked", carbs_g: 28, protein_g: 2.7, sodium_mg: 1, category: refined_starch, typical_g: 180, provenance: USDA}
+  pasta:           {name: "Pasta, cooked", carbs_g: 31, protein_g: 5.8, sodium_mg: 1, category: refined_starch, typical_g: 200, provenance: USDA}
+  pasta_sauce_dish: {name: "Pasta in tomato sauce (makarouna)", carbs_g: 22, protein_g: 5, sodium_mg: 300, category: refined_starch, typical_g: 300, provenance: EST}
+  lablabi:         {name: "Lablabi (chickpea soup with bread)", carbs_g: 17, protein_g: 6, sodium_mg: 380, category: legume, typical_g: 400, provenance: EST}
+  chickpeas:       {name: "Chickpeas, cooked", carbs_g: 27.4, protein_g: 8.9, sodium_mg: 7, category: legume, typical_g: 150, provenance: USDA}
+  lentils:         {name: "Lentils, cooked", carbs_g: 20, protein_g: 9, sodium_mg: 2, category: legume, typical_g: 200, provenance: USDA}
+  brik:            {name: "Brik (fried pastry with egg)", carbs_g: 20, protein_g: 8, sodium_mg: 420, category: fried, typical_g: 120, provenance: EST}
+  ojja:            {name: "Ojja (eggs in tomato and pepper sauce)", carbs_g: 6, protein_g: 7, sodium_mg: 380, category: protein, typical_g: 250, provenance: EST}
+  lamb:            {name: "Lamb, cooked", carbs_g: 0, protein_g: 25, sodium_mg: 70, category: protein, typical_g: 100, provenance: USDA}
+  chicken:         {name: "Chicken, grilled", carbs_g: 0, protein_g: 31, sodium_mg: 74, category: protein, typical_g: 120, provenance: USDA}
+  fish:            {name: "Fish, grilled", carbs_g: 0, protein_g: 22, sodium_mg: 80, category: protein, typical_g: 150, provenance: USDA}
+  tuna_canned:     {name: "Tuna, canned in oil", carbs_g: 0, protein_g: 25, sodium_mg: 350, category: protein, typical_g: 60, provenance: USDA}
+  egg:             {name: "Egg, boiled", carbs_g: 1.1, protein_g: 12.6, sodium_mg: 124, category: protein, typical_g: 50, provenance: USDA}
+  salad_mechouia:  {name: "Salade mechouia (grilled pepper and tomato)", carbs_g: 7, protein_g: 1.5, sodium_mg: 300, category: vegetable, typical_g: 120, provenance: EST}
+  salad_fresh:     {name: "Fresh salad (tomato, cucumber, onion)", carbs_g: 4, protein_g: 1, sodium_mg: 10, category: vegetable, typical_g: 150, provenance: USDA}
+  vegetables_cooked: {name: "Cooked vegetables", carbs_g: 7, protein_g: 2, sodium_mg: 30, category: vegetable, typical_g: 150, provenance: USDA}
+  olives:          {name: "Olives", carbs_g: 4, protein_g: 1, sodium_mg: 1556, category: condiment, typical_g: 30, provenance: USDA}
+  harissa:         {name: "Harissa", carbs_g: 10, protein_g: 3, sodium_mg: 2000, category: condiment, typical_g: 15, provenance: EST}
+  yogurt_plain:    {name: "Plain yogurt", carbs_g: 4.7, protein_g: 3.5, sodium_mg: 46, category: dairy, typical_g: 125, provenance: USDA}
+  cheese:          {name: "Cheese", carbs_g: 1.3, protein_g: 22, sodium_mg: 650, category: dairy, typical_g: 30, provenance: USDA}
+  dates:           {name: "Dates", carbs_g: 75, protein_g: 2.5, sodium_mg: 2, category: sweet, typical_g: 40, provenance: USDA}
+  orange:          {name: "Orange", carbs_g: 12, protein_g: 0.9, sodium_mg: 0, category: fruit, typical_g: 150, provenance: USDA}
+  apple:           {name: "Apple", carbs_g: 14, protein_g: 0.3, sodium_mg: 1, category: fruit, typical_g: 180, provenance: USDA}
+  makroud:         {name: "Makroud (date pastry)", carbs_g: 60, protein_g: 4, sodium_mg: 50, category: sweet, typical_g: 50, provenance: EST}
+  soda:            {name: "Sugar-sweetened soda", carbs_g: 10.6, protein_g: 0, sodium_mg: 4, category: sugary_drink, typical_g: 330, provenance: USDA}
+  juice:           {name: "Fruit juice", carbs_g: 10.4, protein_g: 0.7, sodium_mg: 1, category: sugary_drink, typical_g: 250, provenance: USDA}
+  water:           {name: "Water", carbs_g: 0, protein_g: 0, sodium_mg: 0, category: drink, typical_g: 250, provenance: USDA}
+  tea_sugar:       {name: "Tea with sugar", carbs_g: 8, protein_g: 0, sodium_mg: 1, category: sugary_drink, typical_g: 150, provenance: EST}

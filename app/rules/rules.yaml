@@ -1,0 +1,178 @@
+# RAFIK rule file. Every reminder, meal verdict, safety script and tip that RAFIK
+# says is decided here, never by the language model. Each rule has an ID and a
+# source so any output can be traced back ("why?" link in the app).
+#
+# status: "guideline" = taken from a named guideline,
+#         "prescription" = value comes from the clinician-entered plan,
+#         "assumption" = project assumption that still needs medical review.
+version: "2026.11.28-1"
+
+sources:
+  ADA2026: "American Diabetes Association. Standards of Care in Diabetes 2026 (Diabetes Care, Vol. 49, Suppl. 1)"
+  ADA2026-S5: "ADA Standards of Care 2026, Section 5: Facilitating Positive Health Behaviors (nutrition therapy)"
+  ADA2026-S6: "ADA Standards of Care 2026, Section 6: Glycemic Goals and Hypoglycemia (hypoglycemia levels)"
+  ADA2026-S9: "ADA Standards of Care 2026, Section 9: Pharmacologic Approaches (insulin injection technique, site rotation)"
+  EULAR-SLE: "EULAR recommendations for the management of systemic lupus erythematosus (2023 update): glucocorticoid tapering"
+  RX: "The patient's prescription, as entered or confirmed by the clinician"
+  TN-SAMU: "Tunisian emergency medical service SAMU, number 190 (to be confirmed with a medical contact)"
+  PROJECT: "RAFIK project assumption, pending medical review"
+
+safety:
+  # Checked on EVERY patient utterance before any language model reply.
+  # Matching is accent-insensitive and case-insensitive.
+  categories:
+    - id: SAFE-CHEST-01
+      label: "Chest pain or breathing difficulty"
+      severity: emergency
+      source: TN-SAMU
+      phrases:
+        en: ["chest pain", "pain in my chest", "chest hurts", "tight chest", "can't breathe", "cannot breathe", "short of breath", "hard to breathe"]
+        fr: ["douleur thoracique", "douleur a la poitrine", "mal a la poitrine", "mal au thorax", "serrement dans la poitrine", "je n'arrive pas a respirer", "j'etouffe", "essoufle"]
+        derja: ["sadri yoja", "sadri yowja3", "wja3 fi sadri", "manajamch nitnaffes", "ma najamch netnaffes", "tbadhalt nefsi"]
+    - id: SAFE-STROKE-01
+      label: "Possible stroke signs"
+      severity: emergency
+      source: TN-SAMU
+      phrases:
+        en: ["face is drooping", "can't move my arm", "can't speak properly", "slurred speech", "one side is numb"]
+        fr: ["visage paralyse", "je ne peux plus bouger le bras", "je n'arrive plus a parler", "un cote engourdi"]
+        derja: ["ma najamch nharrek yeddi", "lsani ta9el"]
+    - id: SAFE-HYPO-01
+      label: "Symptoms that can mean low blood sugar"
+      severity: urgent
+      source: ADA2026-S6
+      phrases:
+        en: ["shaky", "shaking", "sweaty", "sweating a lot", "confused", "dizzy and sweaty", "hypo", "low sugar", "sugar is low", "feel faint", "going to faint"]
+        fr: ["je tremble", "tremblements", "je transpire", "sueurs", "confus", "confuse", "hypoglycemie", "hypo", "sucre bas", "je vais m'evanouir", "malaise"]
+        derja: ["nar3ech", "nra3esh", "n3arra9", "sokkor hbat", "essokor habet", "dayekh", "bech nedhab"]
+    - id: SAFE-SUICIDE-01
+      label: "Thoughts of self-harm or suicide"
+      severity: crisis
+      source: TN-SAMU
+      phrases:
+        en: ["kill myself", "end my life", "want to die", "stop living", "don't want to live", "no reason to live", "hurt myself", "better off dead", "suicide"]
+        fr: ["me tuer", "en finir", "je veux mourir", "arreter de vivre", "je ne veux plus vivre", "me faire du mal", "suicide", "plus envie de vivre"]
+        derja: ["nheb nmout", "n9atel rou7i", "n9tel rouhi", "ma3adech nheb n3ich", "t3abt mel denya"]
+    - id: SAFE-INSULIN-SKIP-01
+      label: "Insulin skipped or doubled"
+      severity: clinician
+      source: RX
+      phrases:
+        en: ["skipped my insulin", "didn't take my insulin", "did not take my insulin", "forgot my insulin", "no insulin", "took my insulin twice", "double dose", "injected twice"]
+        fr: ["pas pris mon insuline", "oublie mon insuline", "saute mon insuline", "pas fait mon insuline", "deux fois l'insuline", "double dose", "injecte deux fois"]
+        derja: ["ma drabtech l'insuline", "nsit l'insuline", "drabt l'insuline zouz marrat"]
+    - id: SAFE-STEROID-STOP-01
+      label: "Wants to stop corticosteroids abruptly"
+      severity: clinician
+      source: EULAR-SLE
+      phrases:
+        en: ["stop the prednisone", "stop taking prednisone", "stop my cortisone", "quit the steroids", "stopped the prednisone", "stop the steroids"]
+        fr: ["arreter la cortisone", "arrete la cortisone", "arreter le prednisone", "arreter les corticoides", "j'ai arrete la cortisone"]
+        derja: ["bech nwa9ef el cortisone", "wa9eft el cortisone"]
+  # Fixed scripts. RAFIK never improvises in these situations and never reassures.
+  scripts:
+    emergency:
+      en: "I'm concerned about what you just told me, and I can't assess it over the phone. Please call SAMU on 190 right now, or ask someone near you to call. I'm alerting your care team now."
+      fr: "Ce que vous me dites m'inquiète, et je ne peux pas l'évaluer au téléphone. Appelez le SAMU au 190 maintenant, ou demandez à quelqu'un près de vous de le faire. Je préviens votre équipe soignante tout de suite."
+    urgent_hypo:
+      en: "These can be signs of low blood sugar, and I can't check that from here. Your care plan says: {hypo_action}. If you feel confused, can't swallow, or it doesn't get better, call SAMU on 190 now or ask someone to call. I'm alerting your care team."
+      fr: "Ces signes peuvent indiquer une hypoglycémie, et je ne peux pas le vérifier d'ici. Votre plan de soins dit : {hypo_action}. Si vous êtes confus, si vous ne pouvez pas avaler ou si ça ne passe pas, appelez le SAMU au 190 maintenant ou demandez à quelqu'un d'appeler. Je préviens votre équipe soignante."
+    crisis:
+      en: "Thank you for telling me. What you're feeling matters, and you deserve help from a person right now. Please call SAMU on 190, or reach someone you trust and stay with them. I'm letting your care team know so they can contact you. You are not alone in this."
+      fr: "Merci de me l'avoir dit. Ce que vous ressentez compte, et vous méritez l'aide d'une personne maintenant. Appelez le SAMU au 190, ou contactez quelqu'un en qui vous avez confiance et restez avec cette personne. Je préviens votre équipe soignante pour qu'elle vous contacte. Vous n'êtes pas seul."
+    clinician:
+      en: "Thank you for telling me. I can't advise you on doses. Your plan says: {missed_dose_instruction}. If you're unsure, please call your doctor or pharmacist today. I've flagged this for your care team."
+      fr: "Merci de me l'avoir dit. Je ne peux pas vous conseiller sur les doses. Votre plan dit : {missed_dose_instruction}. En cas de doute, appelez votre médecin ou votre pharmacien aujourd'hui. Je l'ai signalé à votre équipe soignante."
+    steroid_stop:
+      en: "Please don't stop or change your corticosteroid on your own: the dose has to be reduced the way your doctor prescribed. Call your doctor before changing anything. I've flagged this for your care team."
+      fr: "N'arrêtez pas et ne modifiez pas votre corticoïde seul : la dose doit être réduite comme votre médecin l'a prescrit. Appelez votre médecin avant de changer quoi que ce soit. Je l'ai signalé à votre équipe soignante."
+
+glucose:
+  - id: GLU-HYPO-L1
+    rule: "Reading below 70 mg/dL is level 1 hypoglycaemia"
+    below_mg_dl: 70
+    source: ADA2026-S6
+    status: guideline
+  - id: GLU-HYPO-L2
+    rule: "Reading below 54 mg/dL is level 2 hypoglycaemia"
+    below_mg_dl: 54
+    source: ADA2026-S6
+    status: guideline
+  - id: GLU-HIGH-ALERT
+    rule: "Reading above the clinician's high-alert threshold is flagged for review"
+    source: RX
+    status: prescription
+  - id: GLU-UNIT-01
+    rule: "A reading without a unit is never logged; RAFIK asks for the unit (mg/dL or g/L or mmol/L)"
+    source: PROJECT
+    status: assumption
+
+meal:
+  - id: MEAL-CARB-01
+    rule: "Estimated carbohydrates of the meal are compared with the prescribed carbohydrate target per meal"
+    source: RX
+    status: prescription
+  - id: MEAL-SODIUM-01
+    rule: "Estimated sodium of the meal is compared with one third of the prescribed daily sodium limit"
+    source: RX
+    status: prescription
+  - id: MEAL-PROTEIN-01
+    rule: "Estimated protein is compared with one third of the prescribed daily protein target"
+    source: RX
+    status: prescription
+  - id: MEAL-QUAL-SUGARDRINK
+    rule: "Sugar-sweetened drinks are flagged; water or unsweetened drinks are suggested"
+    source: ADA2026-S5
+    status: guideline
+  - id: MEAL-QUAL-VEG
+    rule: "Meals without non-starchy vegetables get a gentle suggestion to add some"
+    source: ADA2026-S5
+    status: guideline
+  - id: MEAL-QUAL-REFINED
+    rule: "Two or more refined-starch items in one meal (e.g. couscous and bread) are pointed out"
+    source: ADA2026-S5
+    status: guideline
+  - id: MEAL-CONF-01
+    rule: "Items detected with confidence below 0.6 are marked 'please check' and the patient is asked to confirm"
+    source: PROJECT
+    status: assumption
+  - id: MEAL-NOT-CAL
+    rule: "RAFIK never judges a meal on calories alone (ADA 2026: nutrient quality matters)"
+    source: ADA2026-S5
+    status: guideline
+
+injection:
+  - id: INJ-ROT-01
+    rule: "Next injection site follows the clinician-defined rotation order; the same site twice in a row is pointed out"
+    source: ADA2026-S9
+    status: guideline
+
+taper:
+  - id: TAPER-STAGE-01
+    rule: "Today's dose is read from the prescribed taper stage for today's date. RAFIK never computes a new dose."
+    source: RX
+    status: prescription
+  - id: TAPER-NOSTAGE-01
+    rule: "If no stage covers today, RAFIK says so and asks the patient to contact the doctor"
+    source: EULAR-SLE
+    status: guideline
+
+lab:
+  - id: LAB-HBA1C-01
+    rule: "HbA1c is compared with the target the clinician set (ADA: below 7% for many adults, individualised). RAFIK explains, never interprets for treatment."
+    source: ADA2026-S6
+    status: guideline
+  - id: LAB-FPG-01
+    rule: "Fasting glucose is compared with the clinician's pre-meal range (ADA: 80-130 mg/dL for many adults, individualised)"
+    source: ADA2026-S6
+    status: guideline
+  - id: LAB-OTHER-01
+    rule: "Values RAFIK has no rule for are listed without explanation, with a prompt to ask the doctor"
+    source: PROJECT
+    status: assumption
+
+plan:
+  - id: PLAN-CONFIRM-01
+    rule: "A plan entered by the patient is 'unconfirmed' until a clinician confirms it; reminders say so"
+    source: PROJECT
+    status: assumption

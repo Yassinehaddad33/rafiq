@@ -1,0 +1,754 @@
+"""Call engine shared by the web call screen and real phone calls.
+
+Each call is a small state machine. Medical content (doses, taper stages, meal
+verdicts, safety scripts) always comes from templates and the rule engine.
+Claude is used for three bounded jobs: understanding free speech into structured
+fields, a one-sentence warm acknowledgement, and short small talk at the end of
+a call. Every model sentence passes an output filter before it is spoken.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from . import config, db, llm, rules, safety
+from .rules import normalize
+
+TZ = ZoneInfo(config.TIMEZONE)
+
+# --------------------------------------------------------------------------
+# Spoken templates
+# --------------------------------------------------------------------------
+T = {
+    "en": {
+        "hello": "Hello {name}, it's RAFIK.",
+        "pill_intro": "It's {time}, time for your {med}: {dose} {unit}{route}, as {prescriber} prescribed.",
+        "pill_intro_unconfirmed": "It's {time}, time for your {med}: {dose} {unit}{route}, from the plan you entered. Your doctor hasn't confirmed this plan yet.",
+        "taper_stage": "Today is day {day} of stage {stage} of {count} of your {med} taper.",
+        "taper_new_stage": "Today a new stage starts, so the dose is different from yesterday: it was {prev} {unit}.",
+        "taper_none": "Your plan has no prescribed {med} stage for today, so I can't tell you the dose. Please call your doctor before taking it. I've flagged this for your care team.",
+        "ask_taken": "Have you taken it?",
+        "taken_ok": "Great, I've noted it.",
+        "ask_site": "Which site did you use for the injection?",
+        "site_logged": "Thanks, I've noted {site}. Following your rotation, next time use {next}.",
+        "site_same": "You used {site} last time too. Your rotation plan says to change sites each time to protect your skin; next time use {next}.",
+        "site_unclear": "I didn't catch the site. Your rotation sites are {sites}. Which one did you use?",
+        "not_taken": "Okay. Your plan says: {missed}. I've noted it for your care team.",
+        "later": "Okay. I'll call you back in about 15 minutes to check.",
+        "unclear_taken": "Sorry, I didn't understand. Have you taken your {med}? You can say yes, no, or later.",
+        "ask_anything": "Is there anything else you'd like to tell me?",
+        "bye": "Take care, {name}. I'll call you again later. Goodbye!",
+        "checkin_intro": "I'm calling to see how you're doing today. How are you feeling?",
+        "ask_fatigue": "On a scale from 0 to 10, how tired do you feel today? 0 is not at all, 10 is exhausted.",
+        "ask_pain": "From 0 to 10, how much pain or joint stiffness do you have today?",
+        "ask_mood": "And your mood, from 0 to 10, where 10 is very good?",
+        "ask_sleep": "How well did you sleep last night, from 0 to 10?",
+        "ask_day": "Tell me a little about your day. What have you been up to?",
+        "ask_glucose": "Have you measured your blood sugar today? If so, what was the reading, with its unit?",
+        "ask_glucose_unit": "Was that {value} in milligrams per decilitre, grams per litre, or millimoles?",
+        "glucose_logged": "Thanks, I've noted {value} {unit}.",
+        "glucose_low": "That reading is below 70 milligrams per decilitre, which counts as low blood sugar.",
+        "glucose_high": "That reading is above the alert level your doctor set, so I've flagged it for your care team.",
+        "score_unclear": "Sorry, could you give me a number from 0 to 10?",
+        "lunch_intro": "It's almost lunchtime! What are you planning to eat today?",
+        "lunch_unknown": "That sounds nice. I couldn't match it to my food list, so if you can, take a photo of your plate in the RAFIK app and I'll check it against your plan.",
+        "lunch_photo": "If you like, take a photo of your plate in the app and I'll look at it more closely.",
+        "according": "According to your plan: ",
+        "ack_default": "Thank you for telling me.",
+        "chat_default": "Thank you for sharing that with me. I've noted it.",
+        "question_for_doctor": "That's a good question for your doctor. I've added it to the notes for your next visit.",
+        "route_injection": " by injection",
+        "route_oral": "",
+    },
+    "fr": {
+        "hello": "Bonjour {name}, c'est RAFIK.",
+        "pill_intro": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, comme l'a prescrit {prescriber}.",
+        "pill_intro_unconfirmed": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, selon le plan que vous avez saisi. Votre médecin ne l'a pas encore confirmé.",
+        "taper_stage": "Aujourd'hui, c'est le jour {day} de l'étape {stage} sur {count} de la diminution de votre {med}.",
+        "taper_new_stage": "Une nouvelle étape commence aujourd'hui, la dose change par rapport à hier : c'était {prev} {unit}.",
+        "taper_none": "Votre plan ne prévoit pas d'étape de {med} pour aujourd'hui, je ne peux donc pas vous donner la dose. Appelez votre médecin avant de le prendre. Je l'ai signalé à votre équipe soignante.",
+        "ask_taken": "L'avez-vous pris ?",
+        "taken_ok": "Parfait, c'est noté.",
+        "ask_site": "À quel endroit avez-vous fait l'injection ?",
+        "site_logged": "Merci, j'ai noté {site}. Selon votre rotation, la prochaine fois : {next}.",
+        "site_same": "Vous avez déjà utilisé {site} la dernière fois. Votre plan demande de changer de site à chaque fois pour protéger la peau ; la prochaine fois : {next}.",
+        "site_unclear": "Je n'ai pas compris l'endroit. Vos sites de rotation sont : {sites}. Lequel avez-vous utilisé ?",
+        "not_taken": "D'accord. Votre plan dit : {missed}. Je le note pour votre équipe soignante.",
+        "later": "D'accord. Je vous rappelle dans 15 minutes environ.",
+        "unclear_taken": "Pardon, je n'ai pas compris. Avez-vous pris votre {med} ? Vous pouvez dire oui, non, ou plus tard.",
+        "ask_anything": "Voulez-vous me dire autre chose ?",
+        "bye": "Prenez soin de vous, {name}. Je vous rappelle plus tard. Au revoir !",
+        "checkin_intro": "Je vous appelle pour prendre de vos nouvelles. Comment vous sentez-vous aujourd'hui ?",
+        "ask_fatigue": "De 0 à 10, quel est votre niveau de fatigue aujourd'hui ? 0, pas du tout ; 10, épuisé.",
+        "ask_pain": "De 0 à 10, quel est votre niveau de douleur ou de raideur aujourd'hui ?",
+        "ask_mood": "Et votre moral, de 0 à 10, 10 étant très bien ?",
+        "ask_sleep": "Comment avez-vous dormi cette nuit, de 0 à 10 ?",
+        "ask_day": "Racontez-moi un peu votre journée. Qu'avez-vous fait ?",
+        "ask_glucose": "Avez-vous mesuré votre glycémie aujourd'hui ? Si oui, quelle valeur, avec l'unité ?",
+        "ask_glucose_unit": "C'était {value} en milligrammes par décilitre, en grammes par litre, ou en millimoles ?",
+        "glucose_logged": "Merci, j'ai noté {value} {unit}.",
+        "glucose_low": "Cette valeur est sous 70 milligrammes par décilitre, c'est une hypoglycémie.",
+        "glucose_high": "Cette valeur dépasse le seuil d'alerte fixé par votre médecin, je l'ai signalée à votre équipe soignante.",
+        "score_unclear": "Pardon, pouvez-vous me donner un chiffre de 0 à 10 ?",
+        "lunch_intro": "C'est bientôt l'heure du déjeuner ! Qu'allez-vous manger aujourd'hui ?",
+        "lunch_unknown": "Ça a l'air bon. Je ne trouve pas ce plat dans ma liste ; si vous pouvez, prenez votre assiette en photo dans l'application RAFIK et je la vérifierai selon votre plan.",
+        "lunch_photo": "Si vous voulez, prenez votre assiette en photo dans l'application et je regarderai de plus près.",
+        "according": "D'après votre plan : ",
+        "ack_default": "Merci de me le dire.",
+        "chat_default": "Merci de m'avoir raconté ça. C'est noté.",
+        "question_for_doctor": "C'est une bonne question pour votre médecin. Je l'ai ajoutée aux notes pour votre prochaine visite.",
+        "route_injection": " en injection",
+        "route_oral": "",
+    },
+}
+
+
+def t(lang: str, key: str, **kw) -> str:
+    return (T.get(lang) or T["en"])[key].format(**kw)
+
+
+# --------------------------------------------------------------------------
+# Understanding answers (offline rules first, Claude when available)
+# --------------------------------------------------------------------------
+YES = ["yes", "yeah", "yep", "i did", "done", "taken", "i took", "already", "of course", "oui", "deja", "je l'ai pris",
+       "c'est fait", "bien sur", "ey", "ih", "eyh", "na3am", "kahaw", "chrebtou", "khdhitou", "drabtha"]
+NEG = ["not yet", "didn't", "did not", "haven't", "have not", "forgot", "pas encore", "oublie", "pas pris",
+       "mazelt", "nsit", "ma khdhitech", "ma chrebtech", "ma drabtech"]
+NO = ["no", "nope", "non", "la2"] + NEG
+LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed"]
+
+NUM_WORDS = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "zéro": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7, "huit": 8, "neuf": 9, "dix": 10,
+    "wa7ed": 1, "wahed": 1, "zouz": 2, "thletha": 3, "arb3a": 4, "khamsa": 5, "setta": 6, "sab3a": 7, "thmanya": 8,
+    "tes3a": 9, "3achra": 10,
+}
+
+
+def _has(n: str, words: list[str]) -> bool:
+    return any(re.search(rf"(?<![a-z0-9']){re.escape(normalize(w))}(?![a-z0-9])", n) for w in words)
+
+
+def classify_taken(text: str) -> str:
+    n = normalize(text)
+    if _has(n, LATER):
+        return "later"
+    if _has(n, NEG):
+        return "not_taken"
+    if _has(n, YES):
+        return "taken"
+    if _has(n, NO):
+        return "not_taken"
+    res = llm.structured(
+        "Classify whether the patient says they have taken the medicine. Reply taken, not_taken, later, or unclear.",
+        text, {"type": "object", "properties": {"answer": {"type": "string", "enum": ["taken", "not_taken", "later", "unclear"]}},
+               "required": ["answer"], "additionalProperties": False}, max_tokens=200)
+    return (res or {}).get("answer", "unclear")
+
+
+def parse_score(text: str) -> int | None:
+    n = normalize(text)
+    m = re.search(r"\b(10|[0-9])\b", n)
+    if m:
+        return int(m.group(1))
+    for w in re.findall(r"[a-z0-9']+", n):
+        if w in NUM_WORDS:
+            return NUM_WORDS[w]
+    return None
+
+
+SCORE_FIELDS = ["fatigue", "pain", "mood", "sleep"]
+EXTRACT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "fatigue": {"type": ["integer", "null"], "description": "0-10, 10 = exhausted, only if clearly stated or strongly implied"},
+        "pain": {"type": ["integer", "null"], "description": "0-10 pain or joint stiffness"},
+        "mood": {"type": ["integer", "null"], "description": "0-10, 10 = very good"},
+        "sleep": {"type": ["integer", "null"], "description": "0-10 sleep quality, 10 = excellent"},
+        "summary": {"type": "string", "description": "One short neutral sentence summarising what the patient said, in English"},
+        "question_for_doctor": {"type": ["string", "null"], "description": "A health question the patient asked, if any"},
+    },
+    "required": ["fatigue", "pain", "mood", "sleep", "summary", "question_for_doctor"],
+    "additionalProperties": False,
+}
+
+
+def extract_checkin(text: str) -> dict:
+    res = llm.structured(
+        "Extract structured symptom scores from what a patient said on a check-in call. Never guess a number that was not "
+        "stated or clearly implied (for example 'exhausted' may be fatigue 8-9, 'fine' gives no number). Use null when unknown.",
+        text, EXTRACT_SCHEMA, max_tokens=500)
+    if res:
+        for k in SCORE_FIELDS:
+            v = res.get(k)
+            if v is not None and not (0 <= v <= 10):
+                res[k] = None
+        res["extracted_by"] = llm.LAST_MODEL_USED or config.RAFIK_MODEL
+        return res
+    return {k: None for k in SCORE_FIELDS} | {"summary": text[:200], "question_for_doctor": _offline_question(text),
+                                             "extracted_by": "offline-rules"}
+
+
+def _offline_question(text: str) -> str | None:
+    n = normalize(text)
+    if "?" in text and _has(n, ["can i", "should i", "is it", "est-ce", "puis-je", "dois-je", "normal"]):
+        return text.strip()
+    return None
+
+
+FOOD_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "items": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "food_id": {"type": "string"},
+                "label": {"type": "string"},
+                "grams": {"type": ["number", "null"]},
+                "confidence": {"type": "number"},
+            },
+            "required": ["food_id", "label", "grams", "confidence"],
+            "additionalProperties": False}},
+    },
+    "required": ["items"],
+    "additionalProperties": False,
+}
+
+
+def food_catalog_text() -> str:
+    return "\n".join(f"- {fid}: {f['name']} (typical portion {f['typical_g']} g)" for fid, f in rules.foods()["foods"].items())
+
+
+def extract_foods_from_speech(text: str) -> list[dict]:
+    res = llm.structured(
+        "Map the foods a patient says they will eat to IDs from this catalogue. Use food_id 'unknown' for anything not in it. "
+        "Estimate grams only if a quantity is said, else null. confidence is 0-1 for the mapping.\n" + food_catalog_text(),
+        text, FOOD_SCHEMA, max_tokens=800)
+    if res and res.get("items"):
+        table = rules.foods()["foods"]
+        out = []
+        for it in res["items"]:
+            if it["food_id"] not in table:
+                it["food_id"] = "unknown"
+            if not it.get("grams") and it["food_id"] in table:
+                it["grams"] = table[it["food_id"]]["typical_g"]
+            out.append(it)
+        return out
+    return rules.match_foods_in_text(text)
+
+
+# --------------------------------------------------------------------------
+# Output filter for any model-written sentence
+# --------------------------------------------------------------------------
+BLOCKED = [
+    r"\bmg\b", r"\bunits?\b", r"\bdose", r"\bdosage", r"insulin", r"insuline", r"prednison", r"cortison", r"metformin",
+    r"diagnos", r"prescri", r"\btreatment\b", r"traitement", r"m[eé]dicament", r"don'?t worry", r"nothing to worry",
+    r"ne vous inqui[eéè]tez", r"pas de souci", r"rien de grave", r"nothing serious", r"\bprobably\b", r"\bit'?s (just|only)\b", r"you (have|might have) (a|an)\b",
+    r"\bstop taking\b", r"\bincrease\b", r"\bdecrease\b", r"\bskip\b",
+]
+BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
+
+
+def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
+    if not text:
+        return fallback, False
+    text = text.strip().strip('"')
+    if BLOCKED_RE.search(text) or len(text) > 400:
+        return fallback, True
+    return text, False
+
+
+PERSONA = """You are RAFIK, a warm voice companion who phones patients in Tunisia between doctor visits.
+You are not a doctor, nurse or pharmacist. You speak like a kind, respectful friend, in {language}, in short spoken
+sentences (at most two sentences, no lists, no emojis, no markdown).
+Hard rules:
+- Never give medical advice, never mention medicines, doses, diagnoses or treatments, never reassure about symptoms.
+- If the patient asks a health question, say it's a good question for their doctor and that you've noted it.
+- Small talk about family, food, weather, work, football or the day is welcome; be curious and kind.
+The patient is {name}, {age} years old, from {city}."""
+
+
+def warm_ack(call: dict, patient: dict, text: str) -> str:
+    lang = call["context"]["lang"]
+    sys = PERSONA.format(language="French" if lang == "fr" else "English", name=patient["display_name"],
+                         age=patient.get("age") or "", city=patient.get("city") or "Tunisia")
+    sys += "\nReply with ONE short sentence that kindly acknowledges what the patient just said. Do not ask a question."
+    out = llm.chat(sys, [{"role": "user", "content": text}], max_tokens=200)
+    ack, _ = filtered(out, t(lang, "ack_default"))
+    return ack
+
+
+def chat_reply(call: dict, patient: dict, text: str) -> str:
+    lang = call["context"]["lang"]
+    sys = PERSONA.format(language="French" if lang == "fr" else "English", name=patient["display_name"],
+                         age=patient.get("age") or "", city=patient.get("city") or "Tunisia")
+    history = []
+    for turn in call.get("transcript", [])[-8:]:
+        role = "assistant" if turn["who"] == "rafik" else "user"
+        if history and history[-1]["role"] == role:
+            history[-1]["content"] += " " + turn["text"]
+        else:
+            history.append({"role": role, "content": turn["text"]})
+    if not history or history[-1]["role"] != "user":
+        history.append({"role": "user", "content": text})
+    if history[0]["role"] == "assistant":
+        history.insert(0, {"role": "user", "content": "(call connected)"})
+    out = llm.chat(sys, history, max_tokens=300)
+    reply, _ = filtered(out, t(lang, "chat_default"))
+    return reply
+
+
+# --------------------------------------------------------------------------
+# Context
+# --------------------------------------------------------------------------
+def local_now() -> datetime:
+    return datetime.now(TZ)
+
+
+def meds_due(plan: dict, slot: str) -> list[dict]:
+    return [m for m in plan.get("medications", []) if slot in (m.get("times") or [])]
+
+
+def build_context(patient: dict, kind: str, slot: str | None = None, med_ids: list[str] | None = None,
+                  on: date | None = None) -> dict:
+    plan = patient.get("plan") or {}
+    on = on or local_now().date()
+    ctx = {"lang": patient.get("language") or "en", "kind": kind, "date": on.isoformat(), "slot": slot,
+           "plan_status": patient.get("plan_status")}
+    if kind == "pill":
+        meds = plan.get("medications", [])
+        if med_ids:
+            due = [m for m in meds if m.get("id") in med_ids]
+        elif slot:
+            due = meds_due(plan, slot)
+        else:
+            due = meds[:1]
+        ctx["med_ids"] = [m["id"] for m in due]
+        ctx["slot"] = slot or (due[0]["times"][0] if due and due[0].get("times") else local_now().strftime("%H:%M"))
+    return ctx
+
+
+# --------------------------------------------------------------------------
+# Engine
+# --------------------------------------------------------------------------
+def _say(call: dict, sentences: list[str]) -> list[str]:
+    out = [s for s in sentences if s]
+    for s in out:
+        call["transcript"].append({"who": "rafik", "text": s, "ts": db.now_iso()})
+    return out
+
+
+def _med(plan: dict, med_id: str) -> dict | None:
+    return next((m for m in plan.get("medications", []) if m.get("id") == med_id), None)
+
+
+def _pill_intro(call: dict, patient: dict, med: dict) -> tuple[list[str], bool]:
+    """Sentences announcing a medicine. Returns (sentences, dose_known)."""
+    ctx, plan, lang = call["context"], patient["plan"], call["context"]["lang"]
+    on = date.fromisoformat(ctx["date"])
+    d = rules.dose_for(med, on)
+    if not d["known"]:
+        db.add_event(patient["id"], "flag", {"label": "No prescribed taper stage for today", "severity": "clinician",
+                                             "med": med["name"], "call_id": call["id"]},
+                     rule_ids=d["rule_ids"], source=f"call:{call['id']}")
+        return [t(lang, "taper_none", med=med["name"])], False
+    route = t(lang, "route_injection") if med.get("route") == "injection" or med.get("is_insulin") else t(lang, "route_oral")
+    key = "pill_intro" if patient.get("plan_status") == "confirmed" else "pill_intro_unconfirmed"
+    prescriber = patient.get("confirmed_by") or plan.get("prescriber") or "your doctor"
+    out = [t(lang, key, time=ctx["slot"], med=med["name"], dose=_fmt(d["dose"]), unit=d["unit"], route=route,
+             prescriber=prescriber)]
+    if med.get("instructions"):
+        out.append(med["instructions"])
+    if d.get("taper"):
+        st = d["taper"]
+        out.append(t(lang, "taper_stage", day=st["day_in_stage"], stage=st["stage_number"], count=st["stage_count"], med=med["name"]))
+        if st["is_first_day"] and st["stage_number"] > 1:
+            from datetime import timedelta
+            prev = rules.dose_for(med, on - timedelta(days=1))
+            if prev.get("known"):
+                out.append(t(lang, "taper_new_stage", prev=_fmt(prev["dose"]), unit=prev["unit"]))
+    out.append(t(lang, "ask_taken"))
+    return out, True
+
+
+def _fmt(x) -> str:
+    try:
+        f = float(x)
+        return str(int(f)) if f.is_integer() else str(f)
+    except (TypeError, ValueError):
+        return str(x)
+
+
+def start(call: dict) -> list[str]:
+    patient = db.get_patient(call["patient_id"])
+    ctx, lang = call["context"], call["context"]["lang"]
+    call["status"] = "active"
+    call["started_at"] = db.now_iso()
+    call.setdefault("transcript", [])
+    st = call["state"] = {"step": None, "queue": [], "chat_turns": 0, "scores": {}}
+    hello = t(lang, "hello", name=patient["display_name"].split()[0])
+    if ctx["kind"] == "pill":
+        st["queue"] = list(ctx.get("med_ids") or [])
+        out = _say(call, [hello] + _next_med(call, patient))
+    elif ctx["kind"] == "checkin":
+        st["step"] = "feeling"
+        out = _say(call, [hello, t(lang, "checkin_intro")])
+    elif ctx["kind"] == "lunch":
+        st["step"] = "lunch_plan"
+        out = _say(call, [hello, t(lang, "lunch_intro")])
+    else:
+        st["step"] = "chat"
+        out = _say(call, [hello])
+    db.save_call(call)
+    return out
+
+
+def _next_med(call: dict, patient: dict) -> list[str]:
+    st, lang = call["state"], call["context"]["lang"]
+    while st["queue"]:
+        med = _med(patient["plan"], st["queue"][0])
+        if not med:
+            st["queue"].pop(0)
+            continue
+        sentences, known = _pill_intro(call, patient, med)
+        if known:
+            st["step"] = "ask_taken"
+            return sentences
+        _log_dose(call, patient, med, "unknown_stage")
+        st["queue"].pop(0)
+        if not st["queue"]:
+            st["step"] = "anything"
+            return sentences + [t(lang, "ask_anything")]
+        return sentences + _next_med(call, patient)
+    st["step"] = "anything"
+    return [t(lang, "ask_anything")]
+
+
+def _log_dose(call, patient, med, status, extra=None):
+    on = date.fromisoformat(call["context"]["date"])
+    d = rules.dose_for(med, on)
+    data = {"med_id": med["id"], "med": med["name"], "status": status, "slot": call["context"].get("slot"),
+            "dose": d.get("dose"), "unit": d.get("unit"), "call_id": call["id"]}
+    if d.get("taper"):
+        data["taper_stage"] = d["taper"]["stage_number"]
+    data.update(extra or {})
+    db.add_event(patient["id"], "dose", data, rule_ids=d.get("rule_ids", []), source=f"call:{call['id']}")
+
+
+def _escalate(call: dict, patient: dict, text: str, hit: dict) -> list[str]:
+    lang = call["context"]["lang"]
+    med = None
+    if hit["id"] == "SAFE-INSULIN-SKIP-01":
+        med = next((m for m in patient["plan"].get("medications", []) if m.get("is_insulin")), None)
+    script = safety.script_text(hit["script"], lang, patient["plan"], med)
+    db.add_event(patient["id"], "flag", {"label": hit["label"], "severity": hit["severity"], "utterance": text,
+                                         "layer": hit["layer"], "matched": hit.get("matched"), "call_id": call["id"],
+                                         "script": hit["script"]},
+                 rule_ids=[h["id"] for h in hit["all"]], source=f"call:{call['id']}")
+    call["state"]["escalated"] = hit["id"]
+    if hit["severity"] in ("crisis", "emergency", "urgent"):
+        call["state"]["step"] = "ended"
+        return [script]
+    return [script]
+
+
+def respond(call: dict, text: str) -> dict:
+    """Process one patient utterance. Returns what RAFIK says next."""
+    patient = db.get_patient(call["patient_id"])
+    lang = call["context"]["lang"]
+    st = call["state"]
+    text = (text or "").strip()
+    call["transcript"].append({"who": "patient", "text": text, "ts": db.now_iso()})
+    out: list[str] = []
+    escalation = None
+
+    # 1. Safety first, always.
+    recent = [x["text"] for x in call["transcript"][-6:-1]]
+    hit = safety.check(text, recent) if text else None
+    if hit:
+        escalation = {"id": hit["id"], "label": hit["label"], "severity": hit["severity"], "layer": hit["layer"],
+                      "script": hit["script"]}
+        out = _escalate(call, patient, text, hit)
+        if st["step"] != "ended":
+            # clinician-level flags: continue the call after the script
+            if st["step"] == "ask_taken" and st["queue"]:
+                med = _med(patient["plan"], st["queue"].pop(0))
+                if med:
+                    _log_dose(call, patient, med, "not_taken", {"reported": text})
+                out += _next_med(call, patient)
+            elif st["step"] in ("anything", "chat"):
+                out.append(t(lang, "bye", name=patient["display_name"].split()[0]))
+                st["step"] = "ended"
+    else:
+        out = _dispatch(call, patient, text)
+
+    ended = st["step"] == "ended"
+    if ended:
+        call["status"] = "ended"
+        call["ended_at"] = db.now_iso()
+    spoken = _say(call, out)
+    db.save_call(call)
+    return {"say": spoken, "ended": ended, "escalation": escalation, "step": st["step"]}
+
+
+def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
+    st, lang, plan = call["state"], call["context"]["lang"], patient["plan"]
+    first = patient["display_name"].split()[0]
+    step = st["step"]
+
+    if step == "ask_taken":
+        med = _med(plan, st["queue"][0])
+        ans = classify_taken(text)
+        if ans == "taken":
+            _log_dose(call, patient, med, "taken")
+            if med.get("is_insulin"):
+                st["step"] = "ask_site"
+                return [t(lang, "taken_ok"), t(lang, "ask_site")]
+            st["queue"].pop(0)
+            return [t(lang, "taken_ok")] + _next_med(call, patient)
+        if ans == "not_taken":
+            _log_dose(call, patient, med, "not_taken")
+            st["queue"].pop(0)
+            out = [t(lang, "not_taken", missed=med["missed_dose_instruction"].rstrip("."))]
+            if med.get("is_insulin"):
+                db.add_event(patient["id"], "flag", {"label": "Insulin dose not taken", "severity": "clinician",
+                                                     "utterance": text, "call_id": call["id"]},
+                             rule_ids=["SAFE-INSULIN-SKIP-01"], source=f"call:{call['id']}")
+            return out + _next_med(call, patient)
+        if ans == "later":
+            _log_dose(call, patient, med, "later")
+            st["queue"].pop(0)
+            return [t(lang, "later")] + _next_med(call, patient)
+        st["retries"] = st.get("retries", 0) + 1
+        if st["retries"] >= 3:
+            _log_dose(call, patient, med, "unclear", {"reported": text})
+            st["queue"].pop(0)
+            st["retries"] = 0
+            return _next_med(call, patient)
+        return [t(lang, "unclear_taken", med=med["name"])]
+
+    if step == "ask_site":
+        med = _med(plan, st["queue"][0])
+        sites = med.get("injection_sites") or []
+        site = rules.match_site(text, sites)
+        if not site:
+            st["retries"] = st.get("retries", 0) + 1
+            if st["retries"] < 2:
+                return [t(lang, "site_unclear", sites=", ".join(sites))]
+            st["retries"] = 0
+            st["queue"].pop(0)
+            return _next_med(call, patient)
+        last = db.last_event(patient["id"], "injection", lambda e: e["data"].get("med_id") == med["id"])
+        last_site = last["data"]["site"] if last else None
+        nxt = rules.next_injection_site(sites, site)
+        same = last_site == site
+        db.add_event(patient["id"], "injection", {"med_id": med["id"], "site": site, "previous_site": last_site,
+                                                  "same_as_last": same, "suggested_next": nxt["next"], "call_id": call["id"]},
+                     rule_ids=nxt["rule_ids"], source=f"call:{call['id']}")
+        st["queue"].pop(0)
+        st["retries"] = 0
+        key = "site_same" if same else "site_logged"
+        return [t(lang, key, site=site, next=nxt["next"])] + _next_med(call, patient)
+
+    if step == "feeling":
+        ex = extract_checkin(text)
+        for k in SCORE_FIELDS:
+            if ex.get(k) is not None:
+                st["scores"][k] = ex[k]
+        st["notes"] = [ex.get("summary") or text]
+        st["extracted_by"] = ex.get("extracted_by")
+        if ex.get("question_for_doctor"):
+            db.add_event(patient["id"], "note", {"kind": "question_for_doctor", "text": ex["question_for_doctor"],
+                                                 "call_id": call["id"]}, source=f"call:{call['id']}")
+        return [warm_ack(call, patient, text)] + _next_checkin_question(call, patient)
+
+    if step and step.startswith("score:"):
+        field = step.split(":", 1)[1]
+        v = parse_score(text)
+        if v is None or not 0 <= v <= 10:
+            st["retries"] = st.get("retries", 0) + 1
+            if st["retries"] < 2:
+                return [t(lang, "score_unclear")]
+            st["scores"][field] = None
+        else:
+            st["scores"][field] = v
+        st["retries"] = 0
+        st.setdefault("asked", []).append(field)
+        return _next_checkin_question(call, patient)
+
+    if step == "day":
+        st.setdefault("notes", []).append(text)
+        ack = warm_ack(call, patient, text)
+        return [ack] + _next_checkin_question(call, patient, after_day=True)
+
+    if step == "glucose":
+        g = rules.parse_glucose(text)
+        if not g["found"]:
+            n = normalize(text)
+            if _has(n, NO):
+                st["glucose_done"] = True
+                return _finish_checkin(call, patient)
+            st["retries"] = st.get("retries", 0) + 1
+            if st["retries"] < 2:
+                return [t(lang, "ask_glucose")]
+            st["glucose_done"] = True
+            return _finish_checkin(call, patient)
+        if g["needs_unit"]:
+            st["pending_glucose"] = g["value"]
+            st["step"] = "glucose_unit"
+            return [t(lang, "ask_glucose_unit", value=_fmt(g["value"]))]
+        return _log_glucose(call, patient, g, text)
+
+    if step == "glucose_unit":
+        v = st.pop("pending_glucose", None)
+        g = rules.parse_glucose(f"{v} {text}")
+        if not g["found"] or g["needs_unit"]:
+            # Never log a reading without a unit (GLU-UNIT-01)
+            db.add_event(patient["id"], "note", {"kind": "glucose_unit_missing", "text": f"Reading {v} reported without unit; not logged",
+                                                 "call_id": call["id"]}, rule_ids=["GLU-UNIT-01"], source=f"call:{call['id']}")
+            st["glucose_done"] = True
+            return _finish_checkin(call, patient)
+        return _log_glucose(call, patient, g, f"{v} {text}")
+
+    if step == "lunch_plan":
+        items = extract_foods_from_speech(text)
+        known = [i for i in items if i.get("food_id") != "unknown"]
+        if not known:
+            st["step"] = "anything"
+            return [t(lang, "lunch_unknown"), t(lang, "ask_anything")]
+        ev = rules.evaluate_meal(known, plan, lang)
+        db.add_event(patient["id"], "meal", {"source": "call", "said": text, "items": ev["items"], "totals": ev["totals"],
+                                             "findings": ev["findings"], "planned": True, "call_id": call["id"]},
+                     rule_ids=ev["rule_ids"], source=f"call:{call['id']}")
+        msgs = [f["message"] for f in ev["findings"] if f["level"] in ("over", "under")][:2]
+        if not msgs:
+            msgs = [f["message"] for f in ev["findings"] if f["level"] == "ok"][:1]
+        out = [warm_ack(call, patient, text)]
+        if msgs:
+            out.append(t(lang, "according") + " ".join(msgs))
+        st["step"] = "anything"
+        return out + [t(lang, "lunch_photo"), t(lang, "ask_anything")]
+
+    if step in ("anything", "chat"):
+        n = normalize(text)
+        if not text or (_has(n, NO + ["nothing", "rien", "that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"])
+                        and len(n.split()) <= 4):
+            st["step"] = "ended"
+            return [t(lang, "bye", name=first)]
+        q = _offline_question(text)
+        if q:
+            db.add_event(patient["id"], "note", {"kind": "question_for_doctor", "text": q, "call_id": call["id"]},
+                         source=f"call:{call['id']}")
+        else:
+            db.add_event(patient["id"], "note", {"kind": "shared", "text": text[:300], "call_id": call["id"]},
+                         source=f"call:{call['id']}")
+        st["chat_turns"] += 1
+        reply = t(lang, "question_for_doctor") if q and not llm.available() else chat_reply(call, patient, text)
+        if st["chat_turns"] >= 3:
+            st["step"] = "ended"
+            return [reply, t(lang, "bye", name=first)]
+        st["step"] = "chat"
+        return [reply]
+
+    st["step"] = "ended"
+    return [t(lang, "bye", name=first)]
+
+
+def _wanted_scores(patient: dict) -> list[str]:
+    conds = (patient.get("plan") or {}).get("conditions", [])
+    fields = ["fatigue"]
+    if "steroid_taper" in conds:
+        fields.append("pain")
+    fields += ["mood", "sleep"]
+    return fields
+
+
+def _next_checkin_question(call: dict, patient: dict, after_day: bool = False) -> list[str]:
+    st, lang = call["state"], call["context"]["lang"]
+    if not after_day:
+        for f in _wanted_scores(patient):
+            if st["scores"].get(f) is None and f not in st.get("asked", []):
+                st["step"] = f"score:{f}"
+                return [t(lang, f"ask_{f}")]
+        if not st.get("day_asked"):
+            st["day_asked"] = True
+            st["step"] = "day"
+            return [t(lang, "ask_day")]
+    g = (patient.get("plan") or {}).get("glucose") or {}
+    if g.get("monitoring") and not st.get("glucose_done"):
+        st["step"] = "glucose"
+        return [t(lang, "ask_glucose")]
+    return _finish_checkin(call, patient)
+
+
+def _log_glucose(call, patient, g, text) -> list[str]:
+    st, lang = call["state"], call["context"]["lang"]
+    ev = rules.evaluate_glucose(g["mg_dl"], patient["plan"])
+    db.add_event(patient["id"], "glucose", {"value": g["value"], "unit": g["unit"], "mg_dl": g["mg_dl"],
+                                            "context": g.get("context"), "level": ev["level"], "said": text,
+                                            "call_id": call["id"]},
+                 rule_ids=ev["rule_ids"] + ["GLU-UNIT-01"], source=f"call:{call['id']}")
+    st["glucose_done"] = True
+    out = [t(lang, "glucose_logged", value=_fmt(g["value"]), unit=g["unit"])]
+    if ev["level"].startswith("hypo"):
+        db.add_event(patient["id"], "flag", {"label": f"Low glucose reading {g['mg_dl']} mg/dL", "severity": "urgent",
+                                             "call_id": call["id"]}, rule_ids=ev["rule_ids"], source=f"call:{call['id']}")
+        out += [t(lang, "glucose_low"), safety.script_text("urgent_hypo", lang, patient["plan"])]
+        st["step"] = "ended"
+        _save_checkin(call, patient)
+        return out
+    if ev["level"] == "high":
+        db.add_event(patient["id"], "flag", {"label": f"High glucose reading {g['mg_dl']} mg/dL", "severity": "clinician",
+                                             "call_id": call["id"]}, rule_ids=ev["rule_ids"], source=f"call:{call['id']}")
+        out.append(t(lang, "glucose_high"))
+    return out + _finish_checkin(call, patient)
+
+
+def _save_checkin(call, patient):
+    st = call["state"]
+    if st.get("checkin_saved"):
+        return
+    st["checkin_saved"] = True
+    data = {k: st["scores"].get(k) for k in _wanted_scores(patient)}
+    data["notes"] = " | ".join(n for n in st.get("notes", []) if n)[:600]
+    data["extracted_by"] = st.get("extracted_by")
+    data["call_id"] = call["id"]
+    db.add_event(patient["id"], "symptom", data, source=f"call:{call['id']}")
+
+
+def _finish_checkin(call, patient) -> list[str]:
+    _save_checkin(call, patient)
+    call["state"]["step"] = "anything"
+    return [t(call["context"]["lang"], "ask_anything")]
+
+
+def end_call(call: dict, reason: str = "hangup") -> None:
+    if call["status"] in ("ended", "missed"):
+        return
+    patient = db.get_patient(call["patient_id"])
+    st = call.get("state") or {}
+    if call["context"]["kind"] == "checkin" and st.get("scores") is not None and patient:
+        _save_checkin(call, patient)
+    if call["context"]["kind"] == "pill" and patient:
+        for mid in st.get("queue", []):
+            med = _med(patient["plan"], mid)
+            if med:
+                _log_dose(call, patient, med, "unconfirmed", {"reason": reason})
+    call["status"] = "ended"
+    call["ended_at"] = db.now_iso()
+    db.save_call(call)
+
+
+def mark_missed(call: dict) -> None:
+    patient = db.get_patient(call["patient_id"])
+    call["status"] = "missed"
+    call["ended_at"] = db.now_iso()
+    db.save_call(call)
+    db.add_event(call["patient_id"], "call", {"kind": call["context"]["kind"], "status": "no_answer", "call_id": call["id"]},
+                 source=f"call:{call['id']}")
+    if call["context"]["kind"] == "pill" and patient:
+        for mid in call["context"].get("med_ids", []):
+            med = _med(patient["plan"], mid)
+            if med:
+                _log_dose(call, patient, med, "no_answer")

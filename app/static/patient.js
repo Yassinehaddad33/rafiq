@@ -1,0 +1,689 @@
+// Rafik mobile app (patient). Talks to the same API as before; every medical
+// sentence still comes from the server's rules and fixed safety scripts.
+let ME = null, P = null, FOODS = null, CALL = null, LANG = "en", MUTED = false;
+const AVATAR = "/static/img/rafik-avatar.jpg";
+const screen = $("#screen");
+
+// ---------- small helpers ----------
+function hydrateIcons(root = document) {
+  for (const el of root.querySelectorAll("[data-icon]")) {
+    if (el.dataset.done) continue;
+    el.dataset.done = 1;
+    el.prepend(icon(el.dataset.icon, +(el.dataset.size || 22), +(el.dataset.sw || 1.8)));
+  }
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+function sheet(content) {
+  const b = $("#sheetBody"); b.innerHTML = ""; b.append(content); hydrateIcons(b);
+  $("#sheet").classList.add("show"); $("#sheetBg").classList.add("show");
+}
+function closeSheet() { $("#sheet").classList.remove("show"); $("#sheetBg").classList.remove("show"); }
+$("#sheetBg").onclick = closeSheet;
+function whyChip(id) { const b = h("span", { class: "why", title: "Why? See the rule and its source" }, id); b.onclick = e => explainRule(id, e); return b; }
+async function explainRule(id, e) {
+  e && e.stopPropagation();
+  const r = (await loadRules())[id];
+  $$(".pop").forEach(p => p.parentNode.removeChild(p));
+  const pop = h("div", { class: "pop" }, h("b", {}, id), h("div", {}, r ? (r.rule || r.text || "") : ""), r && r.source_text ? h("div", { class: "muted", style: "margin-top:6px" }, "Source: " + r.source_text) : null);
+  screen.append(pop); setTimeout(() => document.addEventListener("click", () => pop.parentNode && pop.parentNode.removeChild(pop), { once: true }), 0);
+}
+const fmtDate = d => new Date(d + "T12:00:00").toLocaleDateString(LANG === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+function relDay(d) {
+  const today = new Date(); today.setHours(12, 0, 0, 0);
+  const diff = Math.round((new Date(d + "T12:00:00") - today) / 86400000);
+  return diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff > 1 && diff < 7 ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" }) : fmtDate(d);
+}
+const first = n => (n || "").split(" ")[0];
+
+// ---------- navigation ----------
+const TABS = ["home", "care", "reports", "family"];
+let CURRENT = "";
+function go(view) {
+  for (const v of $$(".view")) v.classList.toggle("active", v.id === "v-" + view);
+  CURRENT = view;
+  $("#nav").classList.toggle("hide", !TABS.includes(view));
+  for (const b of $$("#nav button")) b.classList.toggle("on", b.dataset.tab === view);
+  if (view === "care") renderCare();
+  if (view === "reports") renderReports();
+  if (view === "family") renderFamily();
+  if (view === "meal") renderMeal();
+  const sc = $("#v-" + view + " .scroll"); if (sc) sc.scrollTop = 0;
+}
+for (const b of $$("#nav button")) b.onclick = () => go(b.dataset.tab);
+document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
+
+// ---------- boot ----------
+async function init() {
+  hydrateIcons();
+  for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
+    $("#brandList").append(h("li", {}, icon("checkCircle", 20), t));
+  const tick = () => { const d = new Date(); $("#clock").textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  tick(); setInterval(tick, 5000);
+  ME = await api("/api/me");
+  if (ME.role !== "patient") { location.href = "/clinician?token=" + encodeURIComponent(TOKEN); return; }
+  FOODS = (await api("/api/foods")).foods;
+  await refresh();
+  go("home");
+  if (!P.consent_at) consentSheet();
+  setInterval(pollRinging, 3000);
+}
+async function refresh() {
+  P = await api(`/api/patients/${ME.id}`);
+  LANG = P.language || "en";
+  const hr = new Date().getHours();
+  $("#greet1").textContent = `${hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"}, ${first(P.display_name)}!`;
+  $("#greet2").textContent = "How are you feeling today?";
+  const next = nextDose();
+  $("#tileMed").textContent = next ? `${next.name} · ${next.time}` : "All done today";
+  const appt = (P.plan?.appointments || [])[0];
+  $("#tileAppt").textContent = appt ? `${relDay(appt.date)} · ${appt.time}` : "None planned";
+}
+function doseState(m, t) {
+  const st = (P.today_doses || {})[`${m.id}|${t}`];
+  if (st === "taken") return ["done", "Completed"];
+  if (st === "later") return ["wait", "Reminder set"];
+  if (st) return ["miss", st === "no_answer" ? "Call missed" : "Not taken"];
+  const now = new Date(), [hh, mm] = t.split(":").map(Number);
+  return (now.getHours() * 60 + now.getMinutes()) < hh * 60 + mm ? ["wait", "Upcoming"] : ["wait", "Not confirmed yet"];
+}
+function nextDose() {
+  const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+  const all = P.today.flatMap(m => m.times.map(t => ({ ...m, time: t, mins: +t.slice(0, 2) * 60 + +t.slice(3) })));
+  return all.filter(x => x.mins >= cur).sort((a, b) => a.mins - b.mins)[0] || null;
+}
+
+// ---------- consent & settings ----------
+function consentSheet() {
+  sheet(h("div", {},
+    h("h2", {}, `Hello ${first(P.display_name)}, I'm Rafik`),
+    h("p", {}, "I'll call you at your medicine times and a few times a day to see how you are. What you tell me, your meal photos and your readings are shared only with your care team, so they can see how your days really go."),
+    h("p", {}, "I'm not a doctor and I never change your treatment. You can stop the calls at any time. Your data is protected under Tunisian Law No. 2004-63."),
+    h("button", { class: "btn primary", onclick: async () => { await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: true } }); closeSheet(); await refresh(); toast("Thank you! Rafik is ready."); } }, icon("check"), "I agree, Rafik can call me")));
+}
+$("#openSettings").onclick = () => {
+  const seg = h("div", { class: "seg" }, ...[["en", "English"], ["fr", "Français"]].map(([k, l]) => h("button", { class: LANG === k ? "on" : "", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { language: k } }); await refresh(); toast(k === "fr" ? "Rafik parlera français" : "Rafik will speak English"); closeSheet(); } }, l)));
+  const consentSw = h("span", { class: "switch" + (P.consent_at ? " on" : "") });
+  sheet(h("div", {},
+    h("h2", {}, "Settings"),
+    h("div", { class: "muted" }, "Call language"), seg,
+    h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Rafik can call me"), h("div", { class: "muted" }, "Consent to calls and sharing with my care team")),
+      h("button", { onclick: async () => { const on = !P.consent_at; await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: on } }); await refresh(); consentSw.classList.toggle("on", !!P.consent_at); toast(on ? "Calls turned on" : "Calls stopped"); } }, consentSw)),
+    h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Plan"), h("div", { class: "muted" }, P.plan_status === "confirmed" ? `Confirmed by ${P.confirmed_by}` : "Not yet confirmed by your doctor"))),
+    h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Demo"), h("div", { class: "muted" }, "Fictional patients · switch phone")),
+      h("span", { style: "display:flex;gap:8px" }, h("a", { class: "chip", href: "/patient?token=demo-amira" }, "Amira"), h("a", { class: "chip", href: "/patient?token=demo-karim" }, "Karim"), h("a", { class: "chip", href: "/clinician?token=demo-clinician" }, "Doctor")))));
+};
+
+// ---------- calls ----------
+const KIND_LABEL = { pill: "for your medicine", checkin: "to see how you are", lunch: "about lunch" };
+async function pollRinging() {
+  if (CALL || !ME) return;
+  try { const r = await api(`/api/patients/${ME.id}/calls?ringing=true`); if (r.length) showIncoming(r[0]); } catch (e) { }
+}
+let ringTimer = null, actx = null;
+function ring(on) {
+  clearInterval(ringTimer); if (!on) return;
+  const beep = () => { try { actx = actx || new AudioContext(); const t = actx.currentTime;
+    for (const [f, dt] of [[660, 0], [880, .18]]) { const o = actx.createOscillator(), g = actx.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0, t + dt); g.gain.linearRampToValueAtTime(.07, t + dt + .03); g.gain.exponentialRampToValueAtTime(.0001, t + dt + .35); o.connect(g).connect(actx.destination); o.start(t + dt); o.stop(t + dt + .4); }
+  } catch (e) { } };
+  beep(); ringTimer = setInterval(beep, 1800);
+}
+function showIncoming(c) {
+  CALL = c; CALL.snap = c.snapshot; $("#incomingWhy").textContent = "is calling you " + (KIND_LABEL[c.kind] || "");
+  $("#incoming").classList.add("show"); ring(true);
+}
+$("#declineBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); CALL = null; toast("Call declined"); refresh(); };
+$("#acceptBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); micPaused = false; await micOpen(); await answer(); };
+
+function demoSlot() {
+  // the dose slot nearest to now, so a "medicine call now" asks about the right dose
+  const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
+  const slots = [...new Set(P.today.flatMap(m => m.times))];
+  return slots.sort((a, b) => Math.abs(+a.slice(0, 2) * 60 + +a.slice(3) - cur) - Math.abs(+b.slice(0, 2) * 60 + +b.slice(3) - cur))[0];
+}
+// The call travels with the phone (signed by the server), so it keeps going even when the
+// host answers each request from a different server.
+function callHeaders() { return CALL && CALL.snap ? { "X-Rafik-Call": CALL.snap } : {}; }
+
+async function startCall(kind) {
+  if (!P.consent_at) return consentSheet();
+  micPaused = false; await micOpen();
+  const json = { kind, channel: "web" }; if (kind === "pill") json.slot = demoSlot();
+  try { CALL = await api(`/api/patients/${ME.id}/calls`, { method: "POST", json }); CALL.snap = CALL.snapshot; await answer(); }
+  catch (e) { toast(e.message); CALL = null; }
+}
+$("#tapTalk").onclick = () => startCall("checkin");
+
+async function answer() {
+  const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", headers: callHeaders() });
+  CALL.snap = r.snapshot || CALL.snap;
+  LANG = r.lang || LANG; CALL.step = r.step; CALL.kind = r.kind; CALL.med_id = r.med_id; CALL.ended = r.ended; CALL.slot = r.context && r.context.slot;
+  $("#chat").innerHTML = ""; $("#chips").innerHTML = "";
+  if (r.kind === "pill") { go("med"); renderMed(r); }
+  else { go("talk"); rafikSays(r.say, r); }
+}
+async function send(text) {
+  if (!CALL || CALL.ended) return;
+  stopListening(); stopSpeech();
+  if (CURRENT === "talk") { addMe(text); showTyping(); }
+  setChips(null);
+  let r; BUSY = true;   // no listening while we wait for Rafik's answer
+  try { r = await api(`/api/calls/${CALL.id}/say`, { method: "POST", json: { text }, headers: callHeaders() }); CALL.snap = r.snapshot || CALL.snap; }
+  catch (e) { BUSY = false; hideTyping(); toast("Connection problem, please say it again"); listenTurn(); return; }
+  BUSY = false; hideTyping();
+  if (!CALL) return;   // hung up while waiting
+  CALL.step = r.step; CALL.med_id = r.med_id; CALL.ended = r.ended;
+  if (r.escalation && CURRENT !== "talk") go("talk");
+  if (CURRENT === "med") renderMed(r);
+  else rafikSays(r.say, r);
+}
+async function hangup() {
+  stopSpeech(); micClose();
+  if (CALL && !CALL.ended) { try { await api(`/api/calls/${CALL.id}/hangup`, { method: "POST", headers: callHeaders() }); } catch (e) { } }
+  CALL = null; await refresh(); go("home");
+}
+$("#talkBack").onclick = hangup; $("#hangBtn").onclick = hangup; $("#medBack").onclick = hangup;
+$("#muteBtn").onclick = () => { MUTED = !MUTED; $("#muteBtn").innerHTML = ""; $("#muteBtn").append(icon(MUTED ? "mute" : "speaker")); if (MUTED) stopSpeech(); toast(MUTED ? "Rafik's voice off" : "Rafik's voice on"); };
+$("#typeForm").onsubmit = e => { e.preventDefault(); const t = $("#typeIn").value.trim(); if (t) { $("#typeIn").value = ""; send(t); } };
+
+// chat rendering
+function addMe(text) {
+  $("#chat").append(h("div", { class: "msg me" }, h("span", {}, text))); scrollChat();
+}
+let typingEl = null;
+function showTyping() { typingEl = h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), h("div", { class: "msg rafik" }, h("span", { class: "typing" }, h("i"), h("i"), h("i")))); $("#chat").append(typingEl); scrollChat(); }
+function hideTyping() { if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl); typingEl = null; }
+function scrollChat() { const c = $("#chat"); requestAnimationFrame(() => c.scrollTo({ top: c.scrollHeight, behavior: "smooth" })); }
+function rafikSays(sentences, r) {
+  if (r.escalation) {
+    const urgent = ["crisis", "emergency", "urgent"].includes(r.escalation.severity);
+    $("#chat").append(h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }),
+      h("div", { class: "msg rafik alert" }, h("b", {}, icon("alert", 18), r.escalation.label || "Safety alert"), h("div", {}, sentences.join(" ")),
+        urgent ? h("a", { class: "call190", href: "tel:190" }, icon("phone", 20), "Call SAMU 190") : null,
+        h("div", { style: "margin-top:8px;font-size:12px;opacity:.85" }, "Your care team has been alerted · ", whyChip(r.escalation.id)))));
+    scrollChat(); speak(sentences, r.ended); setChips(r); return;
+  }
+  const row = h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), h("div", { class: "msg rafik" }));
+  $("#chat").append(row); scrollChat();
+  const bubble = row.lastChild; let i = 0;
+  const reveal = () => { if (i < sentences.length) { bubble.textContent = sentences.slice(0, ++i).join(" "); scrollChat(); } };
+  reveal();
+  speak(sentences, r.ended, reveal);
+  setChips(r);
+}
+function setChips(r) {
+  const box = $("#chips"); box.innerHTML = "";
+  if (!r || !r.step) return;
+  const add = (label, text, cls = "") => box.append(h("button", { class: "chip " + cls, type: "button", onclick: () => send(text || label) }, label));
+  if (r.ended) { box.append(h("button", { class: "chip solid", onclick: hangup }, icon("homeLine", 18), "Back to home")); return; }
+  const st = r.step;
+  if (st === "ask_taken") { add("Yes", "yes", "solid"); add("Not yet", "not yet"); add("Later", "later"); }
+  else if (st.startsWith("score:")) { for (let n = 0; n <= 10; n++) add(String(n)); }
+  else if (st === "glucose_unit") { add("mg/dL"); add("g/L"); add("mmol/L"); }
+  else if (st === "glucose") { add("I didn't measure", "no"); }
+  else if (st === "ask_site") { const m = P.plan.medications.find(x => x.id === CALL.med_id); (m?.injection_sites || []).forEach(s => add(s)); }
+  else if (st === "anything" || st === "chat") { add("No, that's all", "no that's all", "solid"); }
+  if (CALL && CALL.kind === "lunch") box.append(h("button", { class: "chip", onclick: () => go("meal") }, icon("camera", 18), "Scan my plate"));
+}
+
+// medication screen
+function renderMed(r) {
+  const med = P.plan.medications.find(m => m.id === (r.med_id || CALL.med_id));
+  const hr = CALL.slot ? +CALL.slot.slice(0, 2) : new Date().getHours(), part = hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening";
+  const today = med ? P.today.find(t => t.id === med.id) : null;
+  $("#medTitle").textContent = r.ended ? "All done for now" : !med ? "Thank you, it's noted" : `It's time for your ${part} medication`;
+  $("#medDose").textContent = today ? `${today.name} · ${today.known ? today.dose + " " + today.unit : "no stage today"}` : "";
+  $("#medDose").style.display = today && !r.ended ? "" : "none";
+  const subs = { ask_taken: "Have you taken it?", ask_site: "Where did you inject it?", anything: "Anything else to tell Rafik?", chat: "Anything else to tell Rafik?" };
+  $("#medSub").textContent = r.ended ? "Thank you, take care." : (subs[r.step] || "");
+  const says = $("#medSays"); let i = 0;
+  const reveal = () => { if (i < r.say.length) says.textContent = r.say.slice(0, ++i).join(" "); };
+  says.style.animation = "none"; void says.offsetWidth; says.style.animation = "";
+  reveal(); speak(r.say, r.ended, reveal);
+  const box = $("#medActions"); box.innerHTML = "";
+  const btn = (cls, ic, label, text) => box.append(h("button", { class: "btn " + cls, onclick: e => { e.currentTarget.disabled = true; send(text); } }, ic ? icon(ic, 24, 2.2) : null, label));
+  if (r.ended) { box.append(h("button", { class: "btn primary", onclick: hangup }, icon("homeLine", 22), "Back to home")); }
+  else if (r.step === "ask_taken") { btn("primary", "check", "Yes, I have", "yes"); btn("ghost", "clock", "Remind me later", "later"); btn("quiet", null, "No, I haven't taken it", "not yet"); }
+  else if (r.step === "ask_site") {
+    const sites = med?.injection_sites || [];
+    const next = P.next_injection_site?.next;
+    box.append(h("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:10px" }, ...sites.map(s => h("button", { class: "btn " + (s === next ? "primary" : "ghost"), style: "height:54px;font-size:15.5px", onclick: () => send(s) }, s))),
+      h("div", { class: "muted", style: "text-align:center" }, "Suggested site is highlighted ", whyChip("INJ-ROT-01")));
+  }
+  else if (r.step === "anything" || r.step === "chat") {
+    btn("primary", "check", "No, that's all", "no that's all");
+    box.append(h("button", { class: "btn ghost", onclick: () => { go("talk"); rafikSays([r.say[r.say.length - 1]], r); } }, icon("chat", 22), "Talk to Rafik"));
+  }
+}
+
+// ---------- voice ----------
+// Rafik always speaks with his ElevenLabs voice ("Brian"), served by our backend so the
+// key never reaches the browser. Each turn is ONE request (same voice and tone for the
+// whole answer, no parallel requests that ElevenLabs would refuse). The text appears
+// sentence by sentence in step with the audio. Only if ElevenLabs really fails do we use
+// a male browser voice.
+let speaking = false, onDone = null, onSentence = null, GEN = 0, AUDIO = null, EL_VOICE = true;
+const PLAYER = new Audio(); PLAYER.preload = "auto"; PLAYER.setAttribute("playsinline", "");
+const SILENT = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YUAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+let unlocked = false;
+function unlockAudio() {
+  if (unlocked) return; unlocked = true;
+  try { PLAYER.src = SILENT; const p = PLAYER.play(); p && p.catch(() => { unlocked = false; }); } catch (e) { unlocked = false; }
+  try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) { }
+  try { actx = actx || new AudioContext(); actx.resume && actx.resume(); } catch (e) { }
+}
+document.addEventListener("pointerdown", unlockAudio, true);
+document.addEventListener("touchend", unlockAudio, true);
+async function fetchVoice(text) {
+  if (!EL_VOICE) return null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await fetch("/api/tts", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: LANG }) });
+      if (r.ok) return await r.blob();
+      if (r.status === 503 || r.status === 404) { EL_VOICE = false; console.warn("[rafik] ElevenLabs voice unavailable:", await r.text()); return null; }
+    } catch (e) { }
+    await new Promise(ok => setTimeout(ok, 600));
+  }
+  return null;
+}
+function speak(sentences, ended, perSentence) {
+  stopSpeech(); stopTurn(); const gen = GEN;   // mic off while Rafik talks
+  onSentence = perSentence; onDone = () => afterSpeech(ended);
+  if (MUTED) {
+    let k = 1; const step = () => { if (gen !== GEN) return; if (k++ < sentences.length) { perSentence && perSentence(); setTimeout(step, 700); } else onDone(); }; setTimeout(step, 700); return;
+  }
+  speaking = true; $("#stage").classList.add("speaking");
+  fetchVoice(sentences.join(" ")).then(blob => {
+    if (gen !== GEN) return;
+    if (blob) playVoice(blob, sentences, gen); else browserQueue(sentences, 0, gen);
+  });
+}
+function finishSpeech(gen) {
+  if (gen !== GEN) return;
+  speaking = false; $("#stage").classList.remove("speaking"); onDone && onDone();
+}
+function playVoice(blob, sentences, gen) {
+  // where each sentence starts, as a share of the whole text, to reveal it on time
+  const total = sentences.join(" ").length || 1; let acc = 0;
+  const starts = sentences.map(t => { const s = acc / total; acc += t.length + 1; return s; });
+  let shown = 1;
+  const reveal = upto => { while (shown < sentences.length && starts[shown] <= upto) { shown++; onSentence && onSentence(); } };
+  if (PLAYER._url) URL.revokeObjectURL(PLAYER._url);
+  AUDIO = PLAYER; PLAYER._url = URL.createObjectURL(blob); PLAYER.src = PLAYER._url;
+  AUDIO.ontimeupdate = () => { if (gen === GEN && AUDIO && AUDIO.duration) reveal(AUDIO.currentTime / AUDIO.duration + .02); };
+  AUDIO.onended = () => { reveal(1); finishSpeech(gen); };
+  // some phones never fire "ended": don't let the call get stuck waiting for it
+  AUDIO.onloadedmetadata = () => { const d = AUDIO && AUDIO.duration; if (d && isFinite(d)) setTimeout(() => { if (gen === GEN && speaking) { reveal(1); finishSpeech(gen); } }, (d + 2.5) * 1000); };
+  AUDIO.onerror = () => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); };
+  AUDIO.play().catch(() => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); });
+}
+// Fallback only: a calm male browser voice, never a female one.
+const MALE = /\b(Andrew|Brian|Guy|Christopher|Eric|Roger|Davis|Steffan|Ryan|Thomas|David|Mark|Daniel|Henri|Paul|Remy|Rémy|Claude|Alain|Jean|Hamed|Male)\b/i;
+const FEMALE = /female|zira|hazel|susan|aria|jenny|michelle|denise|julie|hortense|sonia|libby|emma|ava|samantha|karen|moira|tessa|amelie|amélie|audrey|marie/i;
+function pickVoice() {
+  const want = LANG === "fr" ? "fr" : "en";
+  const vs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(want) && !FEMALE.test(v.name));
+  return vs.find(v => MALE.test(v.name) && /natural|online|neural/i.test(v.name)) || vs.find(v => MALE.test(v.name)) || null;
+}
+function browserQueue(sentences, from, gen, alreadyShownFirst) {
+  if (!("speechSynthesis" in window)) { sentences.slice(from + 1).forEach(() => onSentence && onSentence()); return finishSpeech(gen); }
+  let i = from;
+  const next = () => {
+    if (gen !== GEN) return;
+    if (i > from || (i > 0 && !alreadyShownFirst)) onSentence && onSentence();
+    if (i >= sentences.length) return finishSpeech(gen);
+    browserSay(sentences[i++], next);
+  };
+  browserSay(sentences[i++], next);
+}
+function browserSay(text, next) {
+  // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"
+  if (LANG !== "fr") text = text.replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
+  const u = new SpeechSynthesisUtterance(text); u.lang = LANG === "fr" ? "fr-FR" : "en-US";
+  const v = pickVoice(); if (v) u.voice = v; else u.pitch = .8;   // no male voice installed: lower the pitch
+  u.rate = .92;
+  let done = false; const once = () => { if (!done) { done = true; next(); } };
+  u.onend = u.onerror = once;
+  setTimeout(once, 4000 + text.length * 110);   // Chrome sometimes never fires "end"
+  speechSynthesis.speak(u);
+}
+function stopSpeech() {
+  GEN++; speaking = false;
+  if (AUDIO) { try { AUDIO.pause(); AUDIO.ontimeupdate = AUDIO.onended = AUDIO.onerror = AUDIO.onloadedmetadata = null; } catch (e) { } AUDIO = null; }
+  try { speechSynthesis.cancel(); } catch (e) { }
+  $("#stage").classList.remove("speaking");
+}
+function afterSpeech(ended) {
+  if (ended) { stopTurn(); if (CURRENT === "talk") setTimeout(() => { if (CALL && CALL.ended && !$("#chat .alert")) hangup(); }, 3500); return; }
+  setTimeout(listenTurn, 150);   // a breath after Rafik stops, so the mic doesn't catch his last word
+}
+
+// ---------- hands-free listening, like a phone call ----------
+// The mic opens once when the call starts and stays open until hang-up. After each of
+// Rafik's answers we listen right away (no tap), notice when the patient stops talking
+// (1.1 s of silence), turn the recording into text with ElevenLabs on our server, and
+// reply. While Rafik speaks the mic is muted so he never hears himself. If the server
+// can't transcribe, the browser's own speech recognition takes over, in a loop.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const MIC = { stream: null, src: null, an: null, buf: null, rec: null, timer: null, mime: "", finish: null };
+let STT_OK = true, STT_FAILS = 0, micPaused = false, rec = null, listening = false, BUSY = false, UPLOADING = false, TURN = 0;
+// a phone that suspended the audio (screen lock, app switch) gets it back on the next tap
+document.addEventListener("pointerdown", () => { if (actx && actx.state === "suspended") actx.resume().catch(() => { }); }, true);
+
+async function micOpen() {
+  if (MIC.stream) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return false;
+  try {
+    MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") { try { await actx.resume(); } catch (e) { } }
+    MIC.src = actx.createMediaStreamSource(MIC.stream);
+    MIC.an = actx.createAnalyser(); MIC.an.fftSize = 2048; MIC.buf = new Float32Array(MIC.an.fftSize);
+    MIC.src.connect(MIC.an);
+    MIC.mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    setTrack(false);
+    return true;
+  } catch (e) {
+    MIC.stream = null;
+    if (e && e.name === "NotAllowedError") toast("Allow the microphone to talk with Rafik, or type below");
+    return false;
+  }
+}
+function setTrack(on) { if (MIC.stream) MIC.stream.getAudioTracks().forEach(t => { t.enabled = on; }); }
+function micClose() {
+  stopTurn();
+  if (MIC.stream) MIC.stream.getTracks().forEach(t => t.stop());
+  try { MIC.src && MIC.src.disconnect(); } catch (e) { }
+  MIC.stream = MIC.src = MIC.an = null;
+}
+function level() {
+  MIC.an.getFloatTimeDomainData(MIC.buf);
+  let sum = 0; for (let i = 0; i < MIC.buf.length; i++) sum += MIC.buf[i] * MIC.buf[i];
+  return Math.sqrt(sum / MIC.buf.length);
+}
+function showListening(on, text) {
+  for (const id of ["#listenPill", "#medListen"]) { const el = $(id); if (el) el.classList.toggle("off", !on); }
+  if (text) { $("#listenTxt").textContent = text; const m = $("#medListenTxt"); if (m) m.textContent = text; }
+  $("#talkMic").classList.toggle("live", on);
+}
+
+async function listenTurn() {
+  if (!CALL || CALL.ended || micPaused || speaking || BUSY || UPLOADING) return;
+  if (!["talk", "med"].includes(CURRENT)) return;
+  if (MIC.stream && !MIC.stream.getAudioTracks().some(t => t.readyState === "live")) { micClose(); await micOpen(); }   // mic was taken away: reopen it
+  if (!CALL || CALL.ended || micPaused || speaking || BUSY || UPLOADING) return;
+  if (STT_OK && MIC.stream) return vadTurn();
+  return startListening();
+}
+
+function vadTurn() {
+  stopTurn(); const turn = TURN;
+  if (actx && actx.state === "suspended") actx.resume().catch(() => { });
+  setTrack(true); showListening(true, "Listening...");
+  const chunks = []; let r;
+  try { r = new MediaRecorder(MIC.stream, MIC.mime ? { mimeType: MIC.mime } : undefined); }
+  catch (e) { STT_OK = false; return startListening(); }
+  MIC.rec = r;
+  r.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  r.start(250);
+  const t0 = performance.now(); let noise = 0, samples = 0, start = 0, last = 0, heard = false;
+  const finish = keep => {
+    clearInterval(MIC.timer); MIC.timer = null; MIC.finish = null;
+    setTrack(false);
+    r.onstop = keep ? async () => {
+      MIC.rec = null;
+      const blob = new Blob(chunks, { type: r.mimeType || MIC.mime || "audio/webm" });
+      showListening(true, "Got it...");
+      UPLOADING = true; const text = await sttUpload(blob); UPLOADING = false;
+      if (turn !== TURN || !CALL || CALL.ended) return;                   // hung up, or answered another way meanwhile
+      showListening(false);
+      if (text === "off" || (text === null && ++STT_FAILS >= 2)) { STT_OK = false; toast("Sorry, please say that again."); return startListening(); }   // server can't transcribe: browser recognition
+      if (text) { STT_FAILS = 0; return send(text); }
+      toast("Sorry, I didn't catch that. Please say it again.");
+      listenTurn();                                                       // keep listening
+    } : () => { MIC.rec = null; };
+    try { r.state !== "inactive" ? r.stop() : r.onstop(); } catch (e) { }
+  };
+  MIC.finish = () => finish(heard);
+  MIC.timer = setInterval(() => {
+    if (!MIC.an) return;
+    const now = performance.now(), l = level();
+    if (now - t0 < 400) { noise += l; samples++; return; }               // measure the room for 0.4 s
+    if (samples) { noise = noise / samples; samples = 0; }
+    const thr = Math.max(0.012, noise * 2.8);
+    if (l > thr) {
+      if (!start) start = now;
+      last = now;
+      if (!heard && now - start > 200) { heard = true; showListening(true, "I'm listening..."); }
+    } else if (!heard) {
+      if (start && now - last > 300) start = 0;                           // a click or a cough, not speech
+      noise = noise * 0.97 + l * 0.03;                                    // follow the room's noise
+    }
+    if (heard && (now - last > 1100 || now - start > 30000)) finish(true); // you stopped talking (or 30 s max)
+    else if (!heard && now - t0 > 20000) { finish(false); setTimeout(listenTurn, 50); } // long silence: fresh recording, keep listening
+  }, 50);
+}
+
+async function sttUpload(blob) {
+  const ext = (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm");
+  const fd = new FormData(); fd.append("audio", blob, "turn." + ext); fd.append("lang", LANG);
+  try {
+    const r = await fetch("/api/stt", { method: "POST", headers: { "X-Rafik-Token": TOKEN }, body: fd });
+    if (r.status === 503 || r.status === 404) return "off";
+    if (r.status >= 500) return null;
+    if (!r.ok) return "";
+    return ((await r.json()).text || "").trim();
+  } catch (e) { return ""; }
+}
+
+// Backup: the browser's own speech recognition (Chrome, Edge, Safari), restarted in a loop.
+function startListening() {
+  if (!SR) { micHint(); return; }
+  if (listening || !CALL || CALL.ended || micPaused || speaking) return;
+  rec = new SR(); rec.lang = LANG === "fr" ? "fr-FR" : "en-US"; rec.interimResults = true;
+  let fin = "", blocked = false;
+  rec.onresult = ev => { let inter = ""; for (const x of ev.results) { if (x.isFinal) fin = x[0].transcript; else inter += x[0].transcript; } $("#typeIn").value = fin || inter; };
+  rec.onerror = ev => { if (ev && /not-allowed|service-not-allowed/.test(ev.error)) { blocked = true; micHint(); } };
+  rec.onend = () => {
+    listening = false; showListening(false);
+    const t = fin.trim();
+    if (t) { $("#typeIn").value = ""; send(t); }
+    else if (!blocked) setTimeout(listenTurn, 250);                     // nothing heard: listen again
+  };
+  try { rec.start(); listening = true; showListening(true, "Listening..."); } catch (e) { micHint(); }
+}
+let hinted = false;
+function micHint() {   // some phones only let the microphone start from a tap
+  if (hinted) return; hinted = true;
+  toast("Tap the green mic to answer, or type below");
+}
+function stopTurn() {
+  TURN++;
+  if (MIC.timer) { clearInterval(MIC.timer); MIC.timer = null; }
+  MIC.finish = null;
+  if (MIC.rec) { const r = MIC.rec; MIC.rec = null; r.onstop = null; try { r.state !== "inactive" && r.stop(); } catch (e) { } }
+  setTrack(false);
+  if (rec && listening) { rec.onend = null; try { rec.abort(); } catch (e) { } }
+  listening = false; showListening(false);
+}
+const stopListening = stopTurn;
+$("#talkMic").onclick = async () => {
+  if (UPLOADING) return;                                     // still turning your words into text
+  if (MIC.finish) { MIC.finish(); return; }                  // you're talking: send it now
+  if (MIC.timer || listening) { micPaused = true; stopTurn(); toast("Mic paused. Tap it to talk again."); return; }
+  micPaused = false; stopSpeech();
+  if (!MIC.stream && STT_OK) await micOpen();
+  listenTurn();
+};
+
+// ---------- My Care ----------
+function renderCare() {
+  const body = $("#careBody"); body.innerHTML = "";
+  const pb = $("#planBadge"); pb.innerHTML = "";
+  pb.append(P.plan_status === "confirmed" ? h("span", { class: "sim ok" }, "✓ Confirmed plan") : h("span", { class: "sim" }, "Not confirmed"));
+  const medCard = h("div", { class: "card" }, h("div", { class: "card-h" }, "Today's medication"));
+  for (const m of P.today) for (const t of m.times) {
+    const [cls, label] = doseState(m, t);
+    medCard.append(h("div", { class: "medrow" },
+      h("div", { class: "pillbox" + (m.is_insulin ? " inj" : "") }, icon(m.is_insulin ? "drop" : "pill", 30, 1.6)),
+      h("div", { style: "flex:1;min-width:0" }, h("h3", {}, m.name), h("div", { class: "muted" }, m.known ? `${m.dose} ${m.unit} · ${t}` : `No stage today · ${t}`),
+        m.taper ? h("div", { class: "muted" }, `Taper stage ${m.taper.stage_number} of ${m.taper.stage_count}, day ${m.taper.day_in_stage}`) : null,
+        h("div", { class: "state " + cls }, cls === "done" ? icon("checkCircle", 18) : cls === "miss" ? icon("alert", 16) : icon("clock", 16), label))));
+  }
+  if (P.next_injection_site?.next) medCard.append(h("div", { class: "result ok", style: "margin-top:14px" }, "Next insulin site: ", h("b", {}, P.next_injection_site.next), " ", whyChip("INJ-ROT-01")));
+  body.append(h("div", { class: "lead" }, `Here's your day, ${first(P.display_name)}.`), medCard);
+  const appt = (P.plan.appointments || [])[0];
+  if (appt) body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic blue big" }, icon("calendar", 28)),
+    h("div", { style: "flex:1" }, h("h3", {}, "Next Appointment"), h("div", { class: "muted" }, `${relDay(appt.date)} · ${appt.time}`), h("div", { class: "muted" }, appt.with)))));
+  if (P.plan.diet?.notes) body.append(h("div", { class: "card tip" }, icon("bell", 24), h("div", {}, h("b", {}, "From your plan: "), P.plan.diet.notes)));
+  if (P.plan.glucose?.monitoring) {
+    const inp = h("input", { class: "field", placeholder: "e.g. 126 mg/dL" }), out = h("div");
+    const save = h("button", { class: "btn primary small", onclick: async () => {
+      out.innerHTML = "";
+      try {
+        const r = await api(`/api/patients/${ME.id}/glucose`, { method: "POST", json: { text: inp.value } });
+        const lv = r.evaluation.level; inp.value = "";
+        out.append(h("div", { class: "result " + (lv.startsWith("hypo") ? "bad" : lv === "high" ? "warn" : "ok") },
+          lv.startsWith("hypo") ? `Low reading. Your plan says: ${P.plan.glucose.hypo_action}. If you feel confused or unwell, call SAMU 190.` : lv === "high" ? "Above the alert level your doctor set. Your care team will see it." : "Saved. Thank you!", " ", ...r.evaluation.rule_ids.map(whyChip)));
+      } catch (e) { out.append(h("div", { class: "result bad" }, e.message)); }
+    } }, "Save");
+    body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic rose" }, icon("drop")), h("div", {}, h("h3", {}, "Blood sugar"), h("div", { class: "muted" }, "Type the number with its unit"))), h("div", { class: "inline" }, inp, save), out));
+  }
+  body.append(h("button", { class: "row-card", onclick: () => go("meal") }, h("span", { class: "badge-ic amber" }, icon("camera")), h("span", { class: "grow" }, h("div", { class: "t" }, "Scan my meal"), h("div", { class: "s" }, "Rafik checks it against your targets")), icon("chevron")));
+  const times = [...new Set(P.plan.medications.flatMap(m => m.times))].sort().join(", ");
+  body.append(h("div", { class: "card", style: "margin-top:12px" }, h("h3", {}, "Rafik will call you"), h("div", { class: "muted" },
+    `For medicines at ${times}` + (P.plan.schedule?.lunch_time ? `, at lunch (${P.plan.schedule.lunch_time})` : "") + (P.checkin_times_today?.length ? `, and around ${P.checkin_times_today.join(" and ")} to ask how you are.` : ".")),
+    h("div", { class: "chips left" },
+      h("button", { class: "chip", onclick: () => startCall("pill") }, icon("pill", 16), "Medicine call now"),
+      h("button", { class: "chip", onclick: () => startCall("lunch") }, icon("plate", 16), "Lunch call now"))));
+}
+
+// ---------- Reports ----------
+let LAB = null;
+async function renderReports() {
+  const body = $("#reportBody"); body.innerHTML = "";
+  const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
+  file.onchange = () => { if (file.files[0]) { const fd = new FormData(); fd.append("photo", file.files[0]); analyzeLab(fd); } };
+  body.append(h("div", { class: "card" }, h("div", { class: "doc" },
+    h("div", { class: "paper" }, h("b", {}, "Lab Report"), h("small", {}, "(Results)"), h("i"), h("i", { style: "width:70%" }), h("i"), h("i", { style: "width:55%" }), h("i"), LAB ? h("span", { class: "ok" }, icon("checkCircle", 30, 2)) : null),
+    h("div", {}, h("div", { class: "doc-t" }, LAB ? "Your report has been uploaded." : "Got a lab report?"),
+      h("div", { class: "muted", style: "margin-top:8px;font-size:14.5px" }, LAB ? "Rafik explains it in simple terms." : "Take a photo and Rafik explains each value against the targets your doctor set.")))));
+  if (!LAB) {
+    body.append(h("button", { class: "btn primary", onclick: () => file.click() }, icon("camera", 22), "Photograph my report"), file,
+      h("button", { class: "btn quiet", onclick: () => { const fd = new FormData(); fd.append("demo", "1"); analyzeLab(fd); } }, "Try with a sample report"));
+  } else {
+    if (LAB.simulated) body.append(h("div", { style: "margin:2px 0 10px" }, h("span", { class: "sim" }, "Sample report (simulated reading)")));
+    const ex = h("div", { class: "msg rafik wide" }, h("div", { class: "ex-h" }, icon("speaker", 18), "Here's what your report says"));
+    const LV = { above: "Above your target", below: "Below your range", within: "Within your target", info: "Ask your doctor" };
+    for (const it of LAB.items) ex.append(h("div", { class: "lab" }, h("div", { class: "nm" }, h("span", {}, it.name), h("span", { class: "lv " + it.level }, LV[it.level] || it.level)), h("div", { style: "margin-top:4px" }, it.text, " ", ...(it.rule_ids || []).map(whyChip))));
+    ex.append(h("div", { class: "closing" }, LAB.closing));
+    body.append(h("div", { class: "msgrow top" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), ex));
+    body.append(h("button", { class: "btn primary", onclick: askQuestion }, icon("chat", 22), "Ask a Question"),
+      h("button", { class: "btn quiet", onclick: () => { LAB = null; renderReports(); } }, "Upload another report"));
+  }
+  try {
+    const S = await api(`/api/patients/${ME.id}/summary?days=14`);
+    const adh = Object.values(S.adherence); const taken = adh.reduce((a, x) => a + (x.taken || 0), 0), logged = adh.reduce((a, x) => a + (x.logged || 0), 0);
+    const chk = (S.symptoms && Object.values(S.symptoms)[0] || []).filter(x => x && x.value != null || typeof x === "number").length;
+    body.append(h("div", { class: "card", style: "margin-top:16px" }, h("h3", {}, "My last 14 days"), h("div", { class: "muted", style: "margin-bottom:12px" }, "This is what your doctor sees at your next visit."),
+      h("div", { class: "statgrid" },
+        h("div", { class: "stat" }, h("div", { class: "v" }, logged ? Math.round(100 * taken / logged) + "%" : "–"), h("div", { class: "l" }, "doses confirmed taken")),
+        h("div", { class: "stat" }, h("div", { class: "v" }, chk || "–"), h("div", { class: "l" }, "check-ins with Rafik")),
+        h("div", { class: "stat" }, h("div", { class: "v" }, (S.meals || []).length), h("div", { class: "l" }, "meals checked")),
+        h("div", { class: "stat" }, h("div", { class: "v" }, (S.questions || []).length), h("div", { class: "l" }, "questions for your doctor")))));
+  } catch (e) { }
+}
+async function analyzeLab(fd) {
+  $("#reportBody").prepend(h("div", { class: "result ok" }, "Reading your report..."));
+  try { LAB = await api(`/api/patients/${ME.id}/lab-report`, { method: "POST", body: fd }); renderReports(); }
+  catch (e) { toast(e.message); renderReports(); }
+}
+function escalationSheet(esc) {
+  sheet(h("div", {}, h("h2", { style: "color:var(--red)" }, esc.label || "Please get help now"), h("p", {}, esc.script), h("a", { class: "call190", href: "tel:190" }, icon("phone", 20), "Call SAMU 190")));
+}
+function askQuestion() {
+  const ta = h("textarea", { class: "field", rows: 4, placeholder: "e.g. Why is my HbA1c above my target?" });
+  sheet(h("div", {}, h("h2", {}, "Ask a question"), h("p", {}, "Rafik adds your question to the notes for your next visit, so your doctor can answer it."), ta,
+    h("div", { style: "height:12px" }),
+    h("button", { class: "btn primary", onclick: async () => {
+      if (!ta.value.trim()) return;
+      const r = await api(`/api/patients/${ME.id}/notes`, { method: "POST", json: { kind: "question_for_doctor", text: ta.value } });
+      closeSheet();
+      if (r.escalation) escalationSheet(r.escalation); else toast("Added to your doctor's notes");
+    } }, icon("send", 20), "Send to my doctor's notes")));
+  setTimeout(() => ta.focus(), 300);
+}
+
+// ---------- Family ----------
+async function renderFamily() {
+  const body = $("#familyBody"); body.innerHTML = "";
+  const fam = P.plan.family || { name: "your family", sharing: false };
+  const sw = h("span", { class: "switch" + (fam.sharing ? " on" : "") });
+  body.append(h("div", { class: "lead" }, "Your loved ones' view of your care, all in one place."),
+    h("div", { class: "card toggle solo" }, h("span", {}, h("b", {}, `Share with ${fam.name}`), h("div", { class: "muted" }, `${fam.relation ? fam.relation[0].toUpperCase() + fam.relation.slice(1) + " · " : ""}fictional contact`)),
+      h("button", { "aria-label": "Toggle sharing", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { family_sharing: !fam.sharing } }); await refresh(); renderFamily(); } }, sw)));
+  if (!fam.sharing) { body.append(h("div", { class: "card muted" }, `Sharing is off. ${fam.name} sees nothing until you turn it on.`)); return; }
+  let rate = "–"; const last = P.last_checkin;
+  try { const S = await api(`/api/patients/${ME.id}/summary?days=7`); const a = Object.values(S.adherence); const t = a.reduce((x, y) => x + (y.taken || 0), 0), l = a.reduce((x, y) => x + (y.logged || 0), 0); rate = l ? Math.round(100 * t / l) + "%" : "–"; } catch (e) { }
+  const appt = (P.plan.appointments || [])[0];
+  const item = (cls, ic, t, s) => h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic " + cls }, icon(ic)), h("div", {}, h("h3", {}, t), h("div", { class: "muted" }, s))));
+  const quote = last ? (last.notes ? `"${String(last.notes).split("|")[0].trim()}"` : `Mood ${last.mood ?? "–"}/10, fatigue ${last.fatigue ?? "–"}/10`) : "No check-in yet";
+  body.append(
+    item("sage", "checkCircle", "Medication Adherence", `${rate} this week`),
+    item("blue", "calendar", "Upcoming Appointments", appt ? `${relDay(appt.date)} · ${appt.time}` : "None planned"),
+    item("sage", "chat", "Latest Check-in", quote),
+    h("div", { class: "muted", style: "margin:4px 4px 14px" }, `${fam.name} never sees your conversations or meal photos, only this summary.`),
+    h("button", { class: "btn primary", onclick: () => {
+      const ta = h("textarea", { class: "field", rows: 3, placeholder: `A message for ${fam.name}...` });
+      sheet(h("div", {}, h("h2", {}, `Message ${fam.name}`), ta, h("div", { style: "height:12px" }),
+        h("button", { class: "btn primary", onclick: async () => { if (!ta.value.trim()) return; const r = await api(`/api/patients/${ME.id}/notes`, { method: "POST", json: { kind: "family_message", text: ta.value } }); closeSheet(); if (r.escalation) escalationSheet(r.escalation); else toast(`Message sent to ${fam.name} (demo)`); } }, icon("send", 20), "Send")));
+    } }, icon("send", 22), "Send a Message"));
+}
+
+// ---------- Meal ----------
+let MEAL = null, MEAL_IMG = null;
+function renderMeal() {
+  const body = $("#mealBody"); body.innerHTML = "";
+  const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
+  file.onchange = () => { const f = file.files[0]; if (!f) return; MEAL_IMG = URL.createObjectURL(f); const fd = new FormData(); fd.append("photo", f); analyzeMeal(fd); };
+  if (MEAL_IMG) body.append(h("img", { class: "photo", src: MEAL_IMG, alt: "Your meal" }));
+  if (!MEAL) {
+    body.append(h("div", { class: "lead" }, "Show Rafik your plate."),
+      h("div", { class: "card muted", style: "font-size:14.5px" }, "Rafik lists what it sees and how sure it is. You fix anything wrong, then Rafik compares the meal with the targets your doctor set: carbohydrates, salt and protein, never calories alone."),
+      h("button", { class: "btn primary", onclick: () => file.click() }, icon("camera", 22), "Take a photo"), file,
+      h("button", { class: "btn quiet", onclick: () => { MEAL_IMG = null; const fd = new FormData(); fd.append("demo", "1"); analyzeMeal(fd); } }, "Try the sample plate"));
+    return;
+  }
+  if (MEAL.simulated) body.append(h("div", { style: "margin-bottom:10px" }, h("span", { class: "sim" }, "Sample plate (simulated detection)")));
+  const items = MEAL.items.map(i => ({ ...i }));
+  const list = h("div", { class: "card" }, h("h3", { style: "margin-bottom:6px" }, MEAL.corrected ? "Your corrected plate" : "What Rafik sees"));
+  items.forEach((it, idx) => {
+    const sel = h("select", { "aria-label": "food" }, h("option", { value: "unknown" }, "Something else"), ...Object.entries(FOODS).map(([id, f]) => h("option", { value: id }, f.name)));
+    sel.value = FOODS[it.food_id] ? it.food_id : "unknown";
+    const g = h("input", { type: "number", min: 0, step: 10, value: Math.round(it.grams || 0), "aria-label": "grams" });
+    sel.onchange = () => { it.food_id = sel.value; if (FOODS[sel.value]) { g.value = FOODS[sel.value].typical_g; it.grams = +g.value; } };
+    g.onchange = () => it.grams = +g.value;
+    const c = Math.round((it.confidence ?? 1) * 100), low = c < 60 || it.known === false;
+    list.append(h("div", { class: "food" },
+      h("div", { style: "min-width:0" }, sel, h("div", { class: "conf" + (low ? " low" : "") }, h("i", { style: `width:${c}%` })),
+        h("div", { class: "muted", style: "font-size:12px;margin-top:3px" }, c >= 100 ? "Confirmed by you" : low ? `${c}% sure, please check` : `${c}% sure`)),
+      h("div", { class: "grams" }, g, h("span", { class: "muted" }, "g")),
+      h("button", { class: "x", "aria-label": "Remove", onclick: () => { items.splice(idx, 1); MEAL.items = items; renderMeal(); } }, icon("close", 18))));
+  });
+  list.append(h("div", { class: "chips left" },
+    h("button", { class: "chip", onclick: () => { items.push({ food_id: "salad_fresh", grams: FOODS.salad_fresh ? FOODS.salad_fresh.typical_g : 100, confidence: 1 }); MEAL.items = items; renderMeal(); } }, icon("plus", 16), "Add food"),
+    h("button", { class: "chip solid", onclick: async () => { MEAL = await api(`/api/patients/${ME.id}/meals/${MEAL.event_id}`, { method: "PUT", json: { items: items.map(i => ({ food_id: i.food_id, label: i.label, grams: +i.grams })) } }); MEAL.corrected = true; renderMeal(); toast("Rechecked with your corrections"); } }, icon("check", 16), "Recheck")));
+  const t = MEAL.totals;
+  const verdict = h("div", { class: "card" }, h("h3", {}, "Compared with your plan"),
+    h("div", { class: "totals" }, h("div", {}, h("b", {}, Math.round(t.carbs_g) + " g"), h("small", {}, "carbs")), h("div", {}, h("b", {}, Math.round(t.sodium_mg)), h("small", {}, "mg sodium")), h("div", {}, h("b", {}, Math.round(t.protein_g) + " g"), h("small", {}, "protein"))));
+  const IC = { over: "alert", under: "alert", ok: "checkCircle", suggest: "leaf", check: "alert" };
+  for (const f of MEAL.findings) verdict.append(h("div", { class: "find " + f.level }, icon(IC[f.level] || "spark", 18), h("span", {}, f.message, " ", whyChip(f.rule_id))));
+  verdict.append(h("div", { class: "muted", style: "margin-top:10px;font-size:12.5px" }, "Photo estimates can be wrong, so please check the list. Numbers come from Rafik's food table."));
+  body.append(list, verdict, h("button", { class: "btn quiet", onclick: () => { MEAL = null; MEAL_IMG = null; renderMeal(); } }, "Scan another meal"));
+  if (CALL && !CALL.ended) body.append(h("button", { class: "btn ghost", onclick: () => go("talk") }, icon("chat", 20), "Back to my call with Rafik"));
+}
+async function analyzeMeal(fd) {
+  const b = $("#mealBody"); b.innerHTML = ""; b.append(h("div", { class: "card", style: "text-align:center" }, h("div", { class: "typing center" }, h("i"), h("i"), h("i")), h("div", { class: "muted" }, "Rafik is looking at your plate...")));
+  try { MEAL = await api(`/api/patients/${ME.id}/meals`, { method: "POST", body: fd }); renderMeal(); } catch (e) { toast(e.message); MEAL = null; renderMeal(); }
+}
+
+init().catch(e => { document.body.innerHTML = `<div style="padding:40px;font-family:system-ui"><h2>Can't open Rafik</h2><p>${e.message}. Open it from the <a href="/">start page</a>.</p></div>`; });
