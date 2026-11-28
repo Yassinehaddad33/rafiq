@@ -137,3 +137,41 @@ def test_claude_gets_the_patient_context_and_the_call_so_far(client, monkeypatch
     system = sent[-1]["system"]
     assert "type 2 diabetes" in system and "Amira" in system and "Never give medical advice" in system
     assert any("grandchildren" in m["content"] for m in sent[-1]["messages"])
+
+
+def _fake_screen(monkeypatch, flagged):
+    from app import safety
+
+    def llm_check(text, recent=None):
+        if any(f in text for f in flagged):
+            return {"id": "SAFE-SUICIDE-01", "label": "Thoughts of self-harm or suicide", "severity": "crisis",
+                    "matched": "screen", "lang": "?", "layer": "classifier", "confidence": 0.6}
+        return None
+    monkeypatch.setattr(safety, "llm_check", llm_check)
+
+
+def test_ai_screen_guess_gets_a_direct_question_not_a_hangup(client, monkeypatch):
+    _fake_screen(monkeypatch, ["down today"])
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "I feel really down today because my daughter moved to France")
+    assert not r["ended"] and r["step"] == "safety_ask" and "thoughts like that" in r["say"][0]
+    r = say(client, cid, AMIRA, "no, nothing like that, I just miss her")
+    assert not r["ended"] and r["step"] == "support_listen"
+    flags = [e["data"] for e in db.list_events("pat_amira", kind="flag")]
+    assert any(f["severity"] == "clinician" and "asked directly" in f["label"] for f in flags)
+    assert not any(f["severity"] == "crisis" for f in flags)
+
+
+def test_yes_to_the_safety_question_gets_the_crisis_script(client, monkeypatch):
+    _fake_screen(monkeypatch, ["down today"])
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    say(client, cid, AMIRA, "I feel really down today")
+    r = say(client, cid, AMIRA, "yes, sometimes")
+    assert r["ended"] and "190" in r["say"][0]
+
+
+def test_explicit_words_still_end_the_call_at_once(client, monkeypatch):
+    _fake_screen(monkeypatch, ["end my life"])
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "I want to end my life")
+    assert r["ended"] and "190" in r["say"][0] and r["escalation"]["severity"] == "crisis"

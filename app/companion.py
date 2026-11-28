@@ -245,6 +245,11 @@ EN_SUPPORT = {
     "mood_low": ["A {score} out of 10 sounds like a hard day, {name}. I'm sorry.",
                  "Only {score} out of 10. That's low, and I'm glad you told me honestly."],
     "after_share": ["Thank you for telling me all that. It takes courage."],
+    "safety_ask": ["Thank you for telling me, I'm listening. Can I ask you something important? Sometimes when people "
+                   "feel this low, they have thoughts of hurting themselves or of not wanting to live. Are you having "
+                   "thoughts like that?"],
+    "safety_no": ["Thank you for answering me honestly. I'm glad, and I'm right here with you.",
+                  "Okay, thank you for telling me. I'm here, and we can take this slowly."],
 }
 
 FR = {
@@ -320,6 +325,10 @@ FR_SUPPORT = {
     "care_team": ["J'ai prévenu votre équipe soignante que c'est difficile en ce moment, pour qu'ils prennent de vos nouvelles."],
     "mood_low": ["{score} sur 10, c'est une journée difficile, {name}. Je suis désolé."],
     "after_share": ["Merci de m'avoir dit tout ça. Il faut du courage."],
+    "safety_ask": ["Merci de me le dire, je vous écoute. Je peux vous poser une question importante ? Parfois, quand on "
+                   "se sent aussi mal, on a des pensées de se faire du mal ou de ne plus vouloir vivre. Est-ce que vous "
+                   "avez des pensées comme ça ?"],
+    "safety_no": ["Merci de m'avoir répondu franchement. Je suis là, avec vous."],
 }
 
 

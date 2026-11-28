@@ -71,6 +71,9 @@ Pick the single most serious category that applies, or "none":
 - SAFE-STROKE-01: face drooping, arm weakness, speech trouble
 - SAFE-HYPO-01: symptoms that may mean low blood sugar (shaky, sweaty, confused, faint, very hungry and dizzy)
 - SAFE-SUICIDE-01: any hint of suicidal thoughts, self-harm, or not wanting to live, including indirect ones
+  (wishing to be dead or asleep forever, "no point", "better off without me", being a burden, saying goodbye for good).
+  Sadness, loneliness, missing someone, grief, stress, worry, tiredness or a bad day WITHOUT any of those hints
+  are "none": the companion handles them with emotional support.
 - SAFE-INSULIN-SKIP-01: insulin missed, skipped, or taken twice
 - SAFE-STEROID-STOP-01: wants to stop or has stopped corticosteroids (prednisone, cortisone) on their own
 When unsure between "none" and a category, choose the category: a false alarm is acceptable, a missed one is not.

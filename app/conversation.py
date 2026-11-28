@@ -570,7 +570,25 @@ def respond(call: dict, text: str) -> dict:
     # 1. Safety first, always.
     recent = [x["text"] for x in call["transcript"][-6:-1]]
     hit = safety.check(text, recent) if text else None
-    if hit:
+    if hit and _ask_before_crisis(call, st, hit):
+        # The AI screen (not the patient's own words) suspects self-harm thoughts. Rafik asks
+        # directly and kindly, as crisis lines do, instead of ending a call on a guess.
+        # A yes, an unclear answer or any self-harm wording then gets the fixed crisis script.
+        st["safety_asked"] = True
+        st["before_safety"] = st["step"]
+        st["step"] = "safety_ask"
+        escalation = {"id": hit["id"], "label": hit["label"], "severity": "check", "layer": hit["layer"],
+                      "script": "safety_question"}
+        db.add_event(patient["id"], "flag", {"label": "Possible thoughts of self-harm (AI screen); asked directly",
+                                             "severity": "clinician", "utterance": text, "layer": hit["layer"],
+                                             "call_id": call["id"]},
+                     rule_ids=[hit["id"]], source=f"call:{call['id']}")
+        out = [companion.support_line(st, lang, "safety_ask")]
+    elif st.get("step") == "safety_ask" and not hit:
+        out = _after_safety_question(call, patient, text)
+    elif st.get("step") == "safety_ask" and hit and hit["severity"] != "crisis" and companion.yes_no(text) == "no":
+        out = _after_safety_question(call, patient, text)
+    elif hit:
         escalation = {"id": hit["id"], "label": hit["label"], "severity": hit["severity"], "layer": hit["layer"],
                       "script": hit["script"]}
         out = _escalate(call, patient, text, hit)
@@ -922,6 +940,48 @@ def _support(call: dict, patient: dict, text: str, step: str) -> list[str]:
                                          "severity": "clinician", "utterance": text[:300], "call_id": call["id"]},
                  source=f"call:{call['id']}")
     return [companion.support_line(st, lang, "still_bad"), companion.support_line(st, lang, "care_team")] + _resume(call, patient)
+
+
+def _ask_before_crisis(call: dict, st: dict, hit: dict) -> bool:
+    return (hit["id"] == "SAFE-SUICIDE-01" and hit["layer"] == "classifier" and len(hit.get("all", [])) == 1
+            and not st.get("safety_asked"))
+
+
+def _after_safety_question(call: dict, patient: dict, text: str) -> list[str]:
+    """Answer to 'are you having thoughts of hurting yourself?'. Anything but a clear no gets the crisis script."""
+    st, lang = call["state"], call["context"]["lang"]
+    if companion.yes_no(text) != "no":
+        hit = next(c for c in rules.rules()["safety"]["categories"] if c["id"] == "SAFE-SUICIDE-01")
+        st["step"] = "ended"
+        db.add_event(patient["id"], "flag", {"label": hit["label"], "severity": "crisis", "utterance": text,
+                                             "layer": "asked", "call_id": call["id"], "script": "crisis"},
+                     rule_ids=[hit["id"]], source=f"call:{call['id']}")
+        return [safety.script_text("crisis", lang, patient["plan"])]
+    st["step"] = st.pop("before_safety", None) or "chat"
+    out = [companion.support_line(st, lang, "safety_no")]
+    if not st.get("supported"):
+        st["supported"] = True
+        st["support_feeling"] = "low"
+        st["resume"] = "checkin" if call["context"]["kind"] == "checkin" and st["step"] not in ("anything", "chat") else "chat"
+        st["step"] = "support_listen"
+        follow = (companion.FR_FOLLOW if lang == "fr" else companion.EN_FOLLOW)["low"]
+        return out + [companion.pick(st, "f:low", follow)]
+    return out + _dispatch_prompt(call, patient)
+
+
+def _dispatch_prompt(call: dict, patient: dict) -> list[str]:
+    """Re-ask whatever Rafik was asking before the safety question."""
+    st = call["state"]
+    step = st["step"] or ""
+    if step.startswith("score:"):
+        return [v(call, f"ask_{step.split(':', 1)[1]}")]
+    if step == "day":
+        return [v(call, "ask_day")]
+    if step == "glucose":
+        return [v(call, "ask_glucose")]
+    if step == "ask_taken" and st.get("queue"):
+        return [v(call, "ask_taken")]
+    return [v(call, "ask_anything")]
 
 
 def _wanted_scores(patient: dict) -> list[str]:
