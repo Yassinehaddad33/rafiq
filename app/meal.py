@@ -45,7 +45,7 @@ def detect(image_bytes: bytes | None, media_type: str = "image/jpeg") -> dict:
                 if not it.get("grams") and it["food_id"] in table:
                     it["grams"] = table[it["food_id"]]["typical_g"]
                 items.append(it)
-            return {"items": items, "simulated": False, "model": llm.LAST_MODEL_USED or config.RAFIK_MODEL}
+            return {"items": items, "simulated": False, "model": llm.LAST_MODEL_USED or llm.model_name()}
     return {"items": [dict(i) for i in SIMULATED_DETECTION], "simulated": True, "model": "simulated-demo-detection"}
 
 

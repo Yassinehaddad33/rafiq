@@ -118,7 +118,7 @@ def touch_icon():
 @app.get("/api/status")
 def status():
     return {"claude": "online" if llm.available() else "offline (rule-based fallback, simulated meal detection)",
-            "model": config.RAFIK_MODEL if llm.available() else None,
+            "model": llm.model_name() if llm.available() else None, "ai_provider": llm.provider() if llm.available() else None,
             "voice": voice.status(),
             "listening": "ElevenLabs speech to text" if voice.stt_enabled() else "browser speech recognition",
             "phone_calls": "twilio" if config.TWILIO_ENABLED else "simulated (in-app call screen)",

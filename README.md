@@ -37,7 +37,7 @@ Open http://localhost:8000 and pick a persona:
 | Karim, 34, lupus on a prednisone taper (fictional) | http://localhost:8000/patient?token=demo-karim |
 | Dr. Hela Gharbi, clinician (fictional) | http://localhost:8000/clinician?token=demo-clinician |
 
-It works with **no keys at all**: calls ring in the patient app (talk with the microphone in Chrome or type), understanding uses rules, and meal detection is a labelled simulation. Add `ANTHROPIC_API_KEY` for Claude understanding, the AI safety screen and real photo analysis. Add the Twilio settings for real phone calls. Add `ELEVENLABS_API_KEY` to give Rafik his calm male voice (ElevenLabs "Brian") in the app and on phone calls; `npm run voice-check` tests the key and saves a sample to `data/rafik-voice-sample.mp3`. Without it, Rafik uses the browser's voice.
+It works with **no keys at all**: calls ring in the patient app (talk with the microphone in Chrome or type), understanding uses rules, and meal detection is a labelled simulation. Add `ANTHROPIC_API_KEY` (Claude) or `GEMINI_API_KEY` (Google Gemini) for natural conversation, AI understanding, the AI safety screen and real photo analysis; `python scripts/llm_check.py` tests the key. Add the Twilio settings for real phone calls. Add `ELEVENLABS_API_KEY` to give Rafik his calm male voice (ElevenLabs "Brian") in the app and on phone calls; `npm run voice-check` tests the key and saves a sample to `data/rafik-voice-sample.mp3`. Without it, Rafik uses the browser's voice.
 
 ### Real phone calls (Twilio)
 

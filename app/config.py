@@ -28,7 +28,11 @@ TIMEZONE = os.environ.get("RAFIK_TZ", "Africa/Tunis")
 # simulated meal detection). Everything medical works the same in both modes.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5-5")
-RAFIK_OFFLINE = os.environ.get("RAFIK_OFFLINE", "").lower() in ("1", "true", "yes") or not ANTHROPIC_API_KEY
+# Google Gemini works too: used when there is no Claude key (GEMINI_API_KEY or GOOGLE_API_KEY).
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
+LLM_PROVIDER = "anthropic" if ANTHROPIC_API_KEY else "gemini" if GEMINI_API_KEY else None
+RAFIK_OFFLINE = os.environ.get("RAFIK_OFFLINE", "").lower() in ("1", "true", "yes") or not LLM_PROVIDER
 
 # Twilio. Leave empty to use the in-app (web) call screen only.
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "")

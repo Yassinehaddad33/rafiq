@@ -6,6 +6,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["RAFIK_OFFLINE"] = "1"          # tests never call external APIs
+os.environ["GEMINI_API_KEY"] = ""          # a real key in .env must not change which model path tests use
+os.environ["GOOGLE_API_KEY"] = ""
 os.environ["RAFIK_SCHEDULER"] = "0"
 os.environ.pop("TWILIO_ACCOUNT_SID", None)
 

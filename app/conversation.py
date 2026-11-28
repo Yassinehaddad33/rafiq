@@ -202,7 +202,7 @@ def extract_checkin(text: str) -> dict:
             v = res.get(k)
             if v is not None and not (0 <= v <= 10):
                 res[k] = None
-        res["extracted_by"] = llm.LAST_MODEL_USED or config.RAFIK_MODEL
+        res["extracted_by"] = llm.LAST_MODEL_USED or llm.model_name()
         return res
     return {k: None for k in SCORE_FIELDS} | {"summary": text[:200], "question_for_doctor": _offline_question(text),
                                              "extracted_by": "offline-rules"}

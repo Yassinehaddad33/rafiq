@@ -1,4 +1,5 @@
-"""Thin wrapper around the Claude API (official Anthropic SDK).
+"""Thin wrapper around the language model: Claude (official Anthropic SDK), or Google
+Gemini over its REST API when only a Gemini key is set.
 
 If no API key is configured, or a call fails, functions return None and callers
 use their offline, rule-based fallback. The model never decides medical content.
@@ -17,6 +18,94 @@ LAST_MODEL_USED: str | None = None
 
 def available() -> bool:
     return not config.RAFIK_OFFLINE
+
+
+def provider() -> str:
+    return "gemini" if config.LLM_PROVIDER == "gemini" else "anthropic"
+
+
+def model_name() -> str:
+    return config.GEMINI_MODEL if provider() == "gemini" else config.RAFIK_MODEL
+
+
+# --------------------------------------------------------------------------
+# Gemini (REST, no extra dependency)
+# --------------------------------------------------------------------------
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"]
+GEMINI_BUSY = (429, 500, 502, 503, 504)
+_gemini_model: str | None = None
+
+
+def _gemini_parts(content) -> list[dict]:
+    if isinstance(content, str):
+        return [{"text": content}]
+    parts = []
+    for b in content:
+        if b.get("type") == "text":
+            parts.append({"text": b["text"]})
+        elif b.get("type") == "image":
+            src = b["source"]
+            parts.append({"inline_data": {"mime_type": src["media_type"], "data": src["data"]}})
+    return parts
+
+
+def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool = False) -> str | None:
+    """One Gemini call. Returns the text, or None on any failure (callers fall back)."""
+    global _gemini_model, LAST_MODEL_USED
+    import httpx
+    contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": _gemini_parts(m["content"])}
+                for m in messages]
+    gen = {"maxOutputTokens": max(max_tokens, 256) * 4, "temperature": 0.3 if json_mode else 0.9,
+           "thinkingConfig": {"thinkingLevel": "minimal"}}  # Gemini 3 rejects thinkingBudget 0
+    if json_mode:
+        gen["responseMimeType"] = "application/json"
+    body = {"system_instruction": {"parts": [{"text": system}]}, "contents": contents, "generationConfig": gen}
+    # When Google is busy (503/429) or a model is retired (404), try the next model, so a
+    # call is never left without a reply; at most 3 tries, short timeouts (serverless limit).
+    first = _gemini_model or config.GEMINI_MODEL
+    models = [first] + [m for m in [config.GEMINI_MODEL] + GEMINI_FALLBACK_MODELS if m != first]
+    models = list(dict.fromkeys(models))[:3]
+    for model in models:
+        try:
+            r = httpx.post(GEMINI_URL.format(model=model), json=body, timeout=9,
+                           headers={"x-goog-api-key": config.GEMINI_API_KEY})
+            if r.status_code == 400 and "thinkingConfig" in gen:  # Google's 400 doesn't always name the field
+                gen.pop("thinkingConfig", None)
+                r = httpx.post(GEMINI_URL.format(model=model), json=body, timeout=9,
+                               headers={"x-goog-api-key": config.GEMINI_API_KEY})
+        except httpx.HTTPError as e:
+            log.warning("Gemini %s failed: %s", model, type(e).__name__)
+            continue
+        if r.status_code == 404 or r.status_code in GEMINI_BUSY:
+            log.warning("Gemini %s returned HTTP %s, trying another model", model, r.status_code)
+            continue
+        if r.status_code != 200:
+            log.warning("Gemini returned HTTP %s", r.status_code)
+            return None
+        _gemini_model = model
+        LAST_MODEL_USED = model
+        try:
+            cand = r.json()["candidates"][0]
+            if cand.get("finishReason") in ("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST"):
+                return None
+            return "".join(p.get("text", "") for p in cand["content"]["parts"]).strip() or None
+        except (KeyError, IndexError, ValueError):
+            return None
+    log.warning("No Gemini model available")
+    return None
+
+
+def _schema_hint(schema: dict) -> str:
+    return ("\n\nReply with ONLY a JSON object (no markdown) that matches this JSON schema:\n" + json.dumps(schema))
+
+
+def _valid(obj, schema: dict) -> bool:
+    if schema.get("type") == "object":
+        if not isinstance(obj, dict):
+            return False
+        return all(k in obj for k in schema.get("required", []))
+    return True
 
 
 def client():
@@ -56,8 +145,18 @@ def structured(system: str, user, schema: dict, max_tokens: int = 1500, effort: 
     """Return JSON matching `schema`, or None in offline mode / on error."""
     if not available():
         return None
-    import anthropic
     content = user if isinstance(user, list) else [{"type": "text", "text": user}]
+    if provider() == "gemini":
+        out = _gemini(system + _schema_hint(schema), [{"role": "user", "content": content}], max_tokens, json_mode=True)
+        if not out:
+            return None
+        try:
+            obj = json.loads(out.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip())
+        except json.JSONDecodeError:
+            log.warning("Gemini returned invalid JSON")
+            return None
+        return obj if _valid(obj, schema) else None
+    import anthropic
     try:
         resp = _create(
             model=config.RAFIK_MODEL, max_tokens=max_tokens, system=system,
@@ -78,6 +177,8 @@ def structured(system: str, user, schema: dict, max_tokens: int = 1500, effort: 
 def chat(system: str, messages: list[dict], max_tokens: int = 400, effort: str = "low") -> str | None:
     if not available():
         return None
+    if provider() == "gemini":
+        return _gemini(system, messages, max_tokens)
     import anthropic
     try:
         resp = _create(model=config.RAFIK_MODEL, max_tokens=max_tokens, system=system, messages=messages,

@@ -107,4 +107,4 @@ def analyze(patient: dict, image: bytes | None, media_type: str = "image/jpeg") 
                                          ", ".join(f"{i['name']} {i['value']} {i['unit']}" for i in items),
                                          "values": items, "simulated": simulated}, source="app", simulated=simulated)
     return {"items": items, "closing": closing, "simulated": simulated,
-            "model": None if simulated else (llm.LAST_MODEL_USED or config.RAFIK_MODEL)}
+            "model": None if simulated else (llm.LAST_MODEL_USED or llm.model_name())}
