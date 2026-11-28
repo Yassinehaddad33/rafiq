@@ -265,6 +265,11 @@ def get_event(eid: str) -> dict | None:
     return row_to_dict(conn().execute("SELECT * FROM events WHERE id=?", (eid,)).fetchone())
 
 
+def delete_event(eid: str) -> None:
+    conn().execute("DELETE FROM events WHERE id=?", (eid,))
+    conn().commit()
+
+
 def update_event(eid: str, data: dict, rule_ids=None) -> None:
     if rule_ids is None:
         conn().execute("UPDATE events SET data_json=? WHERE id=?", (json.dumps(data), eid))
