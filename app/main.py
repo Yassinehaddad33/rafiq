@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, conversation, db, labs, llm, meal, rules, scheduler, seed, summary, telephony, voice
+from . import config, conversation, db, labs, llm, meal, memory, rules, scheduler, seed, summary, telephony, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
@@ -446,6 +446,38 @@ def prefs(pid: str, body: PrefsBody, who: dict = Depends(actor)):
         plan.setdefault("family", {})["sharing"] = body.family_sharing
         db.update_patient(pid, plan=plan)
     return public(db.get_patient(pid))
+
+
+@app.get("/api/patients/{pid}/memories")
+def memories(pid: str, who: dict = Depends(actor)):
+    """Non-clinical facts Rafik learned from calls; the patient can review them."""
+    patient_for(pid, who, "memories")
+    return {"memories": memory.list_memories(pid)}
+
+
+class MemoryBody(BaseModel):
+    status: str
+
+
+@app.post("/api/patients/{pid}/memories/{eid}")
+def memory_status(pid: str, eid: str, body: MemoryBody, who: dict = Depends(actor)):
+    patient_for(pid, who, "memory_update")
+    try:
+        return memory.set_status(pid, eid, body.status)
+    except ValueError:
+        raise HTTPException(400, "status must be confirmed or rejected")
+    except KeyError:
+        raise HTTPException(404, "memory not found")
+
+
+@app.delete("/api/patients/{pid}/memories/{eid}")
+def memory_forget(pid: str, eid: str, who: dict = Depends(actor)):
+    patient_for(pid, who, "memory_forget")
+    try:
+        memory.forget(pid, eid)
+    except KeyError:
+        raise HTTPException(404, "memory not found")
+    return {"ok": True}
 
 
 class NoteBody(BaseModel):
