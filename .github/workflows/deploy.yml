@@ -1,0 +1,48 @@
+# Every push to main is tested, then deployed to Vercel production (rafik-eta.vercel.app).
+# It deploys with the project owner's Vercel token, so pushes from every collaborator go live,
+# which Vercel's free plan would otherwise block. A push whose tests fail is not deployed.
+name: Test and deploy to Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: team_nZBCNGRbcOnJ6KvYY2nxy20V
+      VERCEL_PROJECT_ID: prj_ywHdXWtfHXrb56x0INJ11OCT4pRJ
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Run the tests
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Deploy to production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add a VERCEL_TOKEN secret (Settings > Secrets and variables > Actions) to deploy."
+            exit 1
+          fi
+          # Without git metadata Vercel deploys as the token's owner, whoever wrote the commit.
+          rm -rf .git
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"

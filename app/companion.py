@@ -299,7 +299,7 @@ AR_SUPPORT = {
                  "Only {score} out of 10. That's low, and I'm glad you told me honestly."],
     "after_share": ["Thank you for telling me all that. It takes courage."],
 }
-AR_COND = {
+EN_COND = {
     ("t2d", "low"): ["Living with diabetes every single day, the meals, the readings, it's real work. Feeling worn out by it is very human."],
     ("t2d", "angry"): ["Managing diabetes all day, every day, would frustrate anyone. You're doing more than you give yourself credit for."],
     ("t2d", "diet"): ["Your care team can help you find ways to enjoy family meals within your plan. I've added it to your notes."],
