@@ -12,7 +12,7 @@ import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import config, db, llm, rules, safety
+from . import companion, config, db, llm, rules, safety
 from .rules import normalize
 
 TZ = ZoneInfo(config.TIMEZONE)
@@ -22,54 +22,54 @@ TZ = ZoneInfo(config.TIMEZONE)
 # --------------------------------------------------------------------------
 T = {
     "en": {
-        "hello": "Hello {name}, it's RAFIK.",
+        "hello": ["Hello {name}, it's RAFIK.", "Hi {name}, RAFIK here.", "{greet}, {name}! It's RAFIK.", "{greet} {name}, it's RAFIK calling."],
         "pill_intro": "It's {time}, time for your {med}: {dose} {unit}{route}, as {prescriber} prescribed.",
         "pill_intro_unconfirmed": "It's {time}, time for your {med}: {dose} {unit}{route}, from the plan you entered. Your doctor hasn't confirmed this plan yet.",
         "taper_stage": "Today is day {day} of stage {stage} of {count} of your {med} taper.",
         "taper_new_stage": "Today a new stage starts, so the dose is different from yesterday: it was {prev} {unit}.",
         "taper_none": "Your plan has no prescribed {med} stage for today, so I can't tell you the dose. Please call your doctor before taking it. I've flagged this for your care team.",
         "ask_taken": "Have you taken it?",
-        "taken_ok": "Great, I've noted it.",
+        "taken_ok": ["Great, I've noted it.", "Perfect, that's noted.", "Well done, it's noted.", "Lovely, I've noted it as taken."],
         "ask_site": "Which site did you use for the injection?",
         "site_logged": "Thanks, I've noted {site}. Following your rotation, next time use {next}.",
         "site_same": "You used {site} last time too. Your rotation plan says to change sites each time to protect your skin; next time use {next}.",
         "site_unclear": "I didn't catch the site. Your rotation sites are {sites}. Which one did you use?",
         "not_taken": "Okay. Your plan says: {missed}. I've noted it for your care team.",
-        "later": "Okay. I'll call you back in about 15 minutes to check.",
-        "unclear_taken": "Sorry, I didn't understand. Have you taken your {med}? You can say yes, no, or later.",
-        "ask_anything": "Is there anything else you'd like to tell me?",
-        "bye": "Take care, {name}. I'll call you again later. Goodbye!",
-        "checkin_intro": "I'm calling to see how you're doing today. How are you feeling?",
-        "ask_fatigue": "On a scale from 0 to 10, how tired do you feel today? 0 is not at all, 10 is exhausted.",
-        "ask_pain": "From 0 to 10, how much pain or joint stiffness do you have today?",
-        "ask_mood": "And your mood, from 0 to 10, where 10 is very good?",
-        "ask_sleep": "How well did you sleep last night, from 0 to 10?",
-        "ask_day": "Tell me a little about your day. What have you been up to?",
-        "ask_glucose": "Have you measured your blood sugar today? If so, what was the reading, with its unit?",
+        "later": ["Okay. I'll call you back in about 15 minutes to check.", "No problem, I'll ring you again in about 15 minutes.", "Alright, take your time. I'll call back in about 15 minutes."],
+        "unclear_taken": ["Sorry, I didn't understand. Have you taken your {med}? You can say yes, no, or later.", "Sorry, I didn't understand that one. Did you take your {med}? Yes, no, or later?"],
+        "ask_anything": ["Is there anything else you'd like to tell me?", "Anything else on your mind before I let you go?", "Is there anything else you want to talk about?", "What else is on your mind today?"],
+        "bye": ["Take care, {name}. I'll call you again later. Goodbye!", "Alright {name}, I'll let you get on with your day. Talk soon!", "It was really nice talking with you, {name}. Speak to you later.", "Look after yourself, {name}. I'll call again soon. Bye for now!"],
+        "checkin_intro": ["I'm calling to see how you're doing today. How are you feeling?", "I just wanted to check in on you. How are you today?", "How are you doing today, honestly?", "I was thinking of you. How's your day going so far?"],
+        "ask_fatigue": ["On a scale from 0 to 10, how tired do you feel today? 0 is not at all, 10 is exhausted.", "How's your energy today? Give me a number from 0 to 10, where 10 means completely exhausted.", "If 0 is full of energy and 10 is exhausted, where are you today?"],
+        "ask_pain": ["From 0 to 10, how much pain or joint stiffness do you have today?", "And your joints, any pain or stiffness? From 0 to 10, where 10 is the worst.", "How's the stiffness today, from 0 to 10?"],
+        "ask_mood": ["And your mood, from 0 to 10, where 10 is very good?", "How's your mood today, from 0 to 10? 10 is wonderful.", "And in your heart, how are you feeling? Give me a number from 0 to 10, 10 being great."],
+        "ask_sleep": ["How well did you sleep last night, from 0 to 10?", "And last night, how was your sleep? 0 is terrible, 10 is perfect.", "Did you sleep well? Give me a number from 0 to 10."],
+        "ask_day": ["Tell me a little about your day. What have you been up to?", "So what's been happening today?", "What have you been doing with your day?", "Tell me something about your day, anything at all."],
+        "ask_glucose": ["Have you measured your blood sugar today? If so, what was the reading, with its unit?", "Did you check your blood sugar today? If you did, tell me the number and the unit.", "One more thing: did you measure your blood sugar today? What did it say, with the unit?"],
         "ask_glucose_unit": "Was that {value} in milligrams per decilitre, grams per litre, or millimoles?",
-        "glucose_logged": "Thanks, I've noted {value} {unit}.",
+        "glucose_logged": ["Thanks, I've noted {value} {unit}.", "Got it, {value} {unit}, it's in your log.", "Okay, {value} {unit}, written down."],
         "glucose_low": "That reading is below 70 milligrams per decilitre, which counts as low blood sugar.",
         "glucose_high": "That reading is above the alert level your doctor set, so I've flagged it for your care team.",
-        "score_unclear": "Sorry, could you give me a number from 0 to 10?",
-        "lunch_intro": "It's almost lunchtime! What are you planning to eat today?",
+        "score_unclear": ["Sorry, could you give me a number from 0 to 10?", "Just a number from 0 to 10 is perfect, whatever feels right.", "Sorry, I missed that. Which number from 0 to 10?"],
+        "lunch_intro": ["It's almost lunchtime! What are you planning to eat today?", "Lunch is coming up! What's on the menu today?", "I'm curious, what are you having for lunch today?"],
         "lunch_unknown": "That sounds nice. I couldn't match it to my food list, so if you can, take a photo of your plate in the RAFIK app and I'll check it against your plan.",
-        "lunch_photo": "If you like, take a photo of your plate in the app and I'll look at it more closely.",
+        "lunch_photo": ["If you like, take a photo of your plate in the app and I'll look at it more closely.", "You can also send me a photo of your plate in the app, and I'll take a closer look."],
         "according": "According to your plan: ",
         "ack_default": "Thank you for telling me.",
         "chat_default": "Thank you for sharing that with me. I've noted it.",
-        "question_for_doctor": "That's a good question for your doctor. I've added it to the notes for your next visit.",
+        "question_for_doctor": ["That's a good question for your doctor. I've added it to the notes for your next visit.", "Good question. I'm not the right one to answer it, so I've saved it for your doctor.", "That's one for your doctor. I've written it down so you don't forget to ask."],
         "route_injection": " by injection",
         "route_oral": "",
     },
     "fr": {
-        "hello": "Bonjour {name}, c'est RAFIK.",
+        "hello": ["Bonjour {name}, c'est RAFIK.", "{greet} {name}, c'est RAFIK.", "Salut {name}, RAFIK à l'appareil."],
         "pill_intro": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, comme l'a prescrit {prescriber}.",
         "pill_intro_unconfirmed": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, selon le plan que vous avez saisi. Votre médecin ne l'a pas encore confirmé.",
         "taper_stage": "Aujourd'hui, c'est le jour {day} de l'étape {stage} sur {count} de la diminution de votre {med}.",
         "taper_new_stage": "Une nouvelle étape commence aujourd'hui, la dose change par rapport à hier : c'était {prev} {unit}.",
         "taper_none": "Votre plan ne prévoit pas d'étape de {med} pour aujourd'hui, je ne peux donc pas vous donner la dose. Appelez votre médecin avant de le prendre. Je l'ai signalé à votre équipe soignante.",
         "ask_taken": "L'avez-vous pris ?",
-        "taken_ok": "Parfait, c'est noté.",
+        "taken_ok": ["Parfait, c'est noté.", "Très bien, je l'ai noté.", "Bravo, c'est noté."],
         "ask_site": "À quel endroit avez-vous fait l'injection ?",
         "site_logged": "Merci, j'ai noté {site}. Selon votre rotation, la prochaine fois : {next}.",
         "site_same": "Vous avez déjà utilisé {site} la dernière fois. Votre plan demande de changer de site à chaque fois pour protéger la peau ; la prochaine fois : {next}.",
@@ -77,20 +77,20 @@ T = {
         "not_taken": "D'accord. Votre plan dit : {missed}. Je le note pour votre équipe soignante.",
         "later": "D'accord. Je vous rappelle dans 15 minutes environ.",
         "unclear_taken": "Pardon, je n'ai pas compris. Avez-vous pris votre {med} ? Vous pouvez dire oui, non, ou plus tard.",
-        "ask_anything": "Voulez-vous me dire autre chose ?",
-        "bye": "Prenez soin de vous, {name}. Je vous rappelle plus tard. Au revoir !",
-        "checkin_intro": "Je vous appelle pour prendre de vos nouvelles. Comment vous sentez-vous aujourd'hui ?",
+        "ask_anything": ["Voulez-vous me dire autre chose ?", "Autre chose en tête avant que je vous laisse ?", "Vous voulez parler d'autre chose ?"],
+        "bye": ["Prenez soin de vous, {name}. Je vous rappelle plus tard. Au revoir !", "Ça m'a fait plaisir de vous parler, {name}. À bientôt !", "Je vous laisse profiter de votre journée, {name}. À plus tard !"],
+        "checkin_intro": ["Je vous appelle pour prendre de vos nouvelles. Comment vous sentez-vous aujourd'hui ?", "Je pensais à vous. Comment ça va aujourd'hui ?", "Comment se passe votre journée ?"],
         "ask_fatigue": "De 0 à 10, quel est votre niveau de fatigue aujourd'hui ? 0, pas du tout ; 10, épuisé.",
         "ask_pain": "De 0 à 10, quel est votre niveau de douleur ou de raideur aujourd'hui ?",
         "ask_mood": "Et votre moral, de 0 à 10, 10 étant très bien ?",
         "ask_sleep": "Comment avez-vous dormi cette nuit, de 0 à 10 ?",
-        "ask_day": "Racontez-moi un peu votre journée. Qu'avez-vous fait ?",
+        "ask_day": ["Racontez-moi un peu votre journée. Qu'avez-vous fait ?", "Alors, quoi de neuf aujourd'hui ?"],
         "ask_glucose": "Avez-vous mesuré votre glycémie aujourd'hui ? Si oui, quelle valeur, avec l'unité ?",
         "ask_glucose_unit": "C'était {value} en milligrammes par décilitre, en grammes par litre, ou en millimoles ?",
         "glucose_logged": "Merci, j'ai noté {value} {unit}.",
         "glucose_low": "Cette valeur est sous 70 milligrammes par décilitre, c'est une hypoglycémie.",
         "glucose_high": "Cette valeur dépasse le seuil d'alerte fixé par votre médecin, je l'ai signalée à votre équipe soignante.",
-        "score_unclear": "Pardon, pouvez-vous me donner un chiffre de 0 à 10 ?",
+        "score_unclear": ["Pardon, pouvez-vous me donner un chiffre de 0 à 10 ?", "Juste un chiffre de 0 à 10, ce qui vous semble juste."],
         "lunch_intro": "C'est bientôt l'heure du déjeuner ! Qu'allez-vous manger aujourd'hui ?",
         "lunch_unknown": "Ça a l'air bon. Je ne trouve pas ce plat dans ma liste ; si vous pouvez, prenez votre assiette en photo dans l'application RAFIK et je la vérifierai selon votre plan.",
         "lunch_photo": "Si vous voulez, prenez votre assiette en photo dans l'application et je regarderai de plus près.",
@@ -104,8 +104,26 @@ T = {
 }
 
 
-def t(lang: str, key: str, **kw) -> str:
-    return (T.get(lang) or T["en"])[key].format(**kw)
+GREET = {"en": ["Good morning", "Good afternoon", "Good evening"], "fr": ["Bonjour", "Bon après-midi", "Bonsoir"]}
+
+
+def _greet(lang: str) -> str:
+    h = local_now().hour
+    g = GREET.get(lang) or GREET["en"]
+    return g[0] if h < 12 else g[1] if h < 18 else g[2]
+
+
+def t(lang: str, key: str, call: dict | None = None, **kw) -> str:
+    """A spoken line. Lines with several wordings are varied, never repeating within a call."""
+    val = (T.get(lang) or T["en"])[key]
+    kw.setdefault("greet", _greet(lang))
+    if isinstance(val, list):
+        return companion.pick((call or {}).get("state") if call else None, f"t:{key}", val, **kw)
+    return val.format(**kw)
+
+
+def v(call: dict, key: str, **kw) -> str:
+    return t(call["context"]["lang"], key, call, **kw)
 
 
 # --------------------------------------------------------------------------
@@ -260,31 +278,87 @@ def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
 
 
 PERSONA = """You are RAFIK, a warm voice companion who phones patients in Tunisia between doctor visits.
-You are not a doctor, nurse or pharmacist. You speak like a kind, respectful friend, in {language}, in short spoken
-sentences (at most two sentences, no lists, no emojis, no markdown).
-Hard rules:
-- Never give medical advice, never mention medicines, doses, diagnoses or treatments, never reassure about symptoms.
-- If the patient asks a health question, say it's a good question for their doctor and that you've noted it.
-- Small talk about family, food, weather, work, football or the day is welcome; be curious and kind.
-The patient is {name}, {age} years old, from {city}."""
+You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, grounded friend who really listens,
+in {language}, in short natural spoken sentences (one to three sentences, no lists, no emojis, no markdown).
+
+How you talk:
+- Sound like a real person, not a script. Vary your wording and never repeat a sentence you already said in this call.
+- Respond to the specific thing they just said. Use their own words back to them sometimes ("so the stiffness kept you up").
+- Remember what they told you earlier in the call and bring it up naturally when it fits.
+- Validate feelings before anything else ("that sounds exhausting", "of course you're fed up"). Never minimise them.
+- Ask one open question at a time, and only when it helps them talk.
+- Celebrate small wins. Encourage small, doable steps (a call to someone they love, some fresh air, a glass of water,
+  a short rest), never lectures.
+- If they are stressed or low you may offer a simple calming technique: slow breathing (in for 4, out for 6),
+  noticing five things they can see, or thinking of one good moment from today. Offer, don't push.
+- Living with type 2 diabetes or a steroid taper is tiring work; acknowledge that effort when it fits.
+- Small talk about family, food, weather, work, football or their day is welcome; be curious and warm, with light humour
+  when the mood is good.
+
+Hard rules (never break these):
+- Never give medical advice, never mention medicines, doses, diagnoses or treatments, never reassure about symptoms
+  (no "it's nothing", "don't worry", "it's normal", "probably").
+- If they ask a health question, say it's a good question for their doctor and that you've noted it.
+- You are not a therapist: support, listen and encourage, but never analyse or diagnose their mind.
+
+The patient is {name}, {age} years old, from {city}.
+What you know about them today (do not recite it, use it only when relevant):
+{facts}"""
+
+COND_WORDS = {"t2d": "type 2 diabetes", "steroid_taper": "a corticosteroid taper after a flare"}
 
 
-def warm_ack(call: dict, patient: dict, text: str) -> str:
+def patient_facts(patient: dict, call: dict | None = None) -> str:
+    plan = patient.get("plan") or {}
+    facts = []
+    conds = [COND_WORDS.get(c, c) for c in plan.get("conditions", [])]
+    if conds:
+        facts.append("Lives with " + " and ".join(conds) + ".")
+    on = date.fromisoformat(call["context"]["date"]) if call and call.get("context", {}).get("date") else local_now().date()
+    for m in plan.get("medications", []):
+        try:
+            d = rules.dose_for(m, on)
+        except Exception:  # noqa: BLE001
+            continue
+        if d.get("taper"):
+            st = d["taper"]
+            line = f"Taper: stage {st['stage_number']} of {st['stage_count']}, day {st['day_in_stage']}."
+            if st.get("is_first_day") and st["stage_number"] > 1:
+                line += " A new stage started today."
+            facts.append(line)
+    pid = patient.get("id")
+    if pid:
+        try:
+            sym = db.last_event(pid, "symptom")
+            if sym:
+                dd = sym["data"]
+                parts = [f"{k} {dd[k]}/10" for k in ("mood", "fatigue", "pain", "sleep") if dd.get(k) is not None]
+                if parts:
+                    facts.append("Last check-in: " + ", ".join(parts) + ".")
+                if dd.get("notes"):
+                    facts.append("They said last time: " + str(dd["notes"])[:160])
+            g = db.last_event(pid, "glucose")
+            if g:
+                facts.append(f"Last blood sugar reading was logged as {g['data'].get('level', 'recorded')}.")
+        except Exception:  # noqa: BLE001
+            pass
+    if call:
+        topics = (call.get("state") or {}).get("topics") or []
+        if topics:
+            facts.append("Topics in this call so far: " + ", ".join(topics) + ".")
+    return "\n".join("- " + f for f in facts) or "- Nothing special."
+
+
+def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    sys = PERSONA.format(language="French" if lang == "fr" else "English", name=patient["display_name"],
-                         age=patient.get("age") or "", city=patient.get("city") or "Tunisia")
-    sys += "\nReply with ONE short sentence that kindly acknowledges what the patient just said. Do not ask a question."
-    out = llm.chat(sys, [{"role": "user", "content": text}], max_tokens=200)
-    ack, _ = filtered(out, t(lang, "ack_default"))
-    return ack
+    return PERSONA.format(language="French" if lang == "fr" else "English", name=patient.get("display_name", ""),
+                          age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
+                          facts=patient_facts(patient, call))
 
 
-def chat_reply(call: dict, patient: dict, text: str) -> str:
-    lang = call["context"]["lang"]
-    sys = PERSONA.format(language="French" if lang == "fr" else "English", name=patient["display_name"],
-                         age=patient.get("age") or "", city=patient.get("city") or "Tunisia")
+def _history(call: dict, text: str, turns: int = 14) -> list[dict]:
     history = []
-    for turn in call.get("transcript", [])[-8:]:
+    for turn in call.get("transcript", [])[-turns:]:
         role = "assistant" if turn["who"] == "rafik" else "user"
         if history and history[-1]["role"] == role:
             history[-1]["content"] += " " + turn["text"]
@@ -294,8 +368,38 @@ def chat_reply(call: dict, patient: dict, text: str) -> str:
         history.append({"role": "user", "content": text})
     if history[0]["role"] == "assistant":
         history.insert(0, {"role": "user", "content": "(call connected)"})
-    out = llm.chat(sys, history, max_tokens=300)
-    reply, _ = filtered(out, t(lang, "chat_default"))
+    return history
+
+
+def _conds(patient: dict) -> list[str]:
+    return (patient.get("plan") or {}).get("conditions", [])
+
+
+def offline_reply(call: dict, patient: dict, text: str, ask: bool) -> str:
+    first = (patient.get("display_name") or "").split(" ")[0]
+    lines = companion.reply(text, call["context"]["lang"], first, _conds(patient), call.get("state"), ask=ask)
+    return " ".join(lines[:3])
+
+
+def warm_ack(call: dict, patient: dict, text: str) -> str:
+    """React to what the patient said, specifically and kindly, without asking a question
+    (the call asks its next question right after)."""
+    fallback = offline_reply(call, patient, text, ask=False)
+    if not llm.available():
+        return fallback
+    sys = _system(call, patient) + ("\nNow reply with one or two short sentences that respond specifically and kindly "
+                                    "to what they just said. Do NOT ask a question: your next question comes right after.")
+    out = llm.chat(sys, _history(call, text), max_tokens=200)
+    ack, _ = filtered(out, fallback)
+    return ack
+
+
+def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
+    fallback = offline_reply(call, patient, text, ask=True)
+    if not llm.available():
+        return fallback
+    out = llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300)
+    reply, _ = filtered(out, fallback)
     return reply
 
 
@@ -352,8 +456,8 @@ def _pill_intro(call: dict, patient: dict, med: dict) -> tuple[list[str], bool]:
         db.add_event(patient["id"], "flag", {"label": "No prescribed taper stage for today", "severity": "clinician",
                                              "med": med["name"], "call_id": call["id"]},
                      rule_ids=d["rule_ids"], source=f"call:{call['id']}")
-        return [t(lang, "taper_none", med=med["name"])], False
-    route = t(lang, "route_injection") if med.get("route") == "injection" or med.get("is_insulin") else t(lang, "route_oral")
+        return [v(call, "taper_none", med=med["name"])], False
+    route = v(call, "route_injection") if med.get("route") == "injection" or med.get("is_insulin") else v(call, "route_oral")
     key = "pill_intro" if patient.get("plan_status") == "confirmed" else "pill_intro_unconfirmed"
     prescriber = patient.get("confirmed_by") or plan.get("prescriber") or "your doctor"
     out = [t(lang, key, time=ctx["slot"], med=med["name"], dose=_fmt(d["dose"]), unit=d["unit"], route=route,
@@ -362,13 +466,13 @@ def _pill_intro(call: dict, patient: dict, med: dict) -> tuple[list[str], bool]:
         out.append(med["instructions"])
     if d.get("taper"):
         st = d["taper"]
-        out.append(t(lang, "taper_stage", day=st["day_in_stage"], stage=st["stage_number"], count=st["stage_count"], med=med["name"]))
+        out.append(v(call, "taper_stage", day=st["day_in_stage"], stage=st["stage_number"], count=st["stage_count"], med=med["name"]))
         if st["is_first_day"] and st["stage_number"] > 1:
             from datetime import timedelta
             prev = rules.dose_for(med, on - timedelta(days=1))
             if prev.get("known"):
-                out.append(t(lang, "taper_new_stage", prev=_fmt(prev["dose"]), unit=prev["unit"]))
-    out.append(t(lang, "ask_taken"))
+                out.append(v(call, "taper_new_stage", prev=_fmt(prev["dose"]), unit=prev["unit"]))
+    out.append(v(call, "ask_taken"))
     return out, True
 
 
@@ -387,16 +491,16 @@ def start(call: dict) -> list[str]:
     call["started_at"] = db.now_iso()
     call.setdefault("transcript", [])
     st = call["state"] = {"step": None, "queue": [], "chat_turns": 0, "scores": {}}
-    hello = t(lang, "hello", name=patient["display_name"].split()[0])
+    hello = v(call, "hello", name=patient["display_name"].split()[0])
     if ctx["kind"] == "pill":
         st["queue"] = list(ctx.get("med_ids") or [])
         out = _say(call, [hello] + _next_med(call, patient))
     elif ctx["kind"] == "checkin":
         st["step"] = "feeling"
-        out = _say(call, [hello, t(lang, "checkin_intro")])
+        out = _say(call, [hello] + _memory_opener(call, patient) + [v(call, "checkin_intro")])
     elif ctx["kind"] == "lunch":
         st["step"] = "lunch_plan"
-        out = _say(call, [hello, t(lang, "lunch_intro")])
+        out = _say(call, [hello, v(call, "lunch_intro")])
     else:
         st["step"] = "chat"
         out = _say(call, [hello])
@@ -419,10 +523,10 @@ def _next_med(call: dict, patient: dict) -> list[str]:
         st["queue"].pop(0)
         if not st["queue"]:
             st["step"] = "anything"
-            return sentences + [t(lang, "ask_anything")]
+            return sentences + [v(call, "ask_anything")]
         return sentences + _next_med(call, patient)
     st["step"] = "anything"
-    return [t(lang, "ask_anything")]
+    return [v(call, "ask_anything")]
 
 
 def _log_dose(call, patient, med, status, extra=None):
@@ -478,7 +582,7 @@ def respond(call: dict, text: str) -> dict:
                     _log_dose(call, patient, med, "not_taken", {"reported": text})
                 out += _next_med(call, patient)
             elif st["step"] in ("anything", "chat"):
-                out.append(t(lang, "bye", name=patient["display_name"].split()[0]))
+                out.append(v(call, "bye", name=patient["display_name"].split()[0]))
                 st["step"] = "ended"
     else:
         out = _dispatch(call, patient, text)
@@ -504,13 +608,13 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
             _log_dose(call, patient, med, "taken")
             if med.get("is_insulin"):
                 st["step"] = "ask_site"
-                return [t(lang, "taken_ok"), t(lang, "ask_site")]
+                return [v(call, "taken_ok"), v(call, "ask_site")]
             st["queue"].pop(0)
-            return [t(lang, "taken_ok")] + _next_med(call, patient)
+            return [v(call, "taken_ok")] + _next_med(call, patient)
         if ans == "not_taken":
             _log_dose(call, patient, med, "not_taken")
             st["queue"].pop(0)
-            out = [t(lang, "not_taken", missed=med["missed_dose_instruction"].rstrip("."))]
+            out = [v(call, "not_taken", missed=med["missed_dose_instruction"].rstrip("."))]
             if med.get("is_insulin"):
                 db.add_event(patient["id"], "flag", {"label": "Insulin dose not taken", "severity": "clinician",
                                                      "utterance": text, "call_id": call["id"]},
@@ -519,14 +623,14 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if ans == "later":
             _log_dose(call, patient, med, "later")
             st["queue"].pop(0)
-            return [t(lang, "later")] + _next_med(call, patient)
+            return [v(call, "later")] + _next_med(call, patient)
         st["retries"] = st.get("retries", 0) + 1
         if st["retries"] >= 3:
             _log_dose(call, patient, med, "unclear", {"reported": text})
             st["queue"].pop(0)
             st["retries"] = 0
             return _next_med(call, patient)
-        return [t(lang, "unclear_taken", med=med["name"])]
+        return [v(call, "unclear_taken", med=med["name"])]
 
     if step == "ask_site":
         med = _med(plan, st["queue"][0])
@@ -535,7 +639,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if not site:
             st["retries"] = st.get("retries", 0) + 1
             if st["retries"] < 2:
-                return [t(lang, "site_unclear", sites=", ".join(sites))]
+                return [v(call, "site_unclear", sites=", ".join(sites))]
             st["retries"] = 0
             st["queue"].pop(0)
             return _next_med(call, patient)
@@ -561,21 +665,34 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if ex.get("question_for_doctor"):
             db.add_event(patient["id"], "note", {"kind": "question_for_doctor", "text": ex["question_for_doctor"],
                                                  "call_id": call["id"]}, source=f"call:{call['id']}")
+        feeling = companion.strong_feeling(companion.read(text))
+        if feeling and not st.get("supported"):
+            return _start_support(call, patient, text, feeling, resume="checkin")
         return [warm_ack(call, patient, text)] + _next_checkin_question(call, patient)
+
+    if step and step.startswith("support"):
+        return _support(call, patient, text, step)
 
     if step and step.startswith("score:"):
         field = step.split(":", 1)[1]
-        v = parse_score(text)
-        if v is None or not 0 <= v <= 10:
+        score = parse_score(text)
+        if score is None or not 0 <= score <= 10:
             st["retries"] = st.get("retries", 0) + 1
             if st["retries"] < 2:
-                return [t(lang, "score_unclear")]
+                return [v(call, "score_unclear")]
             st["scores"][field] = None
         else:
-            st["scores"][field] = v
+            st["scores"][field] = score
         st["retries"] = 0
         st.setdefault("asked", []).append(field)
-        return _next_checkin_question(call, patient)
+        lead = _score_reaction(call, patient, field, st["scores"].get(field))
+        first = patient["display_name"].split()[0]
+        if field == "mood" and score is not None and score <= 3 and st.get("supported"):
+            lead = [companion.support_line(st, lang, "mood_low", score=score, name=first)]
+        elif field == "mood" and score is not None and score <= 3:
+            return _start_support(call, patient, text, "low", resume="checkin",
+                                  lead=[companion.support_line(st, lang, "mood_low", score=score, name=first)])
+        return lead + _next_checkin_question(call, patient)
 
     if step == "day":
         st.setdefault("notes", []).append(text)
@@ -591,32 +708,32 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
                 return _finish_checkin(call, patient)
             st["retries"] = st.get("retries", 0) + 1
             if st["retries"] < 2:
-                return [t(lang, "ask_glucose")]
+                return [v(call, "ask_glucose")]
             st["glucose_done"] = True
             return _finish_checkin(call, patient)
         if g["needs_unit"]:
             st["pending_glucose"] = g["value"]
             st["step"] = "glucose_unit"
-            return [t(lang, "ask_glucose_unit", value=_fmt(g["value"]))]
+            return [v(call, "ask_glucose_unit", value=_fmt(g["value"]))]
         return _log_glucose(call, patient, g, text)
 
     if step == "glucose_unit":
-        v = st.pop("pending_glucose", None)
-        g = rules.parse_glucose(f"{v} {text}")
+        pend = st.pop("pending_glucose", None)
+        g = rules.parse_glucose(f"{pend} {text}")
         if not g["found"] or g["needs_unit"]:
             # Never log a reading without a unit (GLU-UNIT-01)
-            db.add_event(patient["id"], "note", {"kind": "glucose_unit_missing", "text": f"Reading {v} reported without unit; not logged",
+            db.add_event(patient["id"], "note", {"kind": "glucose_unit_missing", "text": f"Reading {pend} reported without unit; not logged",
                                                  "call_id": call["id"]}, rule_ids=["GLU-UNIT-01"], source=f"call:{call['id']}")
             st["glucose_done"] = True
             return _finish_checkin(call, patient)
-        return _log_glucose(call, patient, g, f"{v} {text}")
+        return _log_glucose(call, patient, g, f"{pend} {text}")
 
     if step == "lunch_plan":
         items = extract_foods_from_speech(text)
         known = [i for i in items if i.get("food_id") != "unknown"]
         if not known:
             st["step"] = "anything"
-            return [t(lang, "lunch_unknown"), t(lang, "ask_anything")]
+            return [v(call, "lunch_unknown"), v(call, "ask_anything")]
         ev = rules.evaluate_meal(known, plan, lang)
         db.add_event(patient["id"], "meal", {"source": "call", "said": text, "items": ev["items"], "totals": ev["totals"],
                                              "findings": ev["findings"], "planned": True, "call_id": call["id"]},
@@ -626,16 +743,21 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
             msgs = [f["message"] for f in ev["findings"] if f["level"] == "ok"][:1]
         out = [warm_ack(call, patient, text)]
         if msgs:
-            out.append(t(lang, "according") + " ".join(msgs))
+            out.append(v(call, "according") + " ".join(msgs))
         st["step"] = "anything"
-        return out + [t(lang, "lunch_photo"), t(lang, "ask_anything")]
+        return out + [v(call, "lunch_photo"), v(call, "ask_anything")]
 
     if step in ("anything", "chat"):
         n = normalize(text)
         if not text or (_has(n, NO + ["nothing", "rien", "that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"])
                         and len(n.split()) <= 4):
             st["step"] = "ended"
-            return [t(lang, "bye", name=first)]
+            return [_bye(call, first)]
+        feeling = companion.strong_feeling(companion.read(text))
+        if feeling and not st.get("supported"):
+            db.add_event(patient["id"], "note", {"kind": "shared", "text": text[:300], "call_id": call["id"]},
+                         source=f"call:{call['id']}")
+            return _start_support(call, patient, text, feeling, resume="chat")
         q = _offline_question(text)
         if q:
             db.add_event(patient["id"], "note", {"kind": "question_for_doctor", "text": q, "call_id": call["id"]},
@@ -644,15 +766,162 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
             db.add_event(patient["id"], "note", {"kind": "shared", "text": text[:300], "call_id": call["id"]},
                          source=f"call:{call['id']}")
         st["chat_turns"] += 1
-        reply = t(lang, "question_for_doctor") if q and not llm.available() else chat_reply(call, patient, text)
-        if st["chat_turns"] >= 3:
+        reply = v(call, "question_for_doctor") if q and not llm.available() else chat_reply(call, patient, text)
+        if st["chat_turns"] >= 5:
             st["step"] = "ended"
-            return [reply, t(lang, "bye", name=first)]
+            return [reply, _bye(call, first)]
         st["step"] = "chat"
         return [reply]
 
     st["step"] = "ended"
-    return [t(lang, "bye", name=first)]
+    return [v(call, "bye", name=first)]
+
+
+def _bye(call: dict, first: str) -> str:
+    extra = companion.goodbye_extra(call.get("state"), call["context"]["lang"])
+    bye = v(call, "bye", name=first)
+    return f"{bye} {extra}" if extra else bye
+
+
+MEMORY = {
+    "en": {"mood": ["Last time we talked you were feeling a bit low, and I've been thinking about you."],
+           "sleep": ["Last time you told me you hadn't slept well. I hope the nights have been kinder."],
+           "fatigue": ["Last time you were really tired, so I wanted to see how you're holding up."],
+           "pain": ["Last time the stiffness was bothering you a lot."],
+           "good": ["Last time you sounded in good spirits, I hope that's still the case."],
+           "stage": ["Today a new stage of your taper starts, so I wanted to hear how you're doing."]},
+    "fr": {"mood": ["La dernière fois, vous aviez un peu le moral à zéro, et j'ai pensé à vous."],
+           "sleep": ["La dernière fois, vous aviez mal dormi. J'espère que les nuits sont meilleures."],
+           "fatigue": ["La dernière fois, vous étiez très fatigué, alors je voulais prendre de vos nouvelles."],
+           "pain": ["La dernière fois, la raideur vous gênait beaucoup."],
+           "good": ["La dernière fois, vous aviez bon moral, j'espère que ça continue."],
+           "stage": ["Aujourd'hui commence une nouvelle étape de votre diminution, je voulais savoir comment vous allez."]},
+}
+
+
+def _memory_opener(call: dict, patient: dict) -> list[str]:
+    """One line that shows Rafik remembers the last conversation, or today's milestone."""
+    lang, st = call["context"]["lang"], call["state"]
+    mem = MEMORY.get(lang) or MEMORY["en"]
+    on = date.fromisoformat(call["context"]["date"])
+    for m in (patient.get("plan") or {}).get("medications", []):
+        d = rules.dose_for(m, on)
+        if d.get("taper") and d["taper"].get("is_first_day") and d["taper"]["stage_number"] > 1:
+            return [companion.pick(st, "mem:stage", mem["stage"])]
+    last = db.last_event(patient["id"], "symptom")
+    if not last:
+        return []
+    dd = last["data"]
+    if dd.get("mood") is not None and dd["mood"] <= 4:
+        key = "mood"
+    elif dd.get("sleep") is not None and dd["sleep"] <= 4:
+        key = "sleep"
+    elif dd.get("fatigue") is not None and dd["fatigue"] >= 7:
+        key = "fatigue"
+    elif dd.get("pain") is not None and dd["pain"] >= 7:
+        key = "pain"
+    elif dd.get("mood") is not None and dd["mood"] >= 7:
+        key = "good"
+    else:
+        return []
+    return [companion.pick(st, f"mem:{key}", mem[key])]
+
+
+SCORE_REACT = {
+    "en": {"fatigue_high": ["That's a lot of tiredness.", "Oof, that's tired.", "That's a heavy-tired day."],
+           "fatigue_low": ["Good, some energy today.", "Nice, that's not bad at all."],
+           "pain_high": ["I'm sorry, that's a lot of discomfort. I've noted it.", "That sounds sore. It's written down for your doctor."],
+           "pain_low": ["Good, the joints are behaving a bit."],
+           "mood_high": ["Lovely, I'm happy to hear that.", "That's a good number!", "Wonderful."],
+           "mood_mid": ["Alright, a middle kind of day."],
+           "sleep_low": ["A rough night, then. I'm sorry.", "Not much rest. Let's take today gently."],
+           "sleep_high": ["Good sleep is gold.", "Lovely, a proper night's rest."]},
+    "fr": {"fatigue_high": ["C'est beaucoup de fatigue."], "fatigue_low": ["Bien, un peu d'énergie aujourd'hui."],
+           "pain_high": ["Je suis désolé, c'est beaucoup. Je l'ai noté."], "pain_low": ["Bien, les articulations sont plus calmes."],
+           "mood_high": ["Super, ça me fait plaisir."], "mood_mid": ["D'accord, une journée moyenne."],
+           "sleep_low": ["Une nuit difficile, alors. Je suis désolé."], "sleep_high": ["Bien dormir, c'est précieux."]},
+}
+
+
+def _score_reaction(call: dict, patient: dict, field: str, val) -> list[str]:
+    """A short human reaction to a number, now and then (not after every single answer)."""
+    if val is None:
+        return []
+    st, lang = call["state"], call["context"]["lang"]
+    table = SCORE_REACT.get(lang) or SCORE_REACT["en"]
+    key = None
+    if field == "fatigue":
+        key = "fatigue_high" if val >= 7 else "fatigue_low" if val <= 3 else None
+    elif field == "pain":
+        key = "pain_high" if val >= 7 else "pain_low" if val <= 2 else None
+    elif field == "mood":
+        key = "mood_high" if val >= 7 else "mood_mid" if val <= 6 else None
+    elif field == "sleep":
+        key = "sleep_low" if val <= 4 else "sleep_high" if val >= 8 else None
+    if not key:
+        return []
+    st["reactions"] = st.get("reactions", 0) + 1
+    if key.endswith("_high") and field in ("fatigue", "pain") or key == "sleep_low" or st["reactions"] % 2 == 1:
+        return [companion.pick(st, f"sr:{key}", table[key])]
+    return []
+
+
+def _start_support(call: dict, patient: dict, text: str, feeling: str, resume: str, lead: list[str] | None = None) -> list[str]:
+    """Rafik slows down: validates, reflects, and asks what's weighing on them."""
+    st, lang = call["state"], call["context"]["lang"]
+    st["supported"] = True
+    st["support_feeling"] = feeling
+    st["resume"] = resume
+    st["step"] = "support_listen"
+    first = patient["display_name"].split()[0]
+    db.add_event(patient["id"], "note", {"kind": "wellbeing", "feeling": feeling, "text": text[:300], "call_id": call["id"]},
+                 source=f"call:{call['id']}")
+    follow = (companion.FR_FOLLOW if lang == "fr" else companion.EN_FOLLOW)[feeling]
+    if lead is None:
+        if llm.available():
+            lead = [warm_ack(call, patient, text)]
+        else:
+            lines = companion.reply(text, lang, first, _conds(patient), st, ask=False)
+            lead = [" ".join(lines[:3])]
+    return lead + [companion.pick(st, f"f:{feeling}", follow)]
+
+
+def _resume(call: dict, patient: dict) -> list[str]:
+    st = call["state"]
+    if st.get("resume") == "checkin":
+        return _next_checkin_question(call, patient)
+    st["step"] = "chat"
+    return [v(call, "ask_anything")]
+
+
+def _support(call: dict, patient: dict, text: str, step: str) -> list[str]:
+    st, lang = call["state"], call["context"]["lang"]
+    feeling = st.get("support_feeling", "low")
+    if step == "support_listen":
+        st.setdefault("notes", []).append(text)
+        db.add_event(patient["id"], "note", {"kind": "shared", "text": text[:300], "call_id": call["id"]},
+                     source=f"call:{call['id']}")
+        offer_key, ex_key = companion.offer_for(feeling)
+        st["exercise"] = ex_key
+        st["step"] = "support_offer"
+        if llm.available():
+            lead = warm_ack(call, patient, text)
+        else:
+            lines = companion.reply(text, lang, patient["display_name"].split()[0], _conds(patient), st, ask=False)
+            lead = " ".join(lines[:2])
+        return [lead, companion.support_line(st, lang, offer_key)]
+    if step == "support_offer":
+        if companion.yes_no(text) == "yes":
+            st["step"] = "support_after"
+            return companion.support_lines(lang, st.get("exercise", "breath"))
+        return [companion.support_line(st, lang, "declined")] + _resume(call, patient)
+    # support_after: how do they feel after the exercise?
+    if companion.feels_better(text):
+        return [companion.support_line(st, lang, "better")] + _resume(call, patient)
+    db.add_event(patient["id"], "flag", {"label": "Patient feeling low; emotional support offered on the call",
+                                         "severity": "clinician", "utterance": text[:300], "call_id": call["id"]},
+                 source=f"call:{call['id']}")
+    return [companion.support_line(st, lang, "still_bad"), companion.support_line(st, lang, "care_team")] + _resume(call, patient)
 
 
 def _wanted_scores(patient: dict) -> list[str]:
@@ -670,15 +939,15 @@ def _next_checkin_question(call: dict, patient: dict, after_day: bool = False) -
         for f in _wanted_scores(patient):
             if st["scores"].get(f) is None and f not in st.get("asked", []):
                 st["step"] = f"score:{f}"
-                return [t(lang, f"ask_{f}")]
+                return [v(call, f"ask_{f}")]
         if not st.get("day_asked"):
             st["day_asked"] = True
             st["step"] = "day"
-            return [t(lang, "ask_day")]
+            return [v(call, "ask_day")]
     g = (patient.get("plan") or {}).get("glucose") or {}
     if g.get("monitoring") and not st.get("glucose_done"):
         st["step"] = "glucose"
-        return [t(lang, "ask_glucose")]
+        return [v(call, "ask_glucose")]
     return _finish_checkin(call, patient)
 
 
@@ -690,18 +959,18 @@ def _log_glucose(call, patient, g, text) -> list[str]:
                                             "call_id": call["id"]},
                  rule_ids=ev["rule_ids"] + ["GLU-UNIT-01"], source=f"call:{call['id']}")
     st["glucose_done"] = True
-    out = [t(lang, "glucose_logged", value=_fmt(g["value"]), unit=g["unit"])]
+    out = [v(call, "glucose_logged", value=_fmt(g["value"]), unit=g["unit"])]
     if ev["level"].startswith("hypo"):
         db.add_event(patient["id"], "flag", {"label": f"Low glucose reading {g['mg_dl']} mg/dL", "severity": "urgent",
                                              "call_id": call["id"]}, rule_ids=ev["rule_ids"], source=f"call:{call['id']}")
-        out += [t(lang, "glucose_low"), safety.script_text("urgent_hypo", lang, patient["plan"])]
+        out += [v(call, "glucose_low"), safety.script_text("urgent_hypo", lang, patient["plan"])]
         st["step"] = "ended"
         _save_checkin(call, patient)
         return out
     if ev["level"] == "high":
         db.add_event(patient["id"], "flag", {"label": f"High glucose reading {g['mg_dl']} mg/dL", "severity": "clinician",
                                              "call_id": call["id"]}, rule_ids=ev["rule_ids"], source=f"call:{call['id']}")
-        out.append(t(lang, "glucose_high"))
+        out.append(v(call, "glucose_high"))
     return out + _finish_checkin(call, patient)
 
 
@@ -720,7 +989,7 @@ def _save_checkin(call, patient):
 def _finish_checkin(call, patient) -> list[str]:
     _save_checkin(call, patient)
     call["state"]["step"] = "anything"
-    return [t(call["context"]["lang"], "ask_anything")]
+    return [v(call, "ask_anything")]
 
 
 def end_call(call: dict, reason: str = "hangup") -> None:
