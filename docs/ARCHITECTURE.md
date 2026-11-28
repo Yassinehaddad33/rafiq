@@ -55,6 +55,7 @@ flowchart LR
 | Telephony | `app/telephony.py` | Twilio outbound calls; `<Say>` for RAFIK's voice, `<Gather input="speech">` for the patient's answer; signature validation |
 | Doctor summary | `app/summary.py` | Deterministic 14-day timeline: adherence grid, symptom trends, glucose, meals, flags, questions for the doctor |
 | Claude wrapper | `app/llm.py` | Official Anthropic SDK; structured outputs (JSON schema); server-side refusal fallbacks; returns `None` on any failure so callers use the offline path |
+| Conversation memory | `app/memory.py` | One post-call extraction pass stores small non-clinical facts (family, routines, preferences) with the patient's quote, confidence and provenance; only confirmed memories reach the prompt |
 | Demo data | `app/seed.py` | Two fictional personas and a synthetic 14-day history, stored with `simulated=1` |
 | Front end | `app/static/` | Plain HTML/JS, no build step. Patient app, clinician dashboard, animated face (`face.js`), SVG charts (`charts.js`) |
 
@@ -116,7 +117,7 @@ SQLite (`data/rafik.db`), five tables:
 - `patients`: profile, `plan_json`, `plan_status` (`unconfirmed` / `confirmed`), `confirmed_by`, `consent_at`, access token, `fictional` flag.
 - `clinicians`: name and access token.
 - `calls`: kind, channel (`web` / `phone`), status, context (date, slot, medicines), state, full transcript.
-- `events`: the timeline. `kind` in `dose, injection, symptom, glucose, meal, flag, note, call`; `data_json`; `rule_ids`; `source` (`call:<id>`, `app`, `seed`); `simulated`.
+- `events`: the timeline. `kind` in `dose, injection, symptom, glucose, meal, flag, note, call, memory`; `data_json`; `rule_ids`; `source` (`call:<id>`, `app`, `seed`); `simulated`.
 - `audit`: who read or changed which record, when.
 
 Plan JSON (validated by `rules.validate_plan`, incomplete plans rejected with the list of missing fields):
@@ -221,3 +222,4 @@ Ways to cut cost, to be measured before use: a smaller model for extraction (`RA
 - Nutrient values for home-cooked Tunisian dishes are estimates (`EST`) pending a Tunisian food composition source.
 - Emergency number (SAMU 190) and all scripts need review by a medical contact before any real use.
 - The browser speech features depend on the browser (best in Chrome); typing always works.
+- Conversation memory is extracted only when a call ends through hang-up or the Twilio status callback. A call abandoned without either can miss that pass. Memories expire after 180 days, and clinical content is rejected by a category whitelist and a vocabulary guard rather than by prompt alone.
