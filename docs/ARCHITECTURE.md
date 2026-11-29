@@ -1,6 +1,6 @@
 # RAFIK architecture
 
-RAFIK is a voice companion for adults managing **type 2 diabetes** or a **prescribed corticosteroid taper** at home (HackNHeal 2026, Track 02, areas A, B and C). It calls the patient at their medicine times, checks in a few times a day, asks about lunch, analyses meal photos against the patient's own prescribed targets, escalates alarming answers with fixed safety scripts, and turns everything into a 14-day timeline for the clinician.
+RAFIK is a voice-first progressive web app that supports elderly patients as they navigate illness and recovery (HackNHeal 2026, Track 02). It offers daily companionship and non-clinical emotional support inside fixed safety boundaries, calls the patient at their medicine times, reminds them of upcoming doctor visits, checks in a few times a day, explains uploaded medical reports aloud in plain language, analyses meal photos against the patient's own prescribed targets, escalates alarming answers with fixed safety scripts, and turns everything into a 14-day timeline for the clinician.
 
 **Design rule:** the language model handles language (understanding speech, a warm sentence, small talk, naming foods in a photo). It never decides anything medical. Doses, taper stages, meal verdicts, glucose levels and safety scripts all come from the clinician's plan and a versioned rule file, and every output carries the ID of the rule that produced it.
 
@@ -51,6 +51,7 @@ flowchart LR
 | Safety check | `app/safety.py` | Runs on every patient utterance before anything else; phrase rules in English, French and Derja, plus an optional Claude classifier for paraphrases |
 | Rule engine | `app/rules.py`, `app/rules/rules.yaml`, `app/rules/foods.yaml` | Plan validation, taper lookup, injection rotation, glucose levels, meal evaluation; every rule has an ID, a source and a status |
 | Meal analysis | `app/meal.py` | Claude vision names foods and grams with confidence; numbers come from the food table; patient correction stored next to the original |
+| Report explainer | `app/labs.py` | Reads the values and units off an uploaded report, compares them with the clinician's own target, explains in plain words, and never interprets them for treatment |
 | Scheduler | `app/scheduler.py` | Fires calls within 2 minutes of plan times, check-ins at a different time each day inside clinician windows, one call-back after "later", marks unanswered calls |
 | Telephony | `app/telephony.py` | Twilio outbound calls; `<Say>` for RAFIK's voice, `<Gather input="speech">` for the patient's answer; signature validation |
 | Doctor summary | `app/summary.py` | Deterministic 14-day timeline: adherence grid, symptom trends, glucose, meals, flags, questions for the doctor |

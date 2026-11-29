@@ -1,16 +1,20 @@
 # RAFIK
 
-**RAFIK** ("companion" in Arabic) is a voice companion that phones adults living with **type 2 diabetes** or a **prescribed corticosteroid taper**. It reminds them of their medicines exactly as prescribed, checks how they feel, looks at their meals against their own prescribed targets, and turns all of it into a timeline their doctor reads before the next visit.
+**RAFIK** ("companion" in Arabic) is a voice-first progressive web app for elderly patients as they navigate illness and recovery. Instead of complicated screens and medical jargon, they simply talk to Rafik: a warm daily companion who offers steady emotional support within clear safety boundaries, keeps them on top of their medicines and upcoming doctor visits through natural voice check-ins, and explains their medical reports aloud in plain everyday language — uploaded by the patient or a family caregiver.
 
 RAFIK is not a doctor. It never diagnoses, never changes a dose, and answers alarming statements with fixed safety scripts that point to SAMU (190) or the care team.
 
-HackNHeal 2026 · Track 02 Systemic Diseases & Diabetes (areas A, B, C) · demo with fictional patients only.
+HackNHeal 2026 · Track 02 · demo with fictional patients only.
 
 ## What it does
 
+- **A companion, every day**: warmth and non-clinical emotional support in Tunisian Derja, French or Arabic, with fixed safety boundaries.
+- **Elderly-friendly by design**: voice first, large text, large touch targets, high contrast, and a tap or type alternative for every important task.
 - **Medicine calls** at the times in the clinician's plan. Dose read word for word, taper stage of the day ("today a new stage starts: 15 mg, yesterday was 20 mg"), insulin site rotation, missed-dose instruction from the clinician, one call-back after "later".
 - **Check-in calls** at a different time every day: fatigue, pain, mood and sleep from free speech into 0-10 scores, a few words about the day, blood sugar with its unit.
 - **Lunch call and meal photo**: foods detected with a confidence level, patient corrections, comparison with the prescribed carbohydrate, sodium and protein targets, quality notes from ADA 2026. Never calorie-only.
+- **Report explainer**: the patient or a family caregiver uploads a medical report, and Rafik reads the values aloud in everyday language, next to the doctor's own target, never as a diagnosis.
+- **Appointments**: the next doctor visit is shown in the app and mentioned in the daily conversation.
 - **Safety first**: every patient sentence is checked before any AI reply (English, French, Derja phrases plus an AI screen). Chest pain, hypoglycaemia signs, suicidal thoughts, skipped insulin or stopping steroids get a fixed script and a flag.
 - **Doctor timeline**: 14-day adherence grid, symptom trends, glucose chart, meals, flags, the patient's own words and questions, printable to PDF.
 - **Traceable**: every reminder, verdict and tip shows the rule ID and source behind it (`app/rules/rules.yaml`).
