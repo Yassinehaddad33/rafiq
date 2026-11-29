@@ -108,3 +108,11 @@ def test_seed_accounts_finishes_after_an_interrupted_start(client, monkeypatch):
     seed.seed_accounts()
     seed.seed_accounts()  # a second instance starting at the same time does nothing
     assert len(db.list_events(pid)) == full and len(db.list_calls(pid)) == 3
+
+
+def test_change_password(client):
+    r = signup(client, email="pw@example.com")
+    assert client.post("/api/auth/password", json={"old_password": "wrong-one", "new_password": "newpassword1"}, headers=tok(r)).status_code == 401
+    assert client.post("/api/auth/password", json={"old_password": "longpassword", "new_password": "newpassword1"}, headers=tok(r)).status_code == 200
+    assert client.post("/api/auth/signin", json={"email": "pw@example.com", "password": "newpassword1"}).status_code == 200
+    assert client.post("/api/auth/signin", json={"email": "pw@example.com", "password": "longpassword"}).status_code == 401

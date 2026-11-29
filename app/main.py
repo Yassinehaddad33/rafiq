@@ -204,6 +204,21 @@ def signin(body: SigninBody):
         raise HTTPException(401, str(e))
 
 
+class PasswordBody(BaseModel):
+    old_password: str = Field(max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@app.post("/api/auth/password")
+def change_password(body: PasswordBody, who: dict = Depends(actor)):
+    user = db.user_by_profile(who["id"])
+    if not user or not accounts.check_password(body.old_password, user["password_hash"]):
+        raise HTTPException(401, "The current password is not right.")
+    db.set_password(who["id"], accounts.hash_password(body.new_password))
+    db.audit(f"{who['role']}:{who['id']}", "change_password", who["id"] if who["role"] == "patient" else None)
+    return {"ok": True}
+
+
 @app.get("/api/links")
 def links(who: dict = Depends(actor)):
     if who["role"] == "clinician":

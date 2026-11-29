@@ -230,6 +230,15 @@ def add_user(email: str, password_hash: str, role: str, profile_id: str) -> None
     conn().commit()
 
 
+def user_by_profile(profile_id: str) -> dict | None:
+    return row_to_dict(conn().execute("SELECT * FROM users WHERE profile_id=?", (profile_id,)).fetchone())
+
+
+def set_password(profile_id: str, password_hash: str) -> None:
+    conn().execute("UPDATE users SET password_hash=? WHERE profile_id=?", (password_hash, profile_id))
+    conn().commit()
+
+
 def link(clinician_id: str, patient_id: str) -> None:
     conn().execute("INSERT INTO care_links (clinician_id, patient_id, created_at) VALUES (?,?,?) "
                    "ON CONFLICT (clinician_id, patient_id) DO NOTHING", (clinician_id, patient_id, now_iso()))
