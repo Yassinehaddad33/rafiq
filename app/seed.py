@@ -324,15 +324,19 @@ def seed_accounts() -> None:
     """Create the patient and doctor accounts named in the environment, linked, with 2 weeks of history.
     Runs once: does nothing when the patient account already exists."""
     pe, de, pw = (os.environ.get(k, "").strip() for k in ("RAFIK_SEED_PATIENT_EMAIL", "RAFIK_SEED_DOCTOR_EMAIL", "RAFIK_SEED_PASSWORD"))
-    done_key = "accounts_seeded:" + pe.lower()
+    done_key = "accounts_seeded_v2:" + pe.lower()
     if not (pe and de and pw) or db.conn().execute("SELECT 1 FROM meta WHERE key=?", (done_key,)).fetchone():
         return
+    # several serverless instances can cold-start at once: only the one that claims this key seeds
+    if not db.claim_trigger(f"seeding|{done_key}|{datetime.now(TZ).strftime('%Y-%m-%d %H')}"):
+        return
     from . import accounts
-    if db.get_user(pe):  # an earlier start stopped half way: redo only the history
+    if db.get_user(pe):  # an earlier start stopped half way: redo only the seeded history, keep real activity
         pid = db.get_user(pe)["profile_id"]
         p = db.get_patient(pid)
-        for table in ("events", "calls"):
-            db.conn().execute(f"DELETE FROM {table} WHERE patient_id=?", (pid,))
+        today_utc = datetime.combine(datetime.now(TZ).date(), time(0, 0), TZ).astimezone(timezone.utc).isoformat()
+        db.conn().execute("DELETE FROM events WHERE patient_id=? AND source='seed'", (pid,))
+        db.conn().execute("DELETE FROM calls WHERE patient_id=? AND created_at<?", (pid, today_utc))
         db.conn().commit()
         today = datetime.now(TZ).date()
         with db.batched_events():

@@ -101,8 +101,10 @@ def test_seed_accounts_finishes_after_an_interrupted_start(client, monkeypatch):
     pid = db.get_user("old.man@example.com")["profile_id"]
     full = len(db.list_events(pid))
     # simulate a start that timed out half way: history partly written, not marked done
-    db.conn().execute("DELETE FROM meta WHERE key LIKE 'accounts_seeded:%'")
+    db.conn().execute("DELETE FROM meta WHERE key LIKE 'accounts_seeded%'")
     db.conn().execute("DELETE FROM events WHERE patient_id=? AND kind='dose'", (pid,))
+    db.conn().execute("DELETE FROM triggers WHERE key LIKE 'seeding|%'")
     db.conn().commit()
     seed.seed_accounts()
+    seed.seed_accounts()  # a second instance starting at the same time does nothing
     assert len(db.list_events(pid)) == full and len(db.list_calls(pid)) == 3
