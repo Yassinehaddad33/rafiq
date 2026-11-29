@@ -116,3 +116,15 @@ def test_change_password(client):
     assert client.post("/api/auth/password", json={"old_password": "longpassword", "new_password": "newpassword1"}, headers=tok(r)).status_code == 200
     assert client.post("/api/auth/signin", json={"email": "pw@example.com", "password": "newpassword1"}).status_code == 200
     assert client.post("/api/auth/signin", json={"email": "pw@example.com", "password": "longpassword"}).status_code == 401
+
+
+def test_changing_the_seed_password_env_updates_both_accounts(client, monkeypatch):
+    from app import seed
+    for k, v in (("RAFIK_SEED_PATIENT_EMAIL", "a@example.com"), ("RAFIK_SEED_DOCTOR_EMAIL", "b@example.com"),
+                 ("RAFIK_SEED_PASSWORD", "first-password")):
+        monkeypatch.setenv(k, v)
+    seed.seed_accounts()
+    monkeypatch.setenv("RAFIK_SEED_PASSWORD", "second-password")
+    seed.seed_accounts()
+    for e in ("a@example.com", "b@example.com"):
+        assert client.post("/api/auth/signin", json={"email": e, "password": "second-password"}).status_code == 200

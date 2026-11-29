@@ -325,7 +325,14 @@ def seed_accounts() -> None:
     Runs once: does nothing when the patient account already exists."""
     pe, de, pw = (os.environ.get(k, "").strip() for k in ("RAFIK_SEED_PATIENT_EMAIL", "RAFIK_SEED_DOCTOR_EMAIL", "RAFIK_SEED_PASSWORD"))
     done_key = "accounts_seeded_v2:" + pe.lower()
-    if not (pe and de and pw) or db.conn().execute("SELECT 1 FROM meta WHERE key=?", (done_key,)).fetchone():
+    if not (pe and de and pw):
+        return
+    if db.conn().execute("SELECT 1 FROM meta WHERE key=?", (done_key,)).fetchone():
+        from . import accounts
+        for email in (pe, de):  # RAFIK_SEED_PASSWORD stays the password of these two accounts
+            u = db.get_user(email)
+            if u and not accounts.check_password(pw, u["password_hash"]):
+                db.set_password(u["profile_id"], accounts.hash_password(pw))
         return
     # several serverless instances can cold-start at once: only the one that claims this key seeds
     if not db.claim_trigger(f"seeding|{done_key}|{datetime.now(TZ).strftime('%Y-%m-%d %H')}"):
