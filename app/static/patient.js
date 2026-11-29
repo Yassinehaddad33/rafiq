@@ -436,7 +436,15 @@ function vadTurn() {
       UPLOADING = true; const text = await sttUpload(blob); UPLOADING = false;
       if (turn !== TURN || !CALL || CALL.ended) return;                   // hung up, or answered another way meanwhile
       showListening(false);
-      if (text === "off" || (text === null && ++STT_FAILS >= 2)) { STT_OK = false; toast("Sorry, please say that again."); return startListening(); }   // server can't transcribe: browser recognition
+      // A successful HTTP response can still contain no words (common with short
+      // answers and noisy clips). Retrying the same recorder/STT path forever made
+      // the patient hear the same prompt again and again. Treat an empty result as
+      // an STT failure too, then hand this turn to the browser recognizer.
+      if (text === "off" || text === "" || (text === null && ++STT_FAILS >= 2)) {
+        STT_OK = false;
+        toast("Sorry, I didn't catch that. Please say it again.");
+        return startListening();
+      }   // server can't transcribe: browser recognition
       if (text) { STT_FAILS = 0; return send(text); }
       toast("Sorry, I didn't catch that. Please say it again.");
       listenTurn();                                                       // keep listening
