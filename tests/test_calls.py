@@ -119,22 +119,22 @@ def test_unanswered_call_is_logged_as_missed(client):
 
 
 def test_derja_pill_call_not_taken(client):
-    """Derja: patient says 'NAJAMCH norml', classify as 'not_taken'"""
+    """Arabic script: 'لا، نسيت' (no, I forgot) is understood as not taken."""
     cid, _ = call(client, "pat_amira", AMIRA, "pill", slot="08:00")
-    # Use Arabic text that means "no, I didn't"
-    r = say(client, cid, AMIRA, "لا، نسيت")
-    text = " ".join(r["say"])
-    assert "not_taken" in r["step"] or any("not_taken" in s for s in r["say"])
+    say(client, cid, AMIRA, "لا، نسيت")
+    dose = db.list_events("pat_amira", kind="dose")[-1]["data"]
+    assert dose["status"] == "not_taken"
 
 
 def test_derja_checkin_fatigue_score(client):
-    """Derja: patient says 'saman ra3ech 8/10', parse to fatigue=8"""
+    """Derja: 'saman ra3ech 8/10' answered to the tiredness question is logged as fatigue 8."""
     cid, first = call(client, "pat_karim", KARIM, "checkin")
+    say(client, cid, KARIM, "labes")
     r = say(client, cid, KARIM, "saman ra3ech 8/10")
-    # The score should be parsed from the text
+    assert r["step"] != "score:fatigue"
+    client.post(f"/api/calls/{cid}/hangup", headers=KARIM)
     sym = db.list_events("pat_karim", kind="symptom")[-1]["data"]
-    # fatigue should be 8 or None if not parsed
-    assert sym.get("fatigue") in (8, None)
+    assert sym.get("fatigue") == 8 and sym.get("call_id") == cid
 
 
 def test_derja_site_request(client):
@@ -226,6 +226,7 @@ def test_derja_checkin_summary(client):
     # Say something in Derja style
     for t in ["s5an ra3ech", "mch nhar", "7a9a l7la"]:
         r = say(client, cid, KARIM, t)
-    # Summary should be stored
+    client.post(f"/api/calls/{cid}/hangup", headers=KARIM)
+    # Summary of this call should be stored
     sym = db.list_events("pat_karim", kind="symptom")[-1]["data"]
-    assert "notes" in sym and len(sym["notes"]) > 0
+    assert sym.get("call_id") == cid and len(sym.get("notes") or "") > 0

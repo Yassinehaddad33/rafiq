@@ -184,8 +184,10 @@ def v(call: dict, key: str, **kw) -> str:
 YES = ["yes", "yeah", "yep", "i did", "done", "taken", "i took", "already", "of course", "oui", "deja", "je l'ai pris",
        "c'est fait", "bien sur", "ey", "ih", "eyh", "na3am", "kahaw", "chrebtou", "khdhitou", "drabtha", "na7"]
 NEG = ["not yet", "didn't", "did not", "haven't", "have not", "forgot", "pas encore", "oublie", "pas pris",
-       "mazelt", "nsit", "ma khdhitech", "ma chrebtech", "ma drabtech", "mhach"]
+       "mazelt", "nsit", "ma khdhitech", "ma chrebtech", "ma drabtech", "mhach",
+       "نسيت", "مازلت", "ما خذيتوش", "ما شربتوش", "ما خذيتهاش"]
 NO = ["no", "nope", "non", "la2", "laazek"] + NEG
+YES += ["نعم", "إيه", "ايه", "خذيتو", "خذيتها", "شربتو"]
 LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed", "mleh", "kal", "bella"]
 
 NUM_WORDS = {
