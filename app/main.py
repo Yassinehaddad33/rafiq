@@ -23,11 +23,18 @@ from . import accounts, config, conversation, db, labs, llm, meal, memory, rules
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
 
+_ready = {"done": False}
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db.conn()
-    seed.seed()
-    seed.seed_accounts()
+    try:
+        db.conn()
+        seed.seed()
+        seed.seed_accounts()
+        _ready["done"] = True
+    except Exception:  # noqa: BLE001  the middleware below retries and reports the reason
+        logging.exception("startup failed")
     task = asyncio.create_task(scheduler.run_forever()) if config.SCHEDULER_ENABLED else None
     yield
     if task:
@@ -35,7 +42,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="RAFIK", version="0.1.0", lifespan=lifespan)
-_ready = {"done": False}
 
 
 @app.middleware("http")
