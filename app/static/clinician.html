@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>RAFIK, clinician dashboard</title>
+<title>Rafik, dashboard</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Rafik"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/static/app.css">
 <style>
   .layout { display: grid; grid-template-columns: 230px 1fr; gap: 20px; }
@@ -16,27 +16,30 @@
   .kpi .v { font-size: 26px; font-weight: 700; } .kpi .l { font-size: 12.5px; color: var(--ink-2); }
   .transcript div { margin: 2px 0; } .transcript .r { color: var(--accent-2); }
   @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .medcard .fields, .kpis { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 700px) { header.top { flex-wrap: wrap; padding: 10px 16px; } #badges { display: none; } .card .row { flex-wrap: wrap; } main { padding-left: 16px; padding-right: 16px; } }
   @media print { .layout { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/"><img class="face" src="/static/icons/icon-192.png" alt="">RAFIK</a>
-  <span class="muted">Clinician dashboard</span><span id="who" class="muted small"></span>
+  <span class="muted" id="role">Doctor's dashboard</span><span id="who" class="muted small"></span>
   <span class="spacer"></span><span id="badges" class="row"></span>
+  <span class="badge" id="codeBadge" title="Patients type this code to link with you">Your code: <b id="code">…</b></span>
+  <button id="signout" class="noprint">Sign out</button>
 </header>
 <main>
   <div class="layout">
-    <aside>
+    <aside id="aside">
       <div class="muted small" style="margin-bottom:8px">Your patients</div>
       <div id="patients"></div>
       <button class="noprint" id="reset" style="margin-top:16px;width:100%" title="Restore the fictional demo data">↺ Reset demo data</button>
     </aside>
     <section>
       <div class="tabs">
-        <button data-tab="summary" class="active">Timeline</button>
+        <button data-tab="summary" class="active">Bilan</button>
         <button data-tab="plan">Prescribed plan</button>
-        <button data-tab="calls">Calls</button>
+        <button data-tab="calls">Conversations</button>
         <button data-tab="audit">Access log</button>
       </div>
       <div id="tab-summary"></div>

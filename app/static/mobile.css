@@ -391,3 +391,5 @@ html[dir="rtl"] .script { direction: rtl; }
 /* listening pill on the medication screen: just above the bottom edge */
 .listening.med { position: sticky; top: auto; bottom: 18px; left: auto; transform: none; margin: 14px auto 6px; width: max-content; }
 .listening.med.off { transform: translateY(8px); }
+a.row-card { text-decoration: none; color: inherit; }
+#v-home .pad { position: relative; z-index: 6; }  /* keep the tiles above the talk-zone arc */

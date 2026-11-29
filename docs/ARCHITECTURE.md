@@ -1,5 +1,13 @@
 # RAFIK architecture
 
+> **Update (accounts):** patients and doctors now sign up with email and password (`app/accounts.py`,
+> scrypt hashes). A patient links to a doctor by typing the doctor's 6-letter code; a doctor can read a patient's
+> record, daily bilan and conversations only while linked (`care_links`), and either side can unlink. Storage is
+> Supabase Postgres when `DATABASE_URL` is set (SQLite otherwise), and Supabase pg_cron calls `/api/cron/tick`
+> every minute for the scheduled calls. The shared dashboard (`/dashboard`) is the same page for both roles,
+> read-only for the patient. Setup: `docs/SUPABASE_SETUP.md`. The rest of this document predates that change
+> (for example, the default AI provider is Gemini when no Claude key is set).
+
 RAFIK is a voice companion for adults managing **type 2 diabetes** or a **prescribed corticosteroid taper** at home (HackNHeal 2026, Track 02, areas A, B and C). It calls the patient at their medicine times, checks in a few times a day, asks about lunch, analyses meal photos against the patient's own prescribed targets, escalates alarming answers with fixed safety scripts, and turns everything into a 14-day timeline for the clinician.
 
 **Design rule:** the language model handles language (understanding speech, a warm sentence, small talk, naming foods in a photo). It never decides anything medical. Doses, taper stages, meal verdicts, glucose levels and safety scripts all come from the clinician's plan and a versioned rule file, and every output carries the ID of the rule that produced it.

@@ -5,6 +5,7 @@ shown with a "simulated" label in the app.
 """
 from __future__ import annotations
 
+import os
 import random
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -171,16 +172,32 @@ def _history_karim(pid: str, plan: dict, today):
     _ = start
 
 
+DEMO_PATIENTS = ("pat_amira", "pat_karim")
+DEMO_INVITE_CODE = "DEMO26"
+
+
+def _wipe(patient_ids, clinician_ids) -> None:
+    """Delete only the given profiles and their data: real accounts are never touched."""
+    c = db.conn()
+    for pid in patient_ids:
+        for table in ("calls", "events", "audit", "care_links"):
+            c.execute(f"DELETE FROM {table} WHERE patient_id=?", (pid,))
+        c.execute("DELETE FROM triggers WHERE key LIKE ?", (pid + "|%",))
+        c.execute("DELETE FROM patients WHERE id=?", (pid,))
+    for cid in clinician_ids:
+        c.execute("DELETE FROM clinicians WHERE id=?", (cid,))
+    c.commit()
+
+
 def seed(force: bool = False) -> None:
+    """(Re)create the two fictional demo patients and the demo doctor."""
     c = db.conn()
     row = c.execute("SELECT value FROM meta WHERE key='seed_version'").fetchone()
-    if not force and row and row[0] == SEED_VERSION and c.execute("SELECT COUNT(*) FROM patients").fetchone()[0]:
+    if not force and row and row["value"] == SEED_VERSION and db.get_patient(DEMO_PATIENTS[0]):
         return
-    for table in ("patients", "clinicians", "calls", "events", "triggers", "audit"):
-        c.execute(f"DELETE FROM {table}")
-    c.commit()
+    _wipe(DEMO_PATIENTS, [CLINICIAN["id"]])
     today = datetime.now(TZ).date()
-    db.upsert_clinician(CLINICIAN["id"], CLINICIAN["name"], CLINICIAN["token"])
+    db.upsert_clinician(CLINICIAN["id"], CLINICIAN["name"], CLINICIAN["token"], DEMO_INVITE_CODE)
     consent = db.now_iso()
     db.upsert_patient({"id": "pat_amira", "display_name": "Amira", "age": 58, "city": "Sfax", "language": "en",
                        "token": "demo-amira", "plan": amira_plan(), "plan_status": "confirmed", "plan_entered_by": CLINICIAN["name"],
@@ -188,10 +205,142 @@ def seed(force: bool = False) -> None:
     db.upsert_patient({"id": "pat_karim", "display_name": "Karim", "age": 34, "city": "Tunis", "language": "en",
                        "token": "demo-karim", "plan": karim_plan(today), "plan_status": "confirmed", "plan_entered_by": CLINICIAN["name"],
                        "confirmed_by": CLINICIAN["name"], "confirmed_at": consent, "consent_at": consent, "fictional": 1})
+    for pid in DEMO_PATIENTS:
+        db.link(CLINICIAN["id"], pid)
     _history_amira("pat_amira", amira_plan(), today)
-    c.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('seed_version', ?)", (SEED_VERSION,))
-    c.commit()
     _history_karim("pat_karim", karim_plan(today), today)
+    db._upsert("meta", {"key": "seed_version", "value": SEED_VERSION}, key="key")
+
+
+# --------------------------------------------------------------------------
+# The project's own accounts: one patient and their doctor, created once from
+# environment variables (so no email or password lives in the repository).
+# --------------------------------------------------------------------------
+def everyday_plan(doctor: str, today) -> dict:
+    """Prescription as entered by the seeded doctor account. The doctor can change it on the dashboard."""
+    return {
+        "conditions": ["general"],
+        "problems": ["knee osteoarthritis pain", "poor sleep", "mild forgetfulness", "lives alone, often lonely"],
+        "prescriber": doctor,
+        "medications": [
+            {"id": "paracetamol", "name": "Paracetamol", "dose": 1, "unit": "g", "route": "oral", "times": ["08:00", "20:00"],
+             "instructions": "For the knee pain, with a glass of water.",
+             "missed_dose_instruction": "skip the missed dose if the next one is near; never take two doses at once"},
+            {"id": "vitamin_d", "name": "Vitamin D3", "dose": 1000, "unit": "IU", "route": "oral", "times": ["13:00"],
+             "instructions": "With lunch.",
+             "missed_dose_instruction": "take it with your next meal the same day; do not double it the next day"},
+            {"id": "calcium", "name": "Calcium", "dose": 500, "unit": "mg", "route": "oral", "times": ["20:00"],
+             "instructions": "With dinner.",
+             "missed_dose_instruction": "skip the missed dose and take the next one at the usual time"},
+        ],
+        "diet": {"notes": "Drink enough water; light walk every day if the knee allows."},
+        "glucose": {"monitoring": False},
+        "schedule": {"checkin_windows": [["10:00", "11:30"], ["16:30", "18:30"]]},
+        "appointments": [{"date": (today + timedelta(days=3)).isoformat(), "time": "10:00", "with": doctor,
+                          "what": "Knee and sleep follow-up", "place": "Cabinet médical"}],
+        "family": {"name": "Leila", "relation": "daughter", "sharing": True},
+    }
+
+
+CONVOS = [  # (days back, kind, hh:mm, [(who, text), ...]) past conversations the doctor can read
+    (6, "checkin", "10:35", [
+        ("rafik", "Sbah el khir {name}! It's Rafik. How did you sleep last night?"),
+        ("patient", "Not great, I woke up three times, the knee was aching."),
+        ("rafik", "Three times, that's a long night. I'm sorry the knee kept you up. On a scale of 0 to 10, how bad was the pain this morning?"),
+        ("patient", "Maybe a 6."),
+        ("rafik", "A 6, noted for Dr. {doctor}. Did anything help a little, even a warm cup of tea?"),
+        ("patient", "Tea with my neighbour helped, we talked about the old days in the medina."),
+        ("rafik", "That sounds lovely. Old stories with a good neighbour are the best medicine for the heart. Shall I call you again this afternoon?"),
+        ("patient", "Yes, call me."),
+    ]),
+    (3, "pill", "20:02", [
+        ("rafik", "Good evening {name}! It's 20:00, time for your Paracetamol 1 g and your Calcium 500 mg, as Dr. {doctor} prescribed. Have you taken them?"),
+        ("patient", "Oh, I forgot, wait... yes, now I took them."),
+        ("rafik", "Perfect, both noted. You did it! How was your day?"),
+        ("patient", "Quiet. Leila didn't call today, I felt a bit alone."),
+        ("rafik", "That's hard, a quiet day can feel very long. Would you like to call Leila tomorrow morning, before she goes to work?"),
+        ("patient", "Yes, good idea."),
+    ]),
+    (1, "checkin", "17:10", [
+        ("rafik", "Hello {name}, it's Rafik! How are you this afternoon?"),
+        ("patient", "Better! Leila came with the grandchildren, we ate couscous together."),
+        ("rafik", "Ya salam, couscous with the grandchildren! That must have filled the house with noise and joy. How is the knee today?"),
+        ("patient", "Less pain, maybe 3. I walked to the mosque."),
+        ("rafik", "A 3 and a walk to the mosque, that's a really good day. I'll tell Dr. {doctor} the good news too."),
+    ]),
+]
+
+
+def _history_everyday(pid: str, plan: dict, today, doctor: str) -> None:
+    rng = random.Random(1951)
+    meds = {m["id"]: m for m in plan["medications"]}
+    now = db.now_iso()
+
+    def add(kind, data, ts):  # today is filled only up to now, so the daily bilan has today's entries
+        if ts <= now:
+            db.add_event(pid, kind, data, ts=ts, source="seed")
+    for back in range(14, -1, -1):
+        day = today - timedelta(days=back)
+        for mid, slot in (("paracetamol", "08:00"), ("vitamin_d", "13:00"), ("paracetamol", "20:00"), ("calcium", "20:00")):
+            m = meds[mid]
+            # forgetfulness: evening doses are missed more often early on, better after the reminders settle in
+            miss = 0.22 if (slot == "20:00" and back > 7) else 0.07
+            st = rng.choices(["taken", "not_taken", "no_answer"], [1 - miss, miss * 0.6, miss * 0.4])[0]
+            add("dose", {"med_id": mid, "med": m["name"], "status": st, "slot": slot, "dose": m["dose"], "unit": m["unit"]},
+                _at(day, slot, 8, rng))
+        rough = 2.5 if back in (11, 10, 6) else 0   # cold, rainy days: the knee is worse
+        pain = max(0, min(10, round(4 + rough - (1 if back <= 3 else 0) + rng.gauss(0, 0.8))))
+        sleep = max(0, min(10, round(4 - rough / 2 + (1.5 if back <= 4 else 0) + rng.gauss(0, 1))))
+        mood = max(0, min(10, round(5 - (2 if back in (4, 3) else 0) + (2 if back <= 1 else 0) + rng.gauss(0, 0.8))))
+        fat = max(0, min(10, round(5 + rough / 2 + rng.gauss(0, 0.8))))
+        note = {11: "Rainy day, knee very stiff, stayed home.", 6: "Woke up three times because of the knee.",
+                3: "Quiet day, daughter didn't call, felt alone.", 1: "Daughter and grandchildren visited, walked to the mosque.",
+                0: "Slept a bit better, knee okay this morning."}.get(back, "")
+        add("symptom", {"fatigue": fat, "pain": pain, "mood": mood, "sleep": sleep, "notes": note, "extracted_by": "seed"},
+            _at(day, "10:45", 30, rng))
+    db.add_event(pid, "note", {"kind": "question_for_doctor", "text": "Can I take something to sleep better, or is it the knee pain waking me?"},
+                 ts=_at(today - timedelta(days=6), "10:50"), source="seed")
+    db.add_event(pid, "note", {"kind": "question_for_doctor", "text": "Is it normal that I forget my evening pills? Can my daughter help?"},
+                 ts=_at(today - timedelta(days=3), "20:10"), source="seed")
+    for text, cat, quote in (("His daughter Leila visits with the grandchildren", "family", "Leila came with the grandchildren"),
+                             ("Enjoys tea and old stories with his neighbour", "preference", "Tea with my neighbour helped"),
+                             ("Walks to the mosque when the knee allows", "routine", "I walked to the mosque")):
+        db.add_event(pid, "memory", {"text": text, "category": cat, "quote": quote, "confidence": 0.9, "status": "confirmed"},
+                     ts=_at(today - timedelta(days=1), "17:20"), source="seed")
+    first = db.get_patient(pid)["display_name"].split()[0]
+    for back, kind, at, turns in CONVOS:
+        day = today - timedelta(days=back)
+        call = db.create_call(pid, kind, "web", {"date": day.isoformat(), "lang": "en", "kind": kind})
+        t0 = datetime.fromisoformat(_at(day, at))
+        call.update(status="ended", created_at=t0.isoformat(), started_at=t0.isoformat(),
+                    ended_at=(t0 + timedelta(minutes=4)).isoformat(), state={"step": "done"},
+                    transcript=[{"who": w, "text": x.format(name=first, doctor=doctor.replace("Dr. ", "")),
+                                 "ts": (t0 + timedelta(seconds=25 * i)).isoformat()} for i, (w, x) in enumerate(turns)])
+        db.restore_call(call)
+
+
+def seed_accounts() -> None:
+    """Create the patient and doctor accounts named in the environment, linked, with 2 weeks of history.
+    Runs once: does nothing when the patient account already exists."""
+    pe, de, pw = (os.environ.get(k, "").strip() for k in ("RAFIK_SEED_PATIENT_EMAIL", "RAFIK_SEED_DOCTOR_EMAIL", "RAFIK_SEED_PASSWORD"))
+    if not (pe and de and pw) or db.get_user(pe):
+        return
+    from . import accounts
+    doctor = os.environ.get("RAFIK_SEED_DOCTOR_NAME", "Dr. Mohamed")
+    if db.get_user(de):
+        cid = db.get_user(de)["profile_id"]
+        doctor = db.get_clinician(cid)["display_name"]
+    else:
+        cid = accounts.create(de, pw, "clinician", doctor)["id"]
+    pid = accounts.create(pe, pw, "patient", os.environ.get("RAFIK_SEED_PATIENT_NAME", "Yassine"), age=74, city="Tunis")["id"]
+    today = datetime.now(TZ).date()
+    plan = everyday_plan(doctor, today)
+    now = db.now_iso()
+    db.update_patient(pid, plan=plan, plan_status="confirmed", plan_entered_by=doctor, confirmed_by=doctor,
+                      confirmed_at=now, consent_at=now)
+    db.link(cid, pid)
+    db.audit(f"patient:{pid}", f"link:{cid}", pid)
+    _history_everyday(pid, plan, today, doctor)
 
 
 if __name__ == "__main__":

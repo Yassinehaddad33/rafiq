@@ -60,7 +60,7 @@ async function init() {
   const tick = () => { const d = new Date(); $("#clock").textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
   tick(); setInterval(tick, 5000);
   ME = await api("/api/me");
-  if (ME.role !== "patient") { location.href = "/clinician?token=" + encodeURIComponent(TOKEN); return; }
+  if (ME.role !== "patient") { location.href = "/dashboard"; return; }
   FOODS = (await api("/api/foods")).foods;
   await refresh();
   go("home");
@@ -74,7 +74,7 @@ async function refresh() {
   $("#greet1").textContent = `${hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"}, ${first(P.display_name)}!`;
   $("#greet2").textContent = "How are you feeling today?";
   const next = nextDose();
-  $("#tileMed").textContent = next ? `${next.name} · ${next.time}` : "All done today";
+  $("#tileMed").textContent = !P.today.length ? "Your doctor adds them" : next ? `${next.name} · ${next.time}` : "All done today";
   const appt = (P.plan?.appointments || [])[0];
   $("#tileAppt").textContent = appt ? `${relDay(appt.date)} · ${appt.time}` : "None planned";
 }
@@ -109,9 +109,26 @@ $("#openSettings").onclick = () => {
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Rafik can call me"), h("div", { class: "muted" }, "Consent to calls and sharing with my care team")),
       h("button", { onclick: async () => { const on = !P.consent_at; await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: on } }); await refresh(); consentSw.classList.toggle("on", !!P.consent_at); toast(on ? "Calls turned on" : "Calls stopped"); } }, consentSw)),
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Plan"), h("div", { class: "muted" }, P.plan_status === "confirmed" ? `Confirmed by ${P.confirmed_by}` : "Not yet confirmed by your doctor"))),
-    h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Demo"), h("div", { class: "muted" }, "Fictional patients · switch phone")),
-      h("span", { style: "display:flex;gap:8px" }, h("a", { class: "chip", href: "/patient?token=demo-amira" }, "Amira"), h("a", { class: "chip", href: "/patient?token=demo-karim" }, "Karim"), h("a", { class: "chip", href: "/clinician?token=demo-clinician" }, "Doctor")))));
+    doctorBox,
+    h("button", { class: "btn ghost", style: "margin-top:16px", onclick: signOut }, "Sign out")));
+  drawDoctors(doctorBox);
 };
+
+// ---------- my doctor: link with the doctor's code, or end the link ----------
+const doctorBox = h("div", {});
+async function drawDoctors(el) {
+  el.innerHTML = "";
+  const { doctors } = await api("/api/links");
+  el.append(h("div", { class: "muted", style: "margin-top:14px" }, "My doctor"));
+  for (const d of doctors) el.append(h("div", { class: "toggle" },
+    h("span", {}, h("b", {}, d.display_name), h("div", { class: "muted" }, "Sees your dashboard, daily bilan and conversations")),
+    h("button", { class: "chip", onclick: async () => { await api(`/api/links/${d.id}`, { method: "DELETE" }); toast("Your doctor no longer has access"); drawDoctors(el); } }, "Unlink")));
+  const code = h("input", { placeholder: "Doctor's code, e.g. ABC123", maxlength: 12, "aria-label": "Doctor's code", style: "flex:1;min-width:0;min-height:48px;font-size:17px;padding:8px 12px;border-radius:12px;border:1.5px solid #ddd" });
+  el.append(h("p", { class: "muted", style: "margin:8px 0" }, doctors.length ? "Add another doctor:" : "Ask your doctor for their code. Once linked, your doctor can read your conversations with Rafik and see your daily bilan. You can unlink at any time."),
+    h("form", { style: "display:flex;gap:8px", onsubmit: async e => { e.preventDefault();
+      try { const d = await api("/api/links", { method: "POST", json: { code: code.value } }); toast(`Linked with ${d.display_name}`); drawDoctors(el); } catch (ex) { toast(ex.message); } } },
+      code, h("button", { class: "btn primary", style: "width:auto;height:48px;padding:0 22px" }, "Link")));
+}
 
 // ---------- calls ----------
 const KIND_LABEL = { pill: "for your medicine", checkin: "to see how you are", lunch: "about lunch" };

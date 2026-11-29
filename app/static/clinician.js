@@ -1,12 +1,36 @@
-// Clinician dashboard: patient timeline, plan entry and confirmation, calls, access log.
-let ME = null, PATIENTS = [], CUR = null, TAB = "summary";
+// Shared dashboard. Doctor: linked patients, timeline and daily bilan, plan entry and confirmation,
+// conversations, access log. Patient: the same timeline, bilan and conversations about themself, read-only.
+let ME = null, PATIENTS = [], CUR = null, TAB = "summary", DAYS = 1;
+const COND = { t2d: "Type 2 diabetes", steroid_taper: "Corticosteroid taper", general: "Everyday care" };
+const condText = p => (p.plan?.problems?.length ? p.plan.problems : (p.plan?.conditions || p.conditions || []).map(c => COND[c] || c)).join(", ");
 statusBadges($("#badges"));
 
 async function init() {
   ME = await api("/api/me");
-  if (ME.role !== "clinician") { location.href = "/patient?token=" + encodeURIComponent(TOKEN); return; }
   $("#who").textContent = "· " + ME.name;
+  $("#signout").onclick = signOut;
+  $("#reset").classList.toggle("hidden", ME.id !== "clin_demo");
+  if (ME.role === "patient") {
+    document.title = "Rafik, my dashboard";
+    $("#role").textContent = "My dashboard, shared with my doctor";
+    $("#codeBadge").classList.add("hidden");
+    $("#aside").innerHTML = "";
+    $("#aside").append(h("a", { class: "pt", href: "/patient", style: "text-decoration:none;color:inherit" }, "← Back to Rafik"),
+      h("p", { class: "small muted" }, "This is what your doctor sees. Only the doctors you linked in Settings can open it, and every visit is in the access log."));
+    for (const b of $$('.tabs [data-tab="plan"]')) b.classList.add("hidden");
+    return select(ME.id);
+  }
+  const { invite_code } = await api("/api/links");
+  $("#code").textContent = invite_code;
   await loadPatients();
+  if (!PATIENTS.length) {
+    $("section").innerHTML = "";
+    $("section").append(h("div", { class: "card" }, h("h2", {}, "No patients yet"),
+      h("p", {}, "Give your patients this code. They type it when they create their account, or later in Rafik's settings:"),
+      h("p", { style: "font-size:34px;font-weight:700;letter-spacing:4px;margin:6px 0" }, invite_code),
+      h("p", { class: "small muted" }, "Once a patient links with you, their dashboard, daily bilan and conversations with Rafik appear here.")));
+    return;
+  }
   select(params.get("patient") || (PATIENTS.find(p => p.id === "pat_amira") || PATIENTS[0])?.id);
 }
 async function loadPatients() {
@@ -14,7 +38,7 @@ async function loadPatients() {
   const el = $("#patients"); el.innerHTML = "";
   for (const p of PATIENTS) el.append(h("button", { class: "pt" + (CUR && CUR.id === p.id ? " active" : ""), onclick: () => select(p.id) },
     h("div", { style: "font-weight:700" }, p.display_name, p.fictional ? h("span", { class: "muted small" }, " (fictional)") : null),
-    h("div", { class: "small muted" }, `${p.age} · ${p.city} · ${(p.plan?.conditions || []).map(c => c === "t2d" ? "Type 2 diabetes" : "Corticosteroid taper").join(", ")}`),
+    h("div", { class: "small muted" }, [p.age, p.city, condText(p)].filter(Boolean).join(" · ")),
     h("div", { class: "small" }, p.plan_status === "confirmed" ? "✓ plan confirmed" : p.plan_status === "unconfirmed" ? "! plan awaiting your confirmation" : "no plan")));
 }
 async function select(id) {
@@ -34,16 +58,19 @@ $("#reset").onclick = async () => { await api("/api/demo/reset", { method: "POST
 // ---------------- timeline ----------------
 async function renderSummary() {
   const el = $("#tab-summary"); el.innerHTML = "<p class='muted'>Loading…</p>";
-  const S = await api(`/api/patients/${CUR.id}/summary?days=14`);
+  const S = await api(`/api/patients/${CUR.id}/summary?days=${DAYS}`);
   el.innerHTML = "";
+  const period = DAYS === 1 ? "today" : `the last ${DAYS} days`;
+  el.append(h("div", { class: "noprint", role: "group", "aria-label": "Period", style: "display:flex;gap:8px;margin-bottom:12px" },
+    ...[[1, "Today's bilan"], [7, "7 days"], [14, "14 days"]].map(([d, l]) => h("button", { class: DAYS === d ? "primary" : "", "aria-pressed": String(DAYS === d), onclick: () => { DAYS = d; renderSummary(); } }, l))));
   const head = h("div", { class: "card" },
     h("div", { class: "row" },
       h("div", { style: "flex:1" }, h("h2", { style: "margin:0" }, `${S.patient.name}, ${S.patient.age}, ${S.patient.city}`),
-        h("div", { class: "muted small" }, `${fmtDay(S.period.start)} to ${fmtDay(S.period.end)} · ${S.patient.conditions.map(c => c === "t2d" ? "Type 2 diabetes" : "Corticosteroid taper").join(", ")} · plan ${S.patient.plan_status}${S.patient.confirmed_by ? " by " + S.patient.confirmed_by : ""}`)),
+        h("div", { class: "muted small" }, `${DAYS === 1 ? fmtDay(S.period.end) : fmtDay(S.period.start) + " to " + fmtDay(S.period.end)} · ${condText(CUR) || "no plan yet"} · plan ${S.patient.plan_status}${S.patient.confirmed_by ? " by " + S.patient.confirmed_by : ""}`)),
       S.data_note.simulated_events ? h("span", { class: "badge sim", title: "Synthetic demo history" }, `${S.data_note.simulated_events} of ${S.data_note.events} entries simulated`) : null,
       h("button", { class: "noprint", onclick: () => print() }, "🖨 Print / save as PDF")),
     h("p", { class: "small muted", style: "margin:8px 0 0" }, S.data_note.text));
-  const hl = h("div", { class: "card" }, h("h2", {}, "What changed in the last 14 days"),
+  const hl = h("div", { class: "card" }, h("h2", {}, `What changed ${period}`),
     S.highlights.length ? h("ul", { style: "margin:0;padding-left:20px" }, ...S.highlights.map(x => h("li", { style: "margin:3px 0" }, x))) : h("p", { class: "muted" }, "Nothing notable."),
     h("p", { class: "small muted", style: "margin-bottom:0" }, "Highlights are computed from the logged entries with fixed rules; no AI writes this summary."));
   const adh = Object.values(S.adherence);
@@ -87,7 +114,9 @@ async function renderSummary() {
     S.questions.length ? h("ul", {}, ...S.questions.map(q => h("li", {}, `"${q.text}" `, h("span", { class: "muted small" }, fmtDay(q.day))))) : h("p", { class: "muted" }, "None."));
   const notes = h("div", { class: "card" }, h("h2", {}, "In the patient's words"),
     S.symptom_notes.length ? h("ul", {}, ...S.symptom_notes.slice().reverse().map(n => h("li", {}, `"${n.notes}" `, h("span", { class: "muted small" }, fmtDay(n.day))))) : h("p", { class: "muted" }, "No notes."));
-  el.append(meals, h("div", { class: "grid2" }, qs, notes));
+  const diet = CUR.plan?.diet || {};
+  if (S.meals.length || diet.carbs_g_per_meal || diet.sodium_mg_per_day || diet.protein_g_per_day) el.append(meals);
+  el.append(h("div", { class: "grid2" }, qs, notes));
   if (S.injections.count) el.append(h("div", { class: "card" }, h("h2", {}, "Insulin injection sites"),
     h("p", {}, Object.entries(S.injections.sites).map(([k, v]) => `${k}: ${v}`).join(" · ")),
     S.injections.repeats.length ? h("p", { class: "small" }, "Same site twice in a row on: " + S.injections.repeats.map(r => `${fmtDay(r.day)} (${r.site})`).join(", "), " ", ruleChips(["INJ-ROT-01"])) : null));
@@ -109,7 +138,7 @@ function renderPlan() {
     h("span", { class: "spacer", style: "flex:1" }),
     CUR.plan_status !== "confirmed" && CUR.plan ? h("button", { class: "primary", onclick: async () => { await api(`/api/patients/${CUR.id}/plan/confirm`, { method: "POST" }); CUR = await api(`/api/patients/${CUR.id}`); loadPatients(); renderPlan(); } }, "Confirm this plan") : null),
     h("p", { class: "small muted", style: "margin-bottom:0" }, "Reminders repeat these values word for word. RAFIK never computes or changes a dose. Saving here confirms the plan in your name."));
-  const conds = h("div", { class: "row" }, ...[["t2d", "Type 2 diabetes"], ["steroid_taper", "Corticosteroid taper"]].map(([k, l]) => {
+  const conds = h("div", { class: "row" }, ...Object.entries(COND).map(([k, l]) => {
     const cb = h("input", { type: "checkbox" }); cb.checked = plan.conditions.includes(k);
     cb.onchange = () => { plan.conditions = plan.conditions.filter(c => c !== k).concat(cb.checked ? [k] : []); }; return h("label", {}, cb, " ", l);
   }));
@@ -117,6 +146,7 @@ function renderPlan() {
     h("div", { class: "grid3" },
       field("Conditions", conds),
       field("Prescriber", inp(plan.prescriber, { oninput: e => plan.prescriber = e.target.value })),
+      field("Health problems (comma separated)", inp((plan.problems || []).join(", "), { oninput: e => plan.problems = e.target.value.split(",").map(x => x.trim()).filter(Boolean) })),
       field("Call language", (() => { const s = h("select", {}, h("option", { value: "en" }, "English"), h("option", { value: "fr" }, "Français")); s.value = CUR.language || "en"; s.id = "lang"; return s; })()),
       field("Phone number for real calls (Twilio)", inp(CUR.phone, { id: "phone", placeholder: "+216…" }))));
   const medsWrap = h("div", {});
@@ -186,12 +216,12 @@ function renderPlan() {
 async function renderCalls() {
   const el = $("#tab-calls"); el.innerHTML = "";
   const calls = await api(`/api/patients/${CUR.id}/calls`);
-  if (!calls.length) { el.append(h("div", { class: "card" }, h("p", { class: "muted" }, "No calls yet. Start one from the Prescribed plan tab or the patient's app."))); return; }
+  if (!calls.length) { el.append(h("div", { class: "card" }, h("p", { class: "muted" }, ME.role === "patient" ? "No conversations yet. Talk to Rafik from the home screen." : "No conversations yet. Start one from the Prescribed plan tab or the patient's app."))); return; }
   for (const c of calls) {
     const esc = c.state?.escalated;
     el.append(h("details", { class: "card" },
-      h("summary", { style: "cursor:pointer" }, h("b", {}, { pill: "Medicine reminder", checkin: "Check-in", lunch: "Lunchtime" }[c.kind]), ` · ${fmtTime(c.created_at)} · ${c.channel} · ${c.status}`, esc ? h("span", { style: "margin-left:8px" }, ruleChips([esc])) : null),
-      h("div", { class: "transcript small", style: "margin-top:8px" }, ...(c.transcript || []).map(t => h("div", { class: t.who === "rafik" ? "r" : "" }, h("b", {}, t.who === "rafik" ? "RAFIK: " : CUR.display_name + ": "), t.text)))));
+      h("summary", { style: "cursor:pointer" }, h("b", {}, { pill: "Medicine reminder", checkin: "Check-in", lunch: "Lunchtime" }[c.kind]), ` · ${fmtTime(c.created_at)} · ${c.status}${c.transcript?.length ? ` · ${c.transcript.length} messages` : ""}`, esc ? h("span", { style: "margin-left:8px" }, ruleChips([esc])) : null),
+      h("div", { class: "transcript small", style: "margin-top:8px" }, ...(c.transcript || []).map(t => h("div", { class: t.who === "rafik" ? "r" : "" }, h("b", {}, t.who === "rafik" ? "Rafik: " : CUR.display_name + ": "), t.text)))));
   }
 }
 

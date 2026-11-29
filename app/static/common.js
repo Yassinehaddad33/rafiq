@@ -9,6 +9,7 @@ async function api(path, opts = {}) {
   const r = await fetch(path, Object.assign({}, opts, { headers }));
   const ct = r.headers.get("content-type") || "";
   const data = ct.includes("json") ? await r.json() : await r.text();
+  if (r.status === 401 && !path.startsWith("/api/auth/")) { signOut(); throw new Error("Please sign in again"); }
   if (!r.ok) {
     const d = data && data.detail;
     const e = new Error((d && (d.message || (typeof d === "string" ? d : null))) || r.statusText);
@@ -16,6 +17,8 @@ async function api(path, opts = {}) {
   }
   return data;
 }
+
+function signOut() { localStorage.removeItem("rafik_token"); location.href = "/"; }
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

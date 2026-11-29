@@ -14,9 +14,11 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from typing import Literal
 
-from . import config, conversation, db, labs, llm, meal, memory, rules, scheduler, seed, summary, telephony, voice
+from pydantic import BaseModel, Field
+
+from . import accounts, config, conversation, db, labs, llm, meal, memory, rules, scheduler, seed, summary, telephony, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
@@ -25,6 +27,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname
 async def lifespan(app: FastAPI):
     db.conn()
     seed.seed()
+    seed.seed_accounts()
     task = asyncio.create_task(scheduler.run_forever()) if config.SCHEDULER_ENABLED else None
     yield
     if task:
@@ -41,6 +44,7 @@ async def ensure_ready(request, call_next):
     if not _ready["done"]:
         db.conn()
         seed.seed()
+        seed.seed_accounts()
         _ready["done"] = True
     return await call_next(request)
 app.include_router(telephony.router)
@@ -70,6 +74,8 @@ def patient_for(pid: str, who: dict, action: str) -> dict:
         raise HTTPException(404, "patient not found")
     if who["role"] == "patient" and who["id"] != pid:
         raise HTTPException(403, "patients can only access their own record")
+    if who["role"] == "clinician" and not db.is_linked(who["id"], pid):
+        raise HTTPException(403, "this patient has not linked their record to you")
     db.audit(f"{who['role']}:{who['id']}", action, pid)
     return p
 
@@ -88,7 +94,18 @@ def require_clinician(who: dict):
 # --------------------------------------------------------------------------
 @app.get("/")
 def index():
+    return FileResponse(config.STATIC_DIR / "signin.html")
+
+
+@app.get("/about")
+def about():
     return FileResponse(config.STATIC_DIR / "index.html")
+
+
+@app.get("/dashboard")
+def dashboard_page():
+    """The shared dashboard: the same page for the doctor and (read-only) for the patient."""
+    return FileResponse(config.STATIC_DIR / "clinician.html")
 
 
 @app.get("/patient")
@@ -131,6 +148,83 @@ def me(who: dict = Depends(actor)):
     return who
 
 
+# --------------------------------------------------------------------------
+# Accounts and the doctor-patient link
+# --------------------------------------------------------------------------
+class SignupBody(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+    role: Literal["patient", "clinician"]
+    name: str = Field(max_length=80)
+    age: int | None = Field(default=None, ge=18, le=120)
+    city: str | None = Field(default=None, max_length=80)
+    language: Literal["en", "fr"] = "en"
+    invite_code: str | None = Field(default=None, max_length=12)
+
+
+class SigninBody(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)
+
+
+class LinkBody(BaseModel):
+    code: str = Field(max_length=12)
+
+
+@app.post("/api/auth/signup")
+def signup(body: SignupBody):
+    # shortcut: no rate limit or email verification, add both before real patients sign up
+    try:
+        out = accounts.create(body.email, body.password, body.role, body.name, body.age, body.city, body.language)
+        db.audit(f"{body.role}:{out['id']}", "sign_up", out["id"] if body.role == "patient" else None)
+        if body.role == "patient" and body.invite_code:
+            doc = accounts.link_with_code(out["id"], body.invite_code)
+            db.audit(f"patient:{out['id']}", f"link:{doc['id']}", out["id"])
+    except accounts.AccountError as e:
+        raise HTTPException(400, str(e))
+    return out
+
+
+@app.post("/api/auth/signin")
+def signin(body: SigninBody):
+    try:
+        return accounts.sign_in(body.email, body.password)
+    except accounts.AccountError as e:
+        raise HTTPException(401, str(e))
+
+
+@app.get("/api/links")
+def links(who: dict = Depends(actor)):
+    if who["role"] == "clinician":
+        c = db.get_clinician(who["id"])
+        if not c.get("invite_code"):
+            db.upsert_clinician(c["id"], c["display_name"], c["token"], accounts.new_invite_code())
+            c = db.get_clinician(who["id"])
+        return {"invite_code": c["invite_code"], "patients": len(db.patients_of(who["id"]))}
+    return {"doctors": db.clinicians_of(who["id"])}
+
+
+@app.post("/api/links")
+def add_link(body: LinkBody, who: dict = Depends(actor)):
+    if who["role"] != "patient":
+        raise HTTPException(403, "patients link themselves to a doctor with the doctor's code")
+    try:
+        doc = accounts.link_with_code(who["id"], body.code)
+    except accounts.AccountError as e:
+        raise HTTPException(400, str(e))
+    db.audit(f"patient:{who['id']}", f"link:{doc['id']}", who["id"])
+    return doc
+
+
+@app.delete("/api/links/{other_id}")
+def remove_link(other_id: str, who: dict = Depends(actor)):
+    """Either side can end the link; the doctor then loses access at once."""
+    cid, pid = (who["id"], other_id) if who["role"] == "clinician" else (other_id, who["id"])
+    db.unlink(cid, pid)
+    db.audit(f"{who['role']}:{who['id']}", f"unlink:{cid}", pid)
+    return {"ok": True}
+
+
 @app.get("/api/rules")
 def rule_list():
     return {"version": rules.rules()["version"], "rules": rules.rule_index(), "sources": rules.rules()["sources"]}
@@ -145,7 +239,7 @@ def food_list():
 def list_patients(who: dict = Depends(actor)):
     require_clinician(who)
     db.audit(f"clinician:{who['id']}", "list_patients")
-    return [public(p) for p in db.list_patients()]
+    return [public(p) for p in db.patients_of(who["id"])]
 
 
 @app.get("/api/patients/{pid}")
@@ -248,7 +342,7 @@ def create_call(pid: str, body: CallBody, who: dict = Depends(actor)):
         raise HTTPException(400, "kind must be pill, checkin or lunch")
     if not p.get("consent_at"):
         raise HTTPException(409, "the patient has not consented to calls")
-    if not p.get("plan"):
+    if not p.get("plan") and body.kind != "checkin":   # a friendly check-in needs no prescription
         raise HTTPException(409, "no plan yet")
     if body.channel == "phone" and not (config.TWILIO_ENABLED and p.get("phone")):
         raise HTTPException(409, "phone calls need Twilio settings and a patient phone number; use channel=web")
@@ -298,6 +392,8 @@ def _call_for(cid: str, who: dict, snap: str | None = None) -> dict:
     if not c:
         raise HTTPException(404, "call not found")
     if who["role"] == "patient" and who["id"] != c["patient_id"]:
+        raise HTTPException(403)
+    if who["role"] == "clinician" and not db.is_linked(who["id"], c["patient_id"]):
         raise HTTPException(403)
     return c
 
@@ -553,14 +649,14 @@ def get_summary(pid: str, who: dict = Depends(actor), days: int = 14):
 
 @app.get("/api/patients/{pid}/audit")
 def audit(pid: str, who: dict = Depends(actor)):
-    require_clinician(who)
     patient_for(pid, who, "view_audit")
     return db.list_audit(pid)
 
 
 @app.post("/api/demo/reset")
 def demo_reset(who: dict = Depends(actor)):
-    require_clinician(who)
+    if who["id"] != seed.CLINICIAN["id"]:
+        raise HTTPException(403, "only the demo doctor can reset the demo patients")
     seed.seed(force=True)
     return {"ok": True}
 
@@ -570,3 +666,13 @@ def demo_tick(who: dict = Depends(actor)):
     """Run the scheduler once now (for tests and demos)."""
     require_clinician(who)
     return {"created": scheduler.tick()}
+
+
+@app.post("/api/cron/tick")
+def cron_tick(x_cron_secret: str | None = Header(default=None)):
+    """Called every minute by Supabase pg_cron: fires the check-in and reminder calls that are due."""
+    if not config.CRON_SECRET:
+        raise HTTPException(503, "set RAFIK_CRON_SECRET to enable scheduled calls")
+    if not hmac.compare_digest(x_cron_secret or "", config.CRON_SECRET):
+        raise HTTPException(401, "bad cron secret")
+    return {"created": [c["id"] for c in scheduler.tick()]}

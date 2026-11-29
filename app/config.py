@@ -22,6 +22,9 @@ STATIC_DIR = BASE_DIR / "static"
 # demo database in /tmp (it re-seeds itself when a fresh server starts).
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 DB_PATH = os.environ.get("RAFIK_DB", "/tmp/rafik.db" if ON_VERCEL else str(BASE_DIR.parent / "data" / "rafik.db"))
+# Supabase (or any Postgres): the connection string from Project Settings > Database.
+# Empty = the local SQLite file above (tests, offline development).
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 TIMEZONE = os.environ.get("RAFIK_TZ", "Africa/Tunis")
 
 # Claude. Leave ANTHROPIC_API_KEY empty to run in offline mode (rule-based replies,
@@ -43,6 +46,8 @@ TWILIO_ENABLED = bool(TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN and TWILIO_FROM_N
 
 # Serverless hosts can't run the background call scheduler: calls start from the buttons there.
 SCHEDULER_ENABLED = os.environ.get("RAFIK_SCHEDULER", "0" if ON_VERCEL else "1") not in ("0", "false", "no")
+# Shared secret for /api/cron/tick (Supabase pg_cron sends it in the X-Cron-Secret header).
+CRON_SECRET = os.environ.get("RAFIK_CRON_SECRET", "")
 SCHEDULER_TICK_SECONDS = int(os.environ.get("RAFIK_TICK", "20"))
 
 # ElevenLabs voice for Rafik. Empty key = the browser's (or Twilio's) built-in voice.

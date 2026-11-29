@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5eee2">
+<title>Rafik, sign in</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Rafik"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/landing.css">
+<style>
+  .auth { min-height: 100vh; display: grid; grid-template-columns: 1.05fr 1fr; }
+  .side { position: relative; overflow: hidden; background: var(--sage-dd); color: #fff; display: flex; flex-direction: column; justify-content: flex-end; padding: 48px; }
+  .side img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
+  .side::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(22,38,26,.92) 0%, rgba(22,38,26,.55) 45%, transparent 75%); }
+  .side > * { position: relative; z-index: 1; }
+  .side img { z-index: 0; }
+  .side h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(34px, 4vw, 52px); line-height: 1.08; margin: 0 0 14px; color: #fff; }
+  .side p { font-size: 19px; max-width: 30em; margin: 0; opacity: .95; }
+  .side .ar { font-size: 28px; opacity: .9; }
+  .panel { display: flex; align-items: center; justify-content: center; padding: 32px 16px; }
+  .card { width: 100%; max-width: 440px; background: var(--paper); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--sh-m); padding: 28px 24px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 24px; color: var(--ink); text-decoration: none; margin-bottom: 18px; }
+  .logo img { width: 40px; height: 40px; border-radius: 12px; }
+  .tabs, .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--cream-2); padding: 5px; border-radius: 14px; margin-bottom: 18px; }
+  .tabs button, .roles button { font: inherit; font-size: 17px; font-weight: 600; min-height: 48px; border: 0; border-radius: 10px; background: transparent; color: var(--ink-2); cursor: pointer; }
+  .tabs button[aria-pressed="true"], .roles button[aria-pressed="true"] { background: #fff; color: var(--ink); box-shadow: var(--sh-s); }
+  .roles button[aria-pressed="true"]::before { content: "✓ "; color: var(--sage-d); }
+  label { display: block; font-size: 16px; font-weight: 600; margin: 12px 0 6px; color: var(--ink); }
+  label small { font-weight: 400; color: var(--ink-2); }
+  input, select { width: 100%; font: inherit; font-size: 18px; min-height: 52px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
+  input:focus, select:focus, button:focus-visible { outline: 3px solid var(--sage); outline-offset: 2px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .go { width: 100%; margin-top: 20px; min-height: 56px; font: inherit; font-size: 19px; font-weight: 700; border: 0; border-radius: 14px; background: var(--sage-d); color: #fff; cursor: pointer; }
+  .go:disabled { opacity: .6; cursor: wait; }
+  .err { display: none; margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--red-l); color: #8c241d; font-size: 16px; }
+  .err.show { display: block; }
+  .err::before { content: "⚠ "; }
+  .demo { margin-top: 22px; padding-top: 18px; border-top: 1px dashed var(--line); }
+  .demo p { margin: 0 0 10px; font-size: 15px; color: var(--ink-2); }
+  .demo .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .demo a { display: flex; align-items: center; justify-content: center; min-height: 48px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); font-weight: 600; text-decoration: none; font-size: 16px; text-align: center; padding: 6px; }
+  .foot { margin-top: 16px; font-size: 14px; color: var(--ink-2); text-align: center; }
+  .hidden { display: none !important; }
+  @media (max-width: 860px) {
+    .auth { grid-template-columns: 1fr; }
+    .side { min-height: 220px; padding: 28px 20px; }
+    .side h1 { font-size: 30px; } .side p { font-size: 16px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="auth">
+  <section class="side" aria-hidden="true">
+    <img src="/static/img/rafik-home.jpg" alt="">
+    <span class="ar" lang="ar">رفيق</span>
+    <h1>A friend who checks on you, every day.</h1>
+    <p>Rafik calls you a few times a day, reminds you of your medicines, cheers you up, and keeps your doctor in the loop.</p>
+  </section>
+
+  <section class="panel">
+    <div class="card">
+      <a class="logo" href="/about"><img src="/static/icons/icon-192.png" alt="">Rafik</a>
+      <div class="tabs" role="group" aria-label="Sign in or create an account">
+        <button type="button" id="tabIn" aria-pressed="true">Sign in</button>
+        <button type="button" id="tabUp" aria-pressed="false">Create account</button>
+      </div>
+
+      <form id="form" novalidate>
+        <div id="upOnly" class="hidden">
+          <div class="roles" role="group" aria-label="I am">
+            <button type="button" data-role="patient" aria-pressed="true">I'm a patient</button>
+            <button type="button" data-role="clinician" aria-pressed="false">I'm a doctor</button>
+          </div>
+          <label for="name">Your name</label>
+          <input id="name" autocomplete="name" maxlength="80" placeholder="e.g. Hédi Ben Salah">
+          <div id="patOnly">
+            <div class="two">
+              <div><label for="age">Age</label><input id="age" type="number" inputmode="numeric" min="18" max="120"></div>
+              <div><label for="city">City</label><input id="city" autocomplete="address-level2" maxlength="80" placeholder="Tunis"></div>
+            </div>
+            <label for="lang">Rafik speaks</label>
+            <select id="lang"><option value="en">English</option><option value="fr">Français</option></select>
+            <label for="code">Doctor's code <small>(optional, you can add it later)</small></label>
+            <input id="code" maxlength="12" autocapitalize="characters" placeholder="ABC123">
+          </div>
+        </div>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="email" required maxlength="254">
+        <label for="pw">Password <small id="pwHint" class="hidden">(at least 8 characters)</small></label>
+        <input id="pw" type="password" autocomplete="current-password" required minlength="8" maxlength="128">
+        <div class="err" id="err" role="alert"></div>
+        <button class="go" id="go">Sign in</button>
+      </form>
+
+      <div class="demo">
+        <p>Just looking? Try the demo with fictional people:</p>
+        <div class="row">
+          <a href="/patient?token=demo-amira">Try as a patient</a>
+          <a href="/dashboard?token=demo-clinician">Try as a doctor</a>
+        </div>
+      </div>
+      <div class="foot">Rafik is a companion, not a doctor or an emergency service. <a href="/about">About Rafik</a></div>
+    </div>
+  </section>
+</div>
+<script>
+(async () => {
+  const $ = s => document.querySelector(s);
+  const home = role => location.replace(role === "clinician" ? "/dashboard" : "/patient");
+  // already signed in on this device: go straight in
+  const saved = localStorage.getItem("rafik_token");
+  if (saved) {
+    try { const r = await fetch("/api/me", { headers: { "X-Rafik-Token": saved } }); if (r.ok) return home((await r.json()).role); } catch (e) { }
+    localStorage.removeItem("rafik_token");
+  }
+  let mode = "in", role = "patient";
+  const setMode = m => {
+    mode = m;
+    $("#tabIn").setAttribute("aria-pressed", m === "in"); $("#tabUp").setAttribute("aria-pressed", m === "up");
+    $("#upOnly").classList.toggle("hidden", m === "in"); $("#pwHint").classList.toggle("hidden", m === "in");
+    $("#pw").autocomplete = m === "in" ? "current-password" : "new-password";
+    $("#go").textContent = m === "in" ? "Sign in" : "Create my account";
+    $("#err").classList.remove("show");
+  };
+  $("#tabIn").onclick = () => setMode("in");
+  $("#tabUp").onclick = () => setMode("up");
+  if (location.hash === "#signup") setMode("up");
+  document.querySelectorAll(".roles button").forEach(b => b.onclick = () => {
+    role = b.dataset.role;
+    document.querySelectorAll(".roles button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    $("#patOnly").classList.toggle("hidden", role !== "patient");
+  });
+  $("#form").onsubmit = async e => {
+    e.preventDefault();
+    const err = $("#err"); err.classList.remove("show");
+    const body = { email: $("#email").value.trim(), password: $("#pw").value };
+    if (mode === "up") Object.assign(body, { role, name: $("#name").value.trim() },
+      role === "patient" ? { age: +$("#age").value || null, city: $("#city").value.trim() || null, language: $("#lang").value, invite_code: $("#code").value.trim() || null } : {});
+    $("#go").disabled = true;
+    try {
+      const r = await fetch(mode === "in" ? "/api/auth/signin" : "/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check the fields and try again.");
+      localStorage.setItem("rafik_token", d.token);
+      home(d.role);
+    } catch (ex) { err.textContent = ex.message === "Failed to fetch" ? "No connection. Please try again." : ex.message; err.classList.add("show"); }
+    finally { $("#go").disabled = false; }
+  };
+})();
+</script>
+</body>
+</html>

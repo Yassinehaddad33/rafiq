@@ -12,6 +12,7 @@ log = logging.getLogger("rafik.scheduler")
 WINDOW_MIN = 2            # a scheduled call fires within 2 minutes of its time
 RING_TIMEOUT_MIN = 3      # unanswered web calls count as missed after 3 minutes
 RECALL_AFTER_MIN = 15     # "later" answers get one call back
+DEFAULT_CHECKIN_WINDOWS = [["10:00", "11:30"], ["17:00", "19:00"]]
 
 
 def _minutes(hhmm: str) -> int:
@@ -69,8 +70,10 @@ def tick(now_local: datetime | None = None) -> list[dict]:
     now_local = now_local or conversation.local_now()
     created = []
     for p in db.list_patients():
-        if not p.get("plan") or not p.get("consent_at") or p.get("plan_status") == "none":
+        if not p.get("consent_at"):
             continue
+        if not p.get("plan"):  # no doctor plan yet: Rafik still checks in twice a day as a friend
+            p = {**p, "plan": {"schedule": {"checkin_windows": DEFAULT_CHECKIN_WINDOWS}}}
         for kind, slot in due_slots(p, now_local):
             key = f"{p['id']}|{now_local.date().isoformat()}|{kind}|{slot}"
             if db.claim_trigger(key):

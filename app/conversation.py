@@ -331,8 +331,10 @@ def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
     return text, False
 
 
-PERSONA = """You are RAFIK, a warm voice companion who phones patients in Tunisia between doctor visits.
-You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, grounded friend who really listens,
+PERSONA = """You are RAFIK, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
+keep them company and lift their mood. Their doctor sees a summary of how their days go, so you are the friendly link
+between them, but you are never the doctor.
+You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, relaxed friend who really listens,
 in {language}, in short natural spoken sentences (one to three sentences, no lists, no emojis, no markdown).
 
 How you talk:
@@ -345,7 +347,9 @@ How you talk:
   a short rest), never lectures.
 - If they are stressed or low you may offer a simple calming technique: slow breathing (in for 4, out for 6),
   noticing five things they can see, or thinking of one good moment from today. Offer, don't push.
-- Living with type 2 diabetes or a steroid taper is tiring work; acknowledge that effort when it fits.
+- Living with a health problem, pain or a treatment is tiring work; acknowledge that effort when it fits.
+- Be good company: a gentle joke, a warm Tunisian expression, curiosity about their family, memories and plans.
+  Leave them a little lighter than you found them. Never sound like a form or a clinic.
 - Small talk about family, food, weather, work, football or their day is welcome; be curious and warm, with light humour
   when the mood is good.
 
@@ -359,15 +363,17 @@ The patient is {name}, {age} years old, from {city}.
 What you know about them today (do not recite it, use it only when relevant):
 {facts}"""
 
-COND_WORDS = {"t2d": "type 2 diabetes", "steroid_taper": "a corticosteroid taper after a flare"}
+COND_WORDS = {"t2d": "type 2 diabetes", "steroid_taper": "a corticosteroid taper after a flare"}  # "general" adds nothing
 
 
 def patient_facts(patient: dict, call: dict | None = None) -> str:
     plan = patient.get("plan") or {}
     facts = []
-    conds = [COND_WORDS.get(c, c) for c in plan.get("conditions", [])]
+    conds = [COND_WORDS[c] for c in plan.get("conditions", []) if c in COND_WORDS]
     if conds:
         facts.append("Lives with " + " and ".join(conds) + ".")
+    if plan.get("problems"):
+        facts.append("Day to day they deal with: " + ", ".join(plan["problems"]) + ".")
     on = date.fromisoformat(call["context"]["date"]) if call and call.get("context", {}).get("date") else local_now().date()
     for m in plan.get("medications", []):
         try:
@@ -1043,7 +1049,7 @@ def _dispatch_prompt(call: dict, patient: dict) -> list[str]:
 def _wanted_scores(patient: dict) -> list[str]:
     conds = (patient.get("plan") or {}).get("conditions", [])
     fields = ["fatigue"]
-    if "steroid_taper" in conds:
+    if "steroid_taper" in conds or "general" in conds:
         fields.append("pain")
     fields += ["mood", "sleep"]
     return fields

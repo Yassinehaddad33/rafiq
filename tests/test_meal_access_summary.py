@@ -47,7 +47,9 @@ def test_access_is_audited(client):
     client.get("/api/patients/pat_karim/summary", headers=CLIN)
     log = client.get("/api/patients/pat_karim/audit", headers=CLIN).json()
     assert any(r["action"] == "view_summary" and r["actor"] == "clinician:clin_demo" for r in log)
-    assert client.get("/api/patients/pat_karim/audit", headers=KARIM).status_code == 403
+    # patients may see who read their own record, never someone else's
+    assert client.get("/api/patients/pat_karim/audit", headers=KARIM).status_code == 200
+    assert client.get("/api/patients/pat_karim/audit", headers=AMIRA).status_code == 403
 
 
 def test_summary_highlights_are_traceable(client):

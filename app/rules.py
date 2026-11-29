@@ -52,7 +52,7 @@ def normalize(text: str) -> str:
 # Plan validation (F1)
 # --------------------------------------------------------------------------
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
-CONDITIONS = {"t2d", "steroid_taper"}
+CONDITIONS = {"t2d", "steroid_taper", "general"}  # general: everyday care, no condition-specific rules
 
 
 def validate_plan(plan: dict) -> list[str]:
@@ -62,7 +62,7 @@ def validate_plan(plan: dict) -> list[str]:
         return ["plan must be an object"]
     conds = plan.get("conditions") or []
     if not conds:
-        errs.append("conditions: at least one condition is required (t2d or steroid_taper)")
+        errs.append("conditions: at least one condition is required (t2d, steroid_taper or general)")
     for c in conds:
         if c not in CONDITIONS:
             errs.append(f"conditions: '{c}' is not supported; RAFIK rules exist only for {sorted(CONDITIONS)}")
