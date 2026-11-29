@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
@@ -42,9 +42,14 @@ _ready = {"done": False}
 async def ensure_ready(request, call_next):
     """Serverless hosts may skip the startup hook: make sure the demo data exists."""
     if not _ready["done"]:
-        db.conn()
-        seed.seed()
-        seed.seed_accounts()
+        try:
+            db.conn()
+            seed.seed()
+            seed.seed_accounts()
+        except Exception as e:  # fail safely: say the database is unreachable instead of crashing the function
+            logging.exception("startup failed")
+            first = str(e).strip().splitlines()[0][:200] if str(e).strip() else ""
+            return JSONResponse({"detail": f"database unavailable ({type(e).__name__}: {first})"}, status_code=503)
         _ready["done"] = True
     return await call_next(request)
 app.include_router(telephony.router)
