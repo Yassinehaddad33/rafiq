@@ -1,7 +1,8 @@
 // Shared helpers for the RAFIK demo pages.
 const params = new URLSearchParams(location.search);
-const TOKEN = params.get("token") || localStorage.getItem("rafik_token") || "";
-if (params.get("token")) localStorage.setItem("rafik_token", params.get("token"));
+// A ?token= link (the demo buttons) lasts for this tab only, so it never replaces a real sign-in.
+if (params.get("token")) sessionStorage.setItem("rafik_token", params.get("token"));
+const TOKEN = sessionStorage.getItem("rafik_token") || localStorage.getItem("rafik_token") || "";
 
 async function api(path, opts = {}) {
   const headers = Object.assign({ "X-Rafik-Token": TOKEN }, opts.headers || {});
@@ -18,7 +19,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function signOut() { localStorage.removeItem("rafik_token"); location.href = "/"; }
+function signOut() { localStorage.removeItem("rafik_token"); sessionStorage.removeItem("rafik_token"); location.href = "/"; }
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

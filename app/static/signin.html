@@ -108,6 +108,8 @@
   const $ = s => document.querySelector(s);
   const home = role => location.replace(role === "clinician" ? "/dashboard" : "/patient");
   // already signed in on this device: go straight in
+  sessionStorage.removeItem("rafik_token");
+  if ((localStorage.getItem("rafik_token") || "").startsWith("demo-")) localStorage.removeItem("rafik_token");  // old demo links stored it
   const saved = localStorage.getItem("rafik_token");
   if (saved) {
     try { const r = await fetch("/api/me", { headers: { "X-Rafik-Token": saved } }); if (r.ok) return home((await r.json()).role); } catch (e) { }
