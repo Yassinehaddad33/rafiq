@@ -1,0 +1,3 @@
+/* 3D Rafik on the talk screen; the photo stays until the model has loaded. */
+.stage canvas.rafik-3d-avatar { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.stage.has-3d img { visibility: hidden; }
