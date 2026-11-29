@@ -207,8 +207,9 @@ def seed(force: bool = False) -> None:
                        "confirmed_by": CLINICIAN["name"], "confirmed_at": consent, "consent_at": consent, "fictional": 1})
     for pid in DEMO_PATIENTS:
         db.link(CLINICIAN["id"], pid)
-    _history_amira("pat_amira", amira_plan(), today)
-    _history_karim("pat_karim", karim_plan(today), today)
+    with db.batched_events():
+        _history_amira("pat_amira", amira_plan(), today)
+        _history_karim("pat_karim", karim_plan(today), today)
     db._upsert("meta", {"key": "seed_version", "value": SEED_VERSION}, key="key")
 
 
@@ -323,9 +324,21 @@ def seed_accounts() -> None:
     """Create the patient and doctor accounts named in the environment, linked, with 2 weeks of history.
     Runs once: does nothing when the patient account already exists."""
     pe, de, pw = (os.environ.get(k, "").strip() for k in ("RAFIK_SEED_PATIENT_EMAIL", "RAFIK_SEED_DOCTOR_EMAIL", "RAFIK_SEED_PASSWORD"))
-    if not (pe and de and pw) or db.get_user(pe):
+    done_key = "accounts_seeded:" + pe.lower()
+    if not (pe and de and pw) or db.conn().execute("SELECT 1 FROM meta WHERE key=?", (done_key,)).fetchone():
         return
     from . import accounts
+    if db.get_user(pe):  # an earlier start stopped half way: redo only the history
+        pid = db.get_user(pe)["profile_id"]
+        p = db.get_patient(pid)
+        for table in ("events", "calls"):
+            db.conn().execute(f"DELETE FROM {table} WHERE patient_id=?", (pid,))
+        db.conn().commit()
+        today = datetime.now(TZ).date()
+        with db.batched_events():
+            _history_everyday(pid, p["plan"], today, p["plan"]["prescriber"])
+        db._upsert("meta", {"key": done_key, "value": db.now_iso()}, key="key")
+        return
     doctor = os.environ.get("RAFIK_SEED_DOCTOR_NAME", "Dr. Mohamed")
     if db.get_user(de):
         cid = db.get_user(de)["profile_id"]
@@ -340,7 +353,9 @@ def seed_accounts() -> None:
                       confirmed_at=now, consent_at=now)
     db.link(cid, pid)
     db.audit(f"patient:{pid}", f"link:{cid}", pid)
-    _history_everyday(pid, plan, today, doctor)
+    with db.batched_events():
+        _history_everyday(pid, plan, today, doctor)
+    db._upsert("meta", {"key": done_key, "value": db.now_iso()}, key="key")
 
 
 if __name__ == "__main__":

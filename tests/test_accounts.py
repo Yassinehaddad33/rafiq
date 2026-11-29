@@ -90,3 +90,19 @@ def test_cron_tick_needs_the_secret(client, monkeypatch):
     monkeypatch.setattr(config, "CRON_SECRET", "s3cret")
     assert client.post("/api/cron/tick", headers={"X-Cron-Secret": "nope"}).status_code == 401
     assert client.post("/api/cron/tick", headers={"X-Cron-Secret": "s3cret"}).status_code == 200
+
+
+def test_seed_accounts_finishes_after_an_interrupted_start(client, monkeypatch):
+    from app import db, seed
+    for k, v in (("RAFIK_SEED_PATIENT_EMAIL", "old.man@example.com"), ("RAFIK_SEED_DOCTOR_EMAIL", "his.doctor@example.com"),
+                 ("RAFIK_SEED_PASSWORD", "demo-password-1")):
+        monkeypatch.setenv(k, v)
+    seed.seed_accounts()
+    pid = db.get_user("old.man@example.com")["profile_id"]
+    full = len(db.list_events(pid))
+    # simulate a start that timed out half way: history partly written, not marked done
+    db.conn().execute("DELETE FROM meta WHERE key LIKE 'accounts_seeded:%'")
+    db.conn().execute("DELETE FROM events WHERE patient_id=? AND kind='dose'", (pid,))
+    db.conn().commit()
+    seed.seed_accounts()
+    assert len(db.list_events(pid)) == full and len(db.list_calls(pid)) == 3
