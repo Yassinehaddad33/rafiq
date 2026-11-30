@@ -475,7 +475,8 @@ function vadTurn() {
       // answers and noisy clips). Retrying the same recorder/STT path forever made
       // the patient hear the same prompt again and again. Treat an empty result as
       // an STT failure too, then hand this turn to the browser recognizer.
-      if (text === "off" || text === "" || (text === null && ++STT_FAILS >= 2)) {
+      // An empty result (a cough, a click, silence) is not a broken service: keep ElevenLabs and listen again.
+      if (text === "off" || (text === null && ++STT_FAILS >= 2)) {
         STT_OK = false;
         toast("Sorry, I didn't catch that. Please say it again.");
         return startListening();
@@ -501,7 +502,7 @@ function vadTurn() {
       if (start && now - last > 300) start = 0;                           // a click or a cough, not speech
       noise = noise * 0.97 + l * 0.03;                                    // follow the room's noise
     }
-    if (heard && (now - last > 1100 || now - start > 30000)) finish(true); // you stopped talking (or 30 s max)
+    if (heard && (now - last > 1800 || now - start > 30000)) finish(true); // you stopped talking (or 30 s max)
     else if (!heard && now - t0 > 20000) { finish(false); setTimeout(listenTurn, 50); } // long silence: fresh recording, keep listening
   }, 50);
 }

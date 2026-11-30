@@ -176,7 +176,7 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
 
 # Derja speakers mix in French (and Latin-letter Derja), so for "ar" Scribe detects the language itself
 # instead of being forced to Arabic, which garbled the French words.
-STT_LANG = {"en": "eng", "fr": "fra"}
+STT_LANG = {"en": "eng", "fr": "fra", "ar": "ara"}  # Derja: tell Scribe it is Arabic, guessing misheard short answers
 _stt = {"ok": None, "detail": "not used yet", "day": "", "count": 0}
 
 
