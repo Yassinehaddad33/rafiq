@@ -75,3 +75,28 @@ def test_look_cannot_be_read_or_changed_by_others(client):
     assert client.put("/api/patients/pat_karim/look", json={"outfit": "suit"}, headers=AMIRA).status_code in (403, 404)
     assert client.get("/api/patients/pat_karim/look", headers=AMIRA).status_code in (403, 404)
     assert client.put("/api/patients/pat_amira/look", json={"outfit": "suit"}, headers=CLIN).status_code == 403
+
+
+def test_lab_report_accepts_pdf_as_document(client, monkeypatch):
+    from app import llm
+    seen = {}
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "structured", lambda system, user, *a, **k: seen.setdefault("user", user) and
+                        {"report_date": None, "values": [{"name": "HbA1c", "value": 8.1, "unit": "%", "reference_range": None}]})
+    r = client.post("/api/patients/pat_amira/lab-report", headers=AMIRA,
+                    files={"photo": ("report.pdf", b"%PDF-1.4 synthetic", "application/pdf")})
+    assert r.status_code == 200 and r.json()["simulated"] is False
+    assert seen["user"][0]["type"] == "document"
+    assert seen["user"][0]["source"]["media_type"] == "application/pdf"
+
+
+def test_lab_report_rejects_fake_pdf(client):
+    r = client.post("/api/patients/pat_amira/lab-report", headers=AMIRA,
+                    files={"photo": ("report.pdf", b"<html>not a pdf</html>", "application/pdf")})
+    assert r.status_code == 415
+
+
+def test_lab_report_pdf_needs_patient_access(client):
+    r = client.post("/api/patients/pat_karim/lab-report", headers=AMIRA,
+                    files={"photo": ("report.pdf", b"%PDF-1.4 synthetic", "application/pdf")})
+    assert r.status_code in (403, 404)
