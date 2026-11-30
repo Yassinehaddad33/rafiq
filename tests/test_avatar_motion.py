@@ -1,4 +1,4 @@
-"""Rafik's talk-screen face: the blink and mouth overlays line up with the picture and are wired in."""
+"""Rafik's talk-screen face: room, person and expression overlays line up with the picture and are wired in."""
 
 import struct
 from pathlib import Path
@@ -26,10 +26,17 @@ def _jpeg_size(data):
 def test_overlays_match_the_picture_and_are_loaded():
     html = (STATIC / "patient.html").read_text(encoding="utf-8")
     base = _jpeg_size((STATIC / "img" / "rafik-listen.jpg").read_bytes())
-    for name in ("rafik-listen-blink.png", "rafik-listen-talk1.png", "rafik-listen-talk2.png"):
+    overlays = ("blink", "brows", "look-left", "look-right", "look-up", "mouth-wide", "talk1", "talk2", "talk3")
+    for name in (f"rafik-listen-{o}.png" for o in overlays):
         assert f"/static/img/{name}" in html, name
         size, colour = _png_size((STATIC / "img" / name).read_bytes())
         assert size == base and colour == 6, name   # same size with alpha, so object-fit keeps them aligned
+    assert _jpeg_size((STATIC / "img" / "rafik-listen-room.jpg").read_bytes()) == base
+    person = (STATIC / "img" / "rafik-listen-person.webp").read_bytes()
+    assert person[:4] == b"RIFF" and person[8:12] == b"WEBP"
+    assert "rafik-listen-person.webp" in html and "/static/img/rafik-listen.jpg" in html   # falls back to the full picture
     assert "/static/avatar-motion.js" in html
     js = (STATIC / "avatar-motion.js").read_text(encoding="utf-8")
     assert "prefers-reduced-motion" in js and "speaking" in js
+    assert "mozCaptureStream" not in js.replace("not Firefox's mozCaptureStream", "")   # Firefox's version mutes the voice
+    assert "createMediaElementSource" not in js                                      # never reroute the voice itself
