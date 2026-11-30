@@ -75,7 +75,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     <!-- TALK -->
     <section class="view" id="v-talk">
-      <div class="stage" id="stage"><img src="/static/img/rafik-listen.jpg" alt="" decoding="async"><div class="glow"></div></div>
+      <div class="stage" id="stage"><div class="face"><div class="sway"><div class="breath"><img src="/static/img/rafik-listen.jpg" alt="" decoding="async"><img class="lid" src="/static/img/rafik-listen-blink.png" alt=""><img class="mouth m1" src="/static/img/rafik-listen-talk1.png" alt=""><img class="mouth m2" src="/static/img/rafik-listen-talk2.png" alt=""></div></div></div><div class="glow"></div></div>
       <div class="talk-top">
         <button class="iconbtn" id="talkBack" aria-label="End and go back" data-icon="back"></button>
         <button class="iconbtn" id="muteBtn" aria-label="Sound on or off" data-icon="speaker"></button>
@@ -185,5 +185,6 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 </script>
+<script src="/static/avatar-motion.js" defer></script>
 </body>
 </html>
