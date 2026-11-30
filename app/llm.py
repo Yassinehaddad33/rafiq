@@ -21,7 +21,7 @@ def available() -> bool:
 
 
 def provider() -> str:
-    return "gemini" if config.LLM_PROVIDER == "gemini" else "anthropic"
+    return config.LLM_PROVIDER or "anthropic"
 
 
 def model_name() -> str:
@@ -32,7 +32,7 @@ def model_name() -> str:
 # Gemini (REST, no extra dependency)
 # --------------------------------------------------------------------------
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"]
+GEMINI_FALLBACK_MODELS = ["gemini-3.8-flash", "gemini-flash-latest"]
 GEMINI_BUSY = (429, 500, 502, 503, 504)
 _gemini_model: str | None = None
 
@@ -56,11 +56,12 @@ def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool 
     import httpx
     contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": _gemini_parts(m["content"])}
                 for m in messages]
-    gen = {"maxOutputTokens": max(max_tokens, 256) * 4, "temperature": 0.3 if json_mode else 0.9,
+    gen = {"maxOutputTokens": max(max_tokens, 256), "temperature": 0.3 if json_mode else 0.9,
            "thinkingConfig": {"thinkingLevel": "minimal"}}  # Gemini 3 rejects thinkingBudget 0
     if json_mode:
         gen["responseMimeType"] = "application/json"
-    body = {"system_instruction": {"parts": [{"text": system}]}, "contents": contents, "generationConfig": gen}
+    # REST JSON uses lowerCamelCase (systemInstruction); snake_case can be rejected as an unknown field.
+    body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents, "generationConfig": gen}
     # When Google is busy (503/429) or a model is retired (404), try the next model, so a
     # call is never left without a reply; at most 3 tries, short timeouts (serverless limit).
     first = _gemini_model or config.GEMINI_MODEL
@@ -89,6 +90,9 @@ def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool 
             cand = r.json()["candidates"][0]
             if cand.get("finishReason") in ("SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST"):
                 return None
+            if cand.get("finishReason") == "MAX_TOKENS":
+                log.warning("Gemini %s exhausted its output token limit", model)
+                return None
             return "".join(p.get("text", "") for p in cand["content"]["parts"]).strip() or None
         except (KeyError, IndexError, ValueError):
             return None
@@ -101,10 +105,39 @@ def _schema_hint(schema: dict) -> str:
 
 
 def _valid(obj, schema: dict) -> bool:
-    if schema.get("type") == "object":
-        if not isinstance(obj, dict):
+    """Validate the subset of JSON Schema used by this app before consuming model output."""
+    expected = schema.get("type")
+    if isinstance(expected, list):
+        if not any(_valid(obj, {**schema, "type": t}) for t in expected):
             return False
-        return all(k in obj for k in schema.get("required", []))
+    elif expected == "object":
+        if not isinstance(obj, dict) or not all(k in obj for k in schema.get("required", [])):
+            return False
+        props = schema.get("properties", {})
+        if schema.get("additionalProperties") is False and any(k not in props for k in obj):
+            return False
+        return all(k not in props or _valid(v, props[k]) for k, v in obj.items())
+    elif expected == "array":
+        if not isinstance(obj, list):
+            return False
+        item_schema = schema.get("items")
+        return item_schema is None or all(_valid(v, item_schema) for v in obj)
+    elif expected == "string":
+        if not isinstance(obj, str):
+            return False
+    elif expected == "integer":
+        if isinstance(obj, bool) or not isinstance(obj, int):
+            return False
+    elif expected == "number":
+        if isinstance(obj, bool) or not isinstance(obj, (int, float)):
+            return False
+    elif expected == "boolean":
+        if not isinstance(obj, bool):
+            return False
+    elif expected == "null" and obj is not None:
+        return False
+    if "enum" in schema and obj not in schema["enum"]:
+        return False
     return True
 
 
