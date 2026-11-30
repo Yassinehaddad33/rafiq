@@ -324,9 +324,11 @@ def lips_of(v):
     m = ((lip | hole) * zone).astype(np.float32)
     m = (blur(m, 2.0) > 0.35).astype(np.float32)                # fill small gaps, smooth the outline
     m = (blur(m, 3.0) > 0.5).astype(np.float32)
+    m = (blur(m, 6) > 0.08).astype(np.float32)                    # close the outline around teeth and mouth...
     im = Image.fromarray((m * 255).astype(np.uint8)).copy()
-    ImageDraw.floodfill(im, (0, 0), 128)                          # fill holes (the shine on the lips)
+    ImageDraw.floodfill(im, (0, 0), 128)                          # ...fill everything inside it...
     m = (np.asarray(im) != 128).astype(np.float32)
+    m = (blur(m, 6) > 0.92).astype(np.float32)                    # ...and shrink back to the lips' edge
     return blur((blur(m, 1.5) > 0.12).astype(np.float32), 1.2)  # 1-2 px margin, soft edge
 
 
@@ -337,7 +339,7 @@ CHEEK = [(700, 500), (684, 548), (652, 584), (606, 598), (572, 580), (540, 560),
 def beard_strands(style):
     """Hair density and the drawn hairs (RGBA), before any mouth opening is cut."""
     full = style == "full"
-    grow = 9 if full else 3
+    grow = 3 if full else 1
     outer = [(x + (x - 490) * grow / 300, y + grow * (0.5 + 0.5 * (y > 700))) for x, y in JAW]
     region = poly(outer + CHEEK, 14 if full else 16)
     face_in = poly(JAW + [(700, 470), (296, 470)], 3)                 # inside the face outline

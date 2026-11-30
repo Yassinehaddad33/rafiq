@@ -14,7 +14,7 @@ const Studio = (() => {
   const HAIR = [["natural", "Natural", "linear-gradient(135deg,#2a1d16,#4a3427)"], ["salt", "Salt & pepper", "repeating-linear-gradient(60deg,#2b2420 0 4px,#b9b4ad 4px 7px)"], ["silver", "Silver", "linear-gradient(135deg,#d9d6d0,#8f8b85)"]];
   const EXPR = [
     ["Happy", []], ["Smiling", ["mouth-rest"]], ["Talking", ["mouth-a"]], ["Surprised", ["listen-brows", "mouth-o"]],
-    ["Thinking", ["listen-look-up", "mouth-mbp"]], ["Listening", ["listen-look-right", "mouth-rest"]], ["Wink", ["wink", "mouth-e"]], ["Laughing", ["listen-blink", "mouth-e"]],
+    ["Thinking", ["listen-look-up", "mouth-mbp"]], ["Listening", ["listen-look-right", "mouth-rest"]],
   ];
   const BUST = [170, 250, 635, 774], HEAD = [230, 20, 610, 740], FACE = [250, 170, 550, 670];
   let root, draft, saved, tab = "clothes", pid = null, open = false, raf = 0, rig = null, renderGen = 0, hold = null;
