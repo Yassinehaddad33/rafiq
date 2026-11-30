@@ -4,6 +4,7 @@ The key stays on the server: the browser asks /api/tts for audio and Twilio
 plays /voice/<id>.mp3. If the key is missing or ElevenLabs fails, callers fall
 back to the browser's speech synthesis or Twilio <Say>.
 """
+import base64
 import hashlib
 import re
 import threading
@@ -26,6 +27,8 @@ _budget = {"day": "", "used": 0}
 LANG_CODES = {"en": "en", "fr": "fr", "ar": "ar"}
 
 _cache: "OrderedDict[str, bytes]" = OrderedDict()
+# When each character is spoken (from ElevenLabs' with-timestamps endpoint), so the face can mouth it.
+_align: "OrderedDict[str, dict]" = OrderedDict()
 # ElevenLabs refuses too many requests at once (2 on the free plan): queue them here.
 _slots = threading.BoundedSemaphore(2)
 _lock = threading.Lock()
@@ -66,8 +69,27 @@ def cached(key: str) -> bytes | None:
         return _cache.get(key)
 
 
-def synth(text: str, lang: str = "en") -> tuple[str, bytes] | None:
-    """Return (key, mp3 bytes), or None if ElevenLabs is off or failed."""
+def alignment(key: str) -> dict | None:
+    """{"chars": str, "start": [ms], "end": [ms]} for audio made with timed=True, else None."""
+    with _lock:
+        return _align.get(key)
+
+
+def _parse_alignment(a) -> dict | None:
+    try:
+        chars = a["characters"]
+        start = [round(t * 1000) for t in a["character_start_times_seconds"]]
+        end = [round(t * 1000) for t in a["character_end_times_seconds"]]
+        if len(chars) == len(start) == len(end) and chars:
+            return {"chars": "".join(chars), "start": start, "end": end}
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes] | None:
+    """Return (key, mp3 bytes), or None if ElevenLabs is off or failed.
+    timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key)."""
     text = spoken((text or "").strip(), lang)
     if not text or not enabled():
         return None
@@ -87,14 +109,19 @@ def synth(text: str, lang: str = "en") -> tuple[str, bytes] | None:
         body["language_code"] = LANG_CODES[lang]
     r = None
     for attempt in range(4):
+        path = "/with-timestamps" if timed else ""
         try:
             with _slots:
-                r = httpx.post(f"{API}/text-to-speech/{config.ELEVENLABS_VOICE_ID}?output_format={FORMATS[_fmt['i']]}",
-                               headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "audio/mpeg"},
+                r = httpx.post(f"{API}/text-to-speech/{config.ELEVENLABS_VOICE_ID}{path}?output_format={FORMATS[_fmt['i']]}",
+                               headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
                                json=body, timeout=30)
         except httpx.HTTPError as e:
             _mark(None, f"network: {type(e).__name__}")  # a network blip does not disable the voice
             r = None
+        # timings not available here: carry on with plain audio
+        if timed and r is not None and r.status_code in (404, 405, 422):
+            timed = False
+            continue
         # this plan can't have the 192 kbps format: use the next best one
         if r is not None and r.status_code in (400, 401, 403) and "format" in r.text.lower() and _fmt["i"] < len(FORMATS) - 1:
             _fmt["i"] += 1
@@ -111,12 +138,24 @@ def synth(text: str, lang: str = "en") -> tuple[str, bytes] | None:
         if r.status_code in (401, 402, 403) or "quota" in detail:
             _mark(False, f"HTTP {r.status_code} {detail}")
         return None
+    audio, align = r.content, None
+    if timed:
+        try:
+            data = r.json()
+            audio = base64.b64decode(data["audio_base64"])
+            align = _parse_alignment(data.get("alignment") or data.get("normalized_alignment") or {})
+        except (ValueError, KeyError, TypeError):
+            return None
     _mark(True, "ok")
     with _lock:
-        _cache[k] = r.content
+        _cache[k] = audio
         while len(_cache) > MAX_CACHE:
             _cache.popitem(last=False)
-    return k, r.content
+        if align:
+            _align[k] = align
+            while len(_align) > MAX_CACHE:
+                _align.popitem(last=False)
+    return k, audio
 
 
 STT_LANG = {"en": "eng", "fr": "fra", "ar": "ara"}
@@ -185,6 +224,7 @@ def reset():
     _stt.update(ok=None, detail="not used yet", day="", count=0)
     with _lock:
         _cache.clear()
+        _align.clear()
 
 
 if __name__ == "__main__":

@@ -153,3 +153,41 @@ def test_speech_to_text_hiccup_is_retryable(client, monkeypatch):
     monkeypatch.setattr(voice.httpx, "post", lambda url, **k: httpx.Response(502, request=httpx.Request("POST", url)))
     r = client.post("/api/stt", files={"audio": ("turn.webm", b"\x1a" * 2000, "audio/webm")}, headers=AMIRA)
     assert r.status_code == 502   # the page tries again instead of giving up on ElevenLabs
+
+
+def test_tts_with_timing_returns_audio_and_letter_times(client, monkeypatch):
+    """The face mouths each sound: ElevenLabs' with-timestamps endpoint gives when each character is spoken."""
+    import base64
+    import json as _json
+    from app import config, voice
+    monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "sk_test")
+    voice.reset()
+    calls = []
+
+    def post(url, headers=None, json=None, timeout=None):
+        calls.append(url)
+        body = {"audio_base64": base64.b64encode(b"ID3timed").decode(),
+                "alignment": {"characters": list("Hi"), "character_start_times_seconds": [0.0, 0.12],
+                              "character_end_times_seconds": [0.12, 0.3]}}
+        return httpx.Response(200, content=_json.dumps(body).encode(), request=httpx.Request("POST", url))
+    monkeypatch.setattr(voice.httpx, "post", post)
+    r = client.post("/api/tts", json={"text": "Hi", "lang": "en", "timing": True}, headers=AMIRA)
+    assert r.status_code == 200
+    out = r.json()
+    assert base64.b64decode(out["audio"]) == b"ID3timed"
+    assert out["alignment"] == {"chars": "Hi", "start": [0, 120], "end": [120, 300]}
+    assert "/with-timestamps" in calls[0]
+
+
+def test_tts_timing_unavailable_still_speaks(client, monkeypatch):
+    from app import config, voice
+    monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "sk_test")
+    voice.reset()
+
+    def post(url, headers=None, json=None, timeout=None):
+        if "/with-timestamps" in url:
+            return httpx.Response(422, content=b'{"detail":"nope"}', request=httpx.Request("POST", url))
+        return httpx.Response(200, content=b"ID3plain", request=httpx.Request("POST", url))
+    monkeypatch.setattr(voice.httpx, "post", post)
+    out = client.post("/api/tts", json={"text": "Hello", "timing": True}, headers=AMIRA).json()
+    assert out["alignment"] is None and out["audio"]

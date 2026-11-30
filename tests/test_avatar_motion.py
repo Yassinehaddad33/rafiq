@@ -26,8 +26,9 @@ def _jpeg_size(data):
 def test_overlays_match_the_picture_and_are_loaded():
     html = (STATIC / "patient.html").read_text(encoding="utf-8")
     base = _jpeg_size((STATIC / "img" / "rafik-listen.jpg").read_bytes())
-    overlays = ("blink", "brows", "look-left", "look-right", "look-up", "mouth-wide", "talk1", "talk2", "talk3")
-    for name in (f"rafik-listen-{o}.png" for o in overlays):
+    overlays = [f"rafik-listen-{o}.png" for o in ("blink", "brows", "look-left", "look-right", "look-up")]
+    overlays += [f"rafik-mouth-{v}.png" for v in ("rest", "cons", "e", "a", "o", "u", "fv", "mbp")]   # one per sound group
+    for name in overlays:
         assert f"/static/img/{name}" in html, name
         size, colour = _png_size((STATIC / "img" / name).read_bytes())
         assert size == base and colour == 6, name   # same size with alpha, so object-fit keeps them aligned

@@ -295,8 +295,14 @@ async function fetchVoice(text) {
   if (!EL_VOICE) return null;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const r = await fetch("/api/tts", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: LANG }) });
-      if (r.ok) return await r.blob();
+      const r = await fetch("/api/tts", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: LANG, timing: true }) });
+      if (r.ok) {
+        // audio plus when each character is spoken, so the face can mouth the sounds
+        const j = await r.json(), bin = atob(j.audio), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: "audio/mpeg" }); blob.align = j.alignment || null;
+        return blob;
+      }
       if (r.status === 503 || r.status === 404) { EL_VOICE = false; console.warn("[rafik] ElevenLabs voice unavailable:", await r.text()); return null; }
     } catch (e) { }
     await new Promise(ok => setTimeout(ok, 600));
@@ -317,7 +323,7 @@ function speak(sentences, ended, perSentence) {
 }
 function finishSpeech(gen) {
   if (gen !== GEN) return;
-  speaking = false; $("#stage").classList.remove("speaking"); onDone && onDone();
+  speaking = false; window.RAFIK_SPEECH = null; $("#stage").classList.remove("speaking"); onDone && onDone();
 }
 function playVoice(blob, sentences, gen) {
   // where each sentence starts, as a share of the whole text, to reveal it on time
@@ -327,6 +333,7 @@ function playVoice(blob, sentences, gen) {
   const reveal = upto => { while (shown < sentences.length && starts[shown] <= upto) { shown++; onSentence && onSentence(); } };
   if (PLAYER._url) URL.revokeObjectURL(PLAYER._url);
   AUDIO = PLAYER; PLAYER._url = URL.createObjectURL(blob); PLAYER.src = PLAYER._url;
+  window.RAFIK_SPEECH = { align: blob.align, text: sentences.join(" "), player: true };   // for the face's lip-sync
   AUDIO.ontimeupdate = () => { if (gen === GEN && AUDIO && AUDIO.duration) reveal(AUDIO.currentTime / AUDIO.duration + .02); };
   AUDIO.onended = () => { reveal(1); finishSpeech(gen); };
   // some phones never fire "ended": don't let the call get stuck waiting for it
@@ -359,13 +366,17 @@ function browserSay(text, next) {
   const u = new SpeechSynthesisUtterance(text); u.lang = LANG === "fr" ? "fr-FR" : "en-US";
   const v = pickVoice(); if (v) u.voice = v; else u.pitch = .8;   // no male voice installed: lower the pitch
   u.rate = .92;
+  // the browser voice gives no timings: the face estimates them, re-synced at each word
+  const sp = window.RAFIK_SPEECH = { text, est: true, at: 0, from: 0 };
+  u.onstart = () => { sp.at = performance.now(); };
+  u.onboundary = e => { sp.from = e.charIndex; sp.at = performance.now(); };
   let done = false; const once = () => { if (!done) { done = true; next(); } };
   u.onend = u.onerror = once;
   setTimeout(once, 4000 + text.length * 110);   // Chrome sometimes never fires "end"
   speechSynthesis.speak(u);
 }
 function stopSpeech() {
-  GEN++; speaking = false;
+  GEN++; speaking = false; window.RAFIK_SPEECH = null;
   if (AUDIO) { try { AUDIO.pause(); AUDIO.ontimeupdate = AUDIO.onended = AUDIO.onerror = AUDIO.onloadedmetadata = null; } catch (e) { } AUDIO = null; }
   try { speechSynthesis.cancel(); } catch (e) { }
   $("#stage").classList.remove("speaking");

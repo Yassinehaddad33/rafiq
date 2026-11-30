@@ -518,6 +518,7 @@ async def stt(who: dict = Depends(actor), audio: UploadFile = File(...), lang: s
 class TtsBody(BaseModel):
     text: str
     lang: str = "en"
+    timing: bool = False     # also return when each character is spoken (for the face's lip-sync)
 
 
 @app.post("/api/tts")
@@ -525,9 +526,11 @@ async def tts(body: TtsBody, who: dict = Depends(actor)):
     """Rafik's ElevenLabs voice for one sentence. 503 means: use the browser voice."""
     if len(body.text) > 2000:
         raise HTTPException(400, "text too long")
-    out = await asyncio.to_thread(voice.synth, body.text, body.lang)
+    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing)
     if not out:
         raise HTTPException(503, voice.status())
+    if body.timing:
+        return {"audio": base64.b64encode(out[1]).decode(), "alignment": voice.alignment(out[0])}
     return Response(out[1], media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
 
