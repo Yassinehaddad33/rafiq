@@ -19,7 +19,7 @@ log = logging.getLogger("rafik.telephony")
 router = APIRouter(prefix="/twilio", tags=["twilio"])
 
 VOICES = {"en": os.environ.get("TWILIO_VOICE_EN", "Polly.Joanna"), "fr": os.environ.get("TWILIO_VOICE_FR", "Polly.Lea")}
-SPEECH_LANG = {"en": "en-US", "fr": "fr-FR"}
+SPEECH_LANG = {"en": "en-US", "fr": "fr-FR", "ar": "ar-TN"}
 
 
 def place_call(call: dict, phone: str) -> str | None:

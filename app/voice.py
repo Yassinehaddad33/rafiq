@@ -59,8 +59,12 @@ def spoken(text: str, lang: str = "en") -> str:
     return _NAME.sub(config.RAFIK_SPOKEN_NAME, text)
 
 
+def voice_for(lang: str) -> str:
+    return config.ELEVENLABS_VOICE_ID_AR if lang == "ar" else config.ELEVENLABS_VOICE_ID
+
+
 def key_for(text: str, lang: str) -> str:
-    raw = f"{config.ELEVENLABS_VOICE_ID}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
+    raw = f"{voice_for(lang)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -112,7 +116,7 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
         path = "/with-timestamps" if timed else ""
         try:
             with _slots:
-                r = httpx.post(f"{API}/text-to-speech/{config.ELEVENLABS_VOICE_ID}{path}?output_format={FORMATS[_fmt['i']]}",
+                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang)}{path}?output_format={FORMATS[_fmt['i']]}",
                                headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
                                json=body, timeout=30)
         except httpx.HTTPError as e:

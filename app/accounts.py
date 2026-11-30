@@ -44,7 +44,7 @@ def new_invite_code() -> str:
 
 
 def create(email: str, password: str, role: str, name: str, age: int | None = None, city: str | None = None,
-           language: str = "en") -> dict:
+           language: str = "ar") -> dict:
     email, name = (email or "").strip().lower(), (name or "").strip()
     if not EMAIL_RE.match(email) or len(email) > 254:
         raise AccountError("Please enter a valid email address.")

@@ -64,10 +64,11 @@
   const put = (chars, v) => { for (const c of chars) V[c] = v; };
   put("aàâäáã", "a"); put("eéèêëiîïíyÿ", "e"); put("oôöó", "o"); put("uùûüúw", "u");
   put("mbp", "mbp"); put("fv", "fv");
-  put("اآأإىةع", "a"); put("ي", "e"); put("و", "u"); put("بم", "mbp"); put("ف", "fv");
+  put("اآأإىةعحهء", "a"); put("يئ", "e"); put("وؤ", "u"); put("بم", "mbp"); put("ف", "fv"); put("شج", "u");
   const visemeAt = (text, i) => {
     const c = (text[i] || " ").toLowerCase(), n = (text[i + 1] || "").toLowerCase(), p = (text[i - 1] || "").toLowerCase();
-    if (/[\s.,;:!?¿¡"'«»()\-–—…،؟]/.test(c)) return "rest";
+    if (/[\u064B-\u0652\u0640]/.test(c)) return i > 0 ? visemeAt(text, i - 1) : "rest";   // Arabic vowel marks, tatweel: keep the letter's shape
+    if (/[\s.,;:!?¿¡"'«»()\-–—…،؟؛]/.test(c)) return "rest";
     if (c === "o" && n === "u" || c === "u" && p === "o") return "u";            // ou
     if ((c === "a" || c === "e") && n === "u" || c === "u" && (p === "a" || p === "e")) return "o";   // au, eau
     if (c === "h" && /[cs]/.test(p)) return "u";                                     // ch, sh: rounded lips

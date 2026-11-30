@@ -200,9 +200,14 @@ def match_site(text: str, sites: list[str]) -> str | None:
 GLU_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mg ?/ ?dl|mg|g ?/ ?l|grammes?|mmol(?: ?/ ?l)?)?", re.I)
 
 
+AR_UNITS = [("ميليمول", "mmol"), ("ملمول", "mmol"), ("ميليغرام", "mg"), ("ملغ", "mg"), ("غرام", "g/l")]
+
+
 def parse_glucose(text: str) -> dict:
     """Find a glucose reading and its unit. Values are converted to mg/dL."""
-    n = normalize(text)
+    n = normalize(text).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789."))
+    for ar, lat in AR_UNITS:  # Derja unit words, millis first since they contain the shorter ones
+        n = n.replace(ar, lat)
     m = GLU_RE.search(n)
     if not m:
         return {"found": False}
@@ -265,13 +270,29 @@ def meal_totals(items: list[dict]) -> tuple[dict, list[dict]]:
     return {k: round(v, 1) for k, v in tot.items()}, resolved
 
 
+# Meal findings in Derja (Arabic script), same values and rule IDs as the English ones.
+AR_MEAL = {
+    ("MEAL-CARB-01", "over"): "تقريب {c:.0f} غرام نشويات، أكثر من {t} غرام في الماكلة اللي كتبهولك الطبيب.",
+    ("MEAL-CARB-01", "ok"): "تقريب {c:.0f} غرام نشويات، في حدود {t} غرام في الماكلة اللي كتبهولك الطبيب.",
+    ("MEAL-SODIUM-01", "over"): "تقريب {s:.0f} ميليغرام ملح (صوديوم)، يعني {pct:.0f}% من الحدّ اليومي اللي كتبهولك الطبيب ({t} ميليغرام).",
+    ("MEAL-SODIUM-01", "ok"): "تقريب {s:.0f} ميليغرام ملح (صوديوم)، يعني {pct:.0f}% من الحدّ اليومي اللي كتبهولك الطبيب ({t} ميليغرام).",
+    ("MEAL-PROTEIN-01", "under"): "تقريب {p:.0f} غرام بروتين؛ البرنامج متاعك يحبّ تقريب {s:.0f} غرام في الماكلة ({t} غرام في النهار).",
+    ("MEAL-PROTEIN-01", "ok"): "تقريب {p:.0f} غرام بروتين؛ البرنامج متاعك يحبّ تقريب {s:.0f} غرام في الماكلة ({t} غرام في النهار).",
+    ("MEAL-QUAL-SUGARDRINK", "over"): "فما مشروب فيه السكر؛ الماء ولا مشروب بلا سكر يجي خير مع البرنامج متاعك.",
+    ("MEAL-QUAL-VEG", "suggest"): "ما لقيتش خضرة؛ كي تزيد سلاطة ولا خضرة طايبة عادة باهية.",
+    ("MEAL-QUAL-REFINED", "over"): "زوز ماكلات فيهم نشا مع بعضهم (كيما الكسكسي والخبز) يطلّعو النشويات بالفيسع.",
+    ("MEAL-CONF-01", "check"): "ثبّت في الماكلات اللي عليهم «ثبّت» قبل ما تعتمد على النتيجة هاذي.",
+}
+
+
 def evaluate_meal(items: list[dict], plan: dict, lang: str = "en") -> dict:
     diet = plan.get("diet") or {}
     totals, resolved = meal_totals(items)
     findings = []
 
     def add(rule_id, level, en, fr, **vals):
-        findings.append({"rule_id": rule_id, "level": level, "message": (fr if lang == "fr" else en).format(**vals)})
+        tpl = AR_MEAL.get((rule_id, level), en) if lang == "ar" else fr if lang == "fr" else en
+        findings.append({"rule_id": rule_id, "level": level, "message": tpl.format(**vals)})
 
     carb_t = diet.get("carbs_g_per_meal")
     if carb_t:

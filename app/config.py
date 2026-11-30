@@ -54,6 +54,8 @@ SCHEDULER_TICK_SECONDS = int(os.environ.get("RAFIK_TICK", "20"))
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 # Default: "Brian", a premade deep, calm and comforting male voice.
 ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "nPczCjzI2devNBz1zQrb")
+# Optional: another ElevenLabs voice for Derja (pick one with scripts/voice_audition.py --derja). Empty = same voice.
+ELEVENLABS_VOICE_ID_AR = os.environ.get("ELEVENLABS_VOICE_ID_AR", "").strip() or ELEVENLABS_VOICE_ID
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 # How text-to-speech should spell Rafik's name so it is said "ra-FEEK" (stress on the
 # second syllable) and not "RAA-fik". Only the spoken audio changes, never the text shown.

@@ -55,23 +55,46 @@ def _to_mg_dl(value: float, unit: str) -> float | None:
     return None
 
 
+LAB_T = {
+    "en": {"hba1c_what": "HbA1c reflects your average blood sugar over about the last 3 months.",
+           "hba1c_target": "{what} Yours is {value}%. The target {doctor} set for you is below {target}%, so this value is {verdict} your target.",
+           "hba1c_none": "{what} Yours is {value}%. Your doctor has not set a personal target in RAFIK yet.",
+           "fpg": "Fasting blood sugar: {value} {unit} (about {mg} mg/dL). Your doctor's range before meals is {lo} to {hi} mg/dL, so this value is {verdict} that range.",
+           "fpg_none": "Fasting blood sugar: {value} {unit}. Your doctor has not set a range in RAFIK.",
+           "other": "{name}: {value} {unit}. RAFIK doesn't explain this test; ask {doctor} about it.",
+           "above": "above", "below": "below", "within": "within", "doctor": "your doctor",
+           "closing": "Only {doctor} can say what these results mean for your treatment. I've added this report to the notes "
+                      "for your next visit so you can talk about it together."},
+    # Derja (Arabic script): same values, rule IDs and verdicts. Needs native-speaker and clinical review.
+    "ar": {"hba1c_what": "الـ HbA1c يورّي المعدّل متاع السكر في الدم في الثلاثة شهور اللي فاتو تقريب.",
+           "hba1c_target": "{what} متاعك {value}%. الهدف اللي حطّهولك {doctor} هو تحت {target}%، ماللا القيمة هاذي {verdict} الهدف متاعك.",
+           "hba1c_none": "{what} متاعك {value}%. الطبيب متاعك مازال ما حطّش هدف شخصي في رفيق.",
+           "fpg": "السكر على الريق: {value} {unit} (تقريب {mg} mg/dL). الحدود اللي حطّها الطبيب متاعك قبل الماكلة من {lo} لـ {hi} mg/dL، ماللا القيمة هاذي {verdict} الحدود هاذي.",
+           "fpg_none": "السكر على الريق: {value} {unit}. الطبيب متاعك ما حطّش حدود في رفيق.",
+           "other": "{name}: {value} {unit}. رفيق ما يفسّرش التحليل هذا؛ اسأل عليه {doctor}.",
+           "above": "فوق", "below": "تحت", "within": "في حدود", "doctor": "الطبيب متاعك",
+           "closing": "كان {doctor} برك اللي ينجم يقول شنوّة معنى النتايج هاذي للعلاج متاعك. زدت التحليل هذا في الملاحظات "
+                      "متاع الزيارة الجاية باش تحكيو عليه مع بعضكم."},
+}
+
+
 def explain(values: list[dict], plan: dict, lang: str = "en") -> list[dict]:
+    L = LAB_T.get(lang, LAB_T["en"])
     t = plan.get("targets") or {}
-    doctor = plan.get("prescriber") or "your doctor"
+    doctor = plan.get("prescriber") or L["doctor"]
     out = []
     for v in values:
         k = _kind(v["name"])
         item = {**v, "kind": k, "rule_ids": [], "level": "info"}
         if k == "hba1c" and "%" in v["unit"]:
             target = t.get("hba1c_percent")
-            what = "HbA1c reflects your average blood sugar over about the last 3 months."
             if target:
                 above = v["value"] > target
                 item["level"] = "above" if above else "within"
-                item["text"] = (f"{what} Yours is {v['value']}%. The target {doctor} set for you is below {target}%, "
-                                f"so this value is {'above' if above else 'within'} your target.")
+                item["text"] = L["hba1c_target"].format(what=L["hba1c_what"], value=v["value"], doctor=doctor, target=target,
+                                                        verdict=L[item["level"]])
             else:
-                item["text"] = f"{what} Yours is {v['value']}%. Your doctor has not set a personal target in RAFIK yet."
+                item["text"] = L["hba1c_none"].format(what=L["hba1c_what"], value=v["value"])
             item["rule_ids"] = ["LAB-HBA1C-01"]
         elif k == "fpg":
             mg = _to_mg_dl(v["value"], v["unit"])
@@ -79,13 +102,12 @@ def explain(values: list[dict], plan: dict, lang: str = "en") -> list[dict]:
             if mg is not None and rng:
                 lo, hi = rng
                 item["level"] = "above" if mg > hi else "below" if mg < lo else "within"
-                item["text"] = (f"Fasting blood sugar: {v['value']} {v['unit']} (about {round(mg)} mg/dL). Your doctor's range "
-                                f"before meals is {lo} to {hi} mg/dL, so this value is {item['level'] if item['level'] != 'within' else 'within'} that range.")
+                item["text"] = L["fpg"].format(value=v["value"], unit=v["unit"], mg=round(mg), lo=lo, hi=hi, verdict=L[item["level"]])
             else:
-                item["text"] = f"Fasting blood sugar: {v['value']} {v['unit']}. Your doctor has not set a range in RAFIK."
+                item["text"] = L["fpg_none"].format(value=v["value"], unit=v["unit"])
             item["rule_ids"] = ["LAB-FPG-01"]
         else:
-            item["text"] = f"{v['name']}: {v['value']} {v['unit']}. RAFIK doesn't explain this test; ask {doctor} about it."
+            item["text"] = L["other"].format(name=v["name"], value=v["value"], unit=v["unit"], doctor=doctor)
             item["rule_ids"] = ["LAB-OTHER-01"]
         out.append(item)
     return out
@@ -100,9 +122,8 @@ def analyze(patient: dict, image: bytes | None, media_type: str = "image/jpeg") 
     if data is None:
         data = SIMULATED
     items = explain(data["values"], patient.get("plan") or {}, patient.get("language") or "en")
-    doctor = (patient.get("plan") or {}).get("prescriber") or "your doctor"
-    closing = (f"Only {doctor} can say what these results mean for your treatment. I've added this report to the notes "
-               f"for your next visit so you can talk about it together.")
+    L = LAB_T.get(patient.get("language") or "en", LAB_T["en"])
+    closing = L["closing"].format(doctor=(patient.get("plan") or {}).get("prescriber") or L["doctor"])
     db.add_event(patient["id"], "note", {"kind": "lab_report", "text": "Lab report uploaded: " +
                                          ", ".join(f"{i['name']} {i['value']} {i['unit']}" for i in items),
                                          "values": items, "simulated": simulated}, source="app", simulated=simulated)

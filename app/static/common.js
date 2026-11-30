@@ -23,15 +23,18 @@ function signOut() { localStorage.removeItem("rafik_token"); sessionStorage.remo
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+// Pages that load i18n.js get their interface text translated (see tr there); others stay as written.
+const T = s => (typeof tr === "function" ? tr(s) : s);
+const T_ATTR = ["title", "placeholder", "aria-label", "alt"];
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "html") el.innerHTML = v;
-    else if (v !== false && v != null) el.setAttribute(k, v);
+    else if (v !== false && v != null) el.setAttribute(k, T_ATTR.includes(k) ? T(v) : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(kid));
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(T(kid)));
   return el;
 }
 const fmtTime = iso => new Date(iso).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

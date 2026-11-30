@@ -1,6 +1,6 @@
 // Rafik mobile app (patient). Talks to the same API as before; every medical
 // sentence still comes from the server's rules and fixed safety scripts.
-let ME = null, P = null, FOODS = null, CALL = null, LANG = "en", MUTED = false;
+let ME = null, P = null, FOODS = null, CALL = null, LANG = "ar", MUTED = false;
 const AVATAR = "/static/img/rafik-avatar.jpg";
 const screen = $("#screen");
 
@@ -12,7 +12,7 @@ function hydrateIcons(root = document) {
     el.prepend(icon(el.dataset.icon, +(el.dataset.size || 22), +(el.dataset.sw || 1.8)));
   }
 }
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
+function toast(msg) { const t = $("#toast"); t.textContent = tr(msg); t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
 function sheet(content) {
   const b = $("#sheetBody"); b.innerHTML = ""; b.append(content); hydrateIcons(b);
   $("#sheet").classList.add("show"); $("#sheetBg").classList.add("show");
@@ -27,11 +27,11 @@ async function explainRule(id, e) {
   const pop = h("div", { class: "pop" }, h("b", {}, id), h("div", {}, r ? (r.rule || r.text || "") : ""), r && r.source_text ? h("div", { class: "muted", style: "margin-top:6px" }, "Source: " + r.source_text) : null);
   screen.append(pop); setTimeout(() => document.addEventListener("click", () => pop.parentNode && pop.parentNode.removeChild(pop), { once: true }), 0);
 }
-const fmtDate = d => new Date(d + "T12:00:00").toLocaleDateString(LANG === "fr" ? "fr-FR" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+const fmtDate = d => new Date(d + "T12:00:00").toLocaleDateString(LOCALE(), { weekday: "short", day: "numeric", month: "short" });
 function relDay(d) {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   const diff = Math.round((new Date(d + "T12:00:00") - today) / 86400000);
-  return diff === 0 ? "Today" : diff === 1 ? "Tomorrow" : diff > 1 && diff < 7 ? new Date(d + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long" }) : fmtDate(d);
+  return diff === 0 ? tr("Today") : diff === 1 ? tr("Tomorrow") : diff > 1 && diff < 7 ? new Date(d + "T12:00:00").toLocaleDateString(LOCALE(), { weekday: "long" }) : fmtDate(d);
 }
 const first = n => (n || "").split(" ")[0];
 
@@ -55,28 +55,30 @@ document.addEventListener("click", e => { const g = e.target.closest("[data-go]"
 // ---------- boot ----------
 async function init() {
   hydrateIcons();
-  for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
-    $("#brandList").append(h("li", {}, icon("checkCircle", 20), t));
+  translatePage();
   const tick = () => { const d = new Date(); $("#clock").textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
   tick(); setInterval(tick, 5000);
   ME = await api("/api/me");
   if (ME.role !== "patient") { location.href = "/dashboard"; return; }
   FOODS = (await api("/api/foods")).foods;
   await refresh();
+  for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
+    $("#brandList").append(h("li", {}, icon("checkCircle", 20), t));
   go("home");
   if (!P.consent_at) consentSheet();
   setInterval(pollRinging, 3000);
 }
 async function refresh() {
   P = await api(`/api/patients/${ME.id}`);
-  LANG = P.language || "en";
+  LANG = P.language || "ar";
+  if (LANG !== UI) { setUiLang(LANG); translatePage(); }   // the interface follows the language Rafik speaks (French keeps the English interface)
   const hr = new Date().getHours();
-  $("#greet1").textContent = `${hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"}, ${first(P.display_name)}!`;
-  $("#greet2").textContent = "How are you feeling today?";
+  $("#greet1").textContent = tr("{g}, {name}!", { g: tr(hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"), name: first(P.display_name) });
+  $("#greet2").textContent = tr("How are you feeling today?");
   const next = nextDose();
-  $("#tileMed").textContent = !P.today.length ? "Your doctor adds them" : next ? `${next.name} · ${next.time}` : "All done today";
+  $("#tileMed").textContent = !P.today.length ? tr("Your doctor adds them") : next ? `${next.name} · ${next.time}` : tr("All done today");
   const appt = (P.plan?.appointments || [])[0];
-  $("#tileAppt").textContent = appt ? `${relDay(appt.date)} · ${appt.time}` : "None planned";
+  $("#tileAppt").textContent = appt ? `${relDay(appt.date)} · ${appt.time}` : tr("None planned");
 }
 function doseState(m, t) {
   const st = (P.today_doses || {})[`${m.id}|${t}`];
@@ -95,20 +97,20 @@ function nextDose() {
 // ---------- consent & settings ----------
 function consentSheet() {
   sheet(h("div", {},
-    h("h2", {}, `Hello ${first(P.display_name)}, I'm Rafik`),
+    h("h2", {}, tr("Hello {name}, I'm Rafik", { name: first(P.display_name) })),
     h("p", {}, "I'll call you at your medicine times and a few times a day to see how you are. What you tell me, your meal photos and your readings are shared only with your care team, so they can see how your days really go."),
     h("p", {}, "I'm not a doctor and I never change your treatment. You can stop the calls at any time. Your data is protected under Tunisian Law No. 2004-63."),
     h("button", { class: "btn primary", onclick: async () => { await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: true } }); closeSheet(); await refresh(); toast("Thank you! Rafik is ready."); } }, icon("check"), "I agree, Rafik can call me")));
 }
 $("#openSettings").onclick = () => {
-  const seg = h("div", { class: "seg" }, ...[["en", "English"], ["fr", "Français"]].map(([k, l]) => h("button", { class: LANG === k ? "on" : "", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { language: k } }); await refresh(); toast(k === "fr" ? "Rafik parlera français" : "Rafik will speak English"); closeSheet(); } }, l)));
+  const seg = h("div", { class: "seg" }, ...[["ar", "تونسي"], ["fr", "Français"], ["en", "English"]].map(([k, l]) => h("button", { class: LANG === k ? "on" : "", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { language: k } }); setUiLang(k); location.reload(); } }, l)));
   const consentSw = h("span", { class: "switch" + (P.consent_at ? " on" : "") });
   sheet(h("div", {},
     h("h2", {}, "Settings"),
     h("div", { class: "muted" }, "Call language"), seg,
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Rafik can call me"), h("div", { class: "muted" }, "Consent to calls and sharing with my care team")),
       h("button", { onclick: async () => { const on = !P.consent_at; await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: on } }); await refresh(); consentSw.classList.toggle("on", !!P.consent_at); toast(on ? "Calls turned on" : "Calls stopped"); } }, consentSw)),
-    h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Plan"), h("div", { class: "muted" }, P.plan_status === "confirmed" ? `Confirmed by ${P.confirmed_by}` : "Not yet confirmed by your doctor"))),
+    h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Plan"), h("div", { class: "muted" }, P.plan_status === "confirmed" ? tr("Confirmed by {name}", { name: P.confirmed_by }) : "Not yet confirmed by your doctor"))),
     doctorBox,
     h("button", { class: "btn ghost", style: "margin-top:16px", onclick: signOut }, "Sign out")));
   drawDoctors(doctorBox);
@@ -126,7 +128,7 @@ async function drawDoctors(el) {
   const code = h("input", { placeholder: "Doctor's code, e.g. ABC123", maxlength: 12, "aria-label": "Doctor's code", style: "flex:1;min-width:0;min-height:48px;font-size:17px;padding:8px 12px;border-radius:12px;border:1.5px solid #ddd" });
   el.append(h("p", { class: "muted", style: "margin:8px 0" }, doctors.length ? "Add another doctor:" : "Ask your doctor for their code. Once linked, your doctor can read your conversations with Rafik and see your daily bilan. You can unlink at any time."),
     h("form", { style: "display:flex;gap:8px", onsubmit: async e => { e.preventDefault();
-      try { const d = await api("/api/links", { method: "POST", json: { code: code.value } }); toast(`Linked with ${d.display_name}`); drawDoctors(el); } catch (ex) { toast(ex.message); } } },
+      try { const d = await api("/api/links", { method: "POST", json: { code: code.value } }); toast(tr("Linked with {name}", { name: d.display_name })); drawDoctors(el); } catch (ex) { toast(ex.message); } } },
       code, h("button", { class: "btn primary", style: "width:auto;height:48px;padding:0 22px" }, "Link")));
 }
 
@@ -145,7 +147,7 @@ function ring(on) {
   beep(); ringTimer = setInterval(beep, 1800);
 }
 function showIncoming(c) {
-  CALL = c; CALL.snap = c.snapshot; $("#incomingWhy").textContent = "is calling you " + (KIND_LABEL[c.kind] || "");
+  CALL = c; CALL.snap = c.snapshot; $("#incomingWhy").textContent = tr("is calling you") + " " + tr(KIND_LABEL[c.kind] || "");
   $("#incoming").classList.add("show"); ring(true);
 }
 $("#declineBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); CALL = null; toast("Call declined"); refresh(); };
@@ -247,11 +249,11 @@ function renderMed(r) {
   const med = P.plan.medications.find(m => m.id === (r.med_id || CALL.med_id));
   const hr = CALL.slot ? +CALL.slot.slice(0, 2) : new Date().getHours(), part = hr < 12 ? "morning" : hr < 17 ? "afternoon" : "evening";
   const today = med ? P.today.find(t => t.id === med.id) : null;
-  $("#medTitle").textContent = r.ended ? "All done for now" : !med ? "Thank you, it's noted" : `It's time for your ${part} medication`;
-  $("#medDose").textContent = today ? `${today.name} · ${today.known ? today.dose + " " + today.unit : "no stage today"}` : "";
+  $("#medTitle").textContent = r.ended ? tr("All done for now") : !med ? tr("Thank you, it's noted") : tr("It's time for your {part} medication", { part: tr(part) });
+  $("#medDose").textContent = today ? `${today.name} · ${today.known ? today.dose + " " + today.unit : tr("no stage today")}` : "";
   $("#medDose").style.display = today && !r.ended ? "" : "none";
   const subs = { ask_taken: "Have you taken it?", ask_site: "Where did you inject it?", anything: "Anything else to tell Rafik?", chat: "Anything else to tell Rafik?" };
-  $("#medSub").textContent = r.ended ? "Thank you, take care." : (subs[r.step] || "");
+  $("#medSub").textContent = tr(r.ended ? "Thank you, take care." : (subs[r.step] || ""));
   const says = $("#medSays"); let i = 0;
   const reveal = () => { if (i < r.say.length) says.textContent = r.say.slice(0, ++i).join(" "); };
   says.style.animation = "none"; void says.offsetWidth; says.style.animation = "";
@@ -342,10 +344,11 @@ function playVoice(blob, sentences, gen) {
   AUDIO.play().catch(() => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); });
 }
 // Fallback only: a calm male browser voice, never a female one.
-const MALE = /\b(Andrew|Brian|Guy|Christopher|Eric|Roger|Davis|Steffan|Ryan|Thomas|David|Mark|Daniel|Henri|Paul|Remy|Rémy|Claude|Alain|Jean|Hamed|Male)\b/i;
+const MALE = /\b(Andrew|Brian|Guy|Christopher|Eric|Roger|Davis|Steffan|Ryan|Thomas|David|Mark|Daniel|Henri|Paul|Remy|Rémy|Claude|Alain|Jean|Hamed|Hedi|Naayf|Shakir|Male)\b/i;
+const SPEECH_LANG = { ar: "ar-TN", fr: "fr-FR", en: "en-US" };
 const FEMALE = /female|zira|hazel|susan|aria|jenny|michelle|denise|julie|hortense|sonia|libby|emma|ava|samantha|karen|moira|tessa|amelie|amélie|audrey|marie/i;
 function pickVoice() {
-  const want = LANG === "fr" ? "fr" : "en";
+  const want = LANG === "fr" || LANG === "ar" ? LANG : "en";
   const vs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(want) && !FEMALE.test(v.name));
   return vs.find(v => MALE.test(v.name) && /natural|online|neural/i.test(v.name)) || vs.find(v => MALE.test(v.name)) || null;
 }
@@ -363,7 +366,7 @@ function browserQueue(sentences, from, gen, alreadyShownFirst) {
 function browserSay(text, next) {
   // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"
   if (LANG !== "fr") text = text.replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
-  const u = new SpeechSynthesisUtterance(text); u.lang = LANG === "fr" ? "fr-FR" : "en-US";
+  const u = new SpeechSynthesisUtterance(text); u.lang = SPEECH_LANG[LANG] || "en-US";
   const v = pickVoice(); if (v) u.voice = v; else u.pitch = .8;   // no male voice installed: lower the pitch
   u.rate = .92;
   // the browser voice gives no timings: the face estimates them, re-synced at each word
@@ -431,7 +434,7 @@ function level() {
 }
 function showListening(on, text) {
   for (const id of ["#listenPill", "#medListen"]) { const el = $(id); if (el) el.classList.toggle("off", !on); }
-  if (text) { $("#listenTxt").textContent = text; const m = $("#medListenTxt"); if (m) m.textContent = text; }
+  if (text) { text = tr(text); $("#listenTxt").textContent = text; const m = $("#medListenTxt"); if (m) m.textContent = text; }
   $("#talkMic").classList.toggle("live", on);
 }
 
@@ -516,7 +519,7 @@ async function sttUpload(blob) {
 function startListening() {
   if (!SR) { micHint(); return; }
   if (listening || !CALL || CALL.ended || micPaused || speaking) return;
-  rec = new SR(); rec.lang = LANG === "fr" ? "fr-FR" : "en-US"; rec.interimResults = true;
+  rec = new SR(); rec.lang = SPEECH_LANG[LANG] || "en-US"; rec.interimResults = true;
   let fin = "", blocked = false;
   rec.onresult = ev => { let inter = ""; for (const x of ev.results) { if (x.isFinal) fin = x[0].transcript; else inter += x[0].transcript; } $("#typeIn").value = fin || inter; };
   rec.onerror = ev => { if (ev && /not-allowed|service-not-allowed/.test(ev.error)) { blocked = true; micHint(); } };
@@ -562,12 +565,12 @@ function renderCare() {
     const [cls, label] = doseState(m, t);
     medCard.append(h("div", { class: "medrow" },
       h("div", { class: "pillbox" + (m.is_insulin ? " inj" : "") }, icon(m.is_insulin ? "drop" : "pill", 30, 1.6)),
-      h("div", { style: "flex:1;min-width:0" }, h("h3", {}, m.name), h("div", { class: "muted" }, m.known ? `${m.dose} ${m.unit} · ${t}` : `No stage today · ${t}`),
-        m.taper ? h("div", { class: "muted" }, `Taper stage ${m.taper.stage_number} of ${m.taper.stage_count}, day ${m.taper.day_in_stage}`) : null,
+      h("div", { style: "flex:1;min-width:0" }, h("h3", {}, m.name), h("div", { class: "muted" }, m.known ? h("bdi", {}, `${m.dose} ${m.unit}`) : tr("No stage today"), ` · ${t}`),
+        m.taper ? h("div", { class: "muted" }, tr("Taper stage {a} of {b}, day {c}", { a: m.taper.stage_number, b: m.taper.stage_count, c: m.taper.day_in_stage })) : null,
         h("div", { class: "state " + cls }, cls === "done" ? icon("checkCircle", 18) : cls === "miss" ? icon("alert", 16) : icon("clock", 16), label))));
   }
   if (P.next_injection_site?.next) medCard.append(h("div", { class: "result ok", style: "margin-top:14px" }, "Next insulin site: ", h("b", {}, P.next_injection_site.next), " ", whyChip("INJ-ROT-01")));
-  body.append(h("div", { class: "lead" }, `Here's your day, ${first(P.display_name)}.`), medCard);
+  body.append(h("div", { class: "lead" }, tr("Here's your day, {name}.", { name: first(P.display_name) })), medCard);
   const appt = (P.plan.appointments || [])[0];
   if (appt) body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic blue big" }, icon("calendar", 28)),
     h("div", { style: "flex:1" }, h("h3", {}, "Next Appointment"), h("div", { class: "muted" }, `${relDay(appt.date)} · ${appt.time}`), h("div", { class: "muted" }, appt.with)))));
@@ -580,7 +583,7 @@ function renderCare() {
         const r = await api(`/api/patients/${ME.id}/glucose`, { method: "POST", json: { text: inp.value } });
         const lv = r.evaluation.level; inp.value = "";
         out.append(h("div", { class: "result " + (lv.startsWith("hypo") ? "bad" : lv === "high" ? "warn" : "ok") },
-          lv.startsWith("hypo") ? `Low reading. Your plan says: ${P.plan.glucose.hypo_action}. If you feel confused or unwell, call SAMU 190.` : lv === "high" ? "Above the alert level your doctor set. Your care team will see it." : "Saved. Thank you!", " ", ...r.evaluation.rule_ids.map(whyChip)));
+          lv.startsWith("hypo") ? tr("Low reading. Your plan says: {action}. If you feel confused or unwell, call SAMU 190.", { action: P.plan.glucose.hypo_action }) : lv === "high" ? "Above the alert level your doctor set. Your care team will see it." : "Saved. Thank you!", " ", ...r.evaluation.rule_ids.map(whyChip)));
       } catch (e) { out.append(h("div", { class: "result bad" }, e.message)); }
     } }, "Save");
     body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic rose" }, icon("drop")), h("div", {}, h("h3", {}, "Blood sugar"), h("div", { class: "muted" }, "Type the number with its unit"))), h("div", { class: "inline" }, inp, save), out));
@@ -588,7 +591,7 @@ function renderCare() {
   body.append(h("button", { class: "row-card", onclick: () => go("meal") }, h("span", { class: "badge-ic amber" }, icon("camera")), h("span", { class: "grow" }, h("div", { class: "t" }, "Scan my meal"), h("div", { class: "s" }, "Rafik checks it against your targets")), icon("chevron")));
   const times = [...new Set(P.plan.medications.flatMap(m => m.times))].sort().join(", ");
   body.append(h("div", { class: "card", style: "margin-top:12px" }, h("h3", {}, "Rafik will call you"), h("div", { class: "muted" },
-    `For medicines at ${times}` + (P.plan.schedule?.lunch_time ? `, at lunch (${P.plan.schedule.lunch_time})` : "") + (P.checkin_times_today?.length ? `, and around ${P.checkin_times_today.join(" and ")} to ask how you are.` : ".")),
+    tr("For medicines at {times}", { times }) + (P.plan.schedule?.lunch_time ? tr(", at lunch ({time})", { time: P.plan.schedule.lunch_time }) : "") + (P.checkin_times_today?.length ? tr(", and around {times} to ask how you are.", { times: P.checkin_times_today.join(` ${tr("and")} `) }) : ".")),
     h("div", { class: "chips left" },
       h("button", { class: "chip", onclick: () => startCall("pill") }, icon("pill", 16), "Medicine call now"),
       h("button", { class: "chip", onclick: () => startCall("lunch") }, icon("plate", 16), "Lunch call now"))));
@@ -681,26 +684,26 @@ function askQuestion() {
 // ---------- Family ----------
 async function renderFamily() {
   const body = $("#familyBody"); body.innerHTML = "";
-  const fam = P.plan.family || { name: "your family", sharing: false };
+  const fam = P.plan.family || { name: tr("your family"), sharing: false };
   const sw = h("span", { class: "switch" + (fam.sharing ? " on" : "") });
   body.append(h("div", { class: "lead" }, "Your loved ones' view of your care, all in one place."),
-    h("div", { class: "card toggle solo" }, h("span", {}, h("b", {}, `Share with ${fam.name}`), h("div", { class: "muted" }, `${fam.relation ? fam.relation[0].toUpperCase() + fam.relation.slice(1) + " · " : ""}fictional contact`)),
+    h("div", { class: "card toggle solo" }, h("span", {}, h("b", {}, tr("Share with {name}", { name: fam.name })), h("div", { class: "muted" }, `${fam.relation ? fam.relation[0].toUpperCase() + fam.relation.slice(1) + " · " : ""}${tr("fictional contact")}`)),
       h("button", { "aria-label": "Toggle sharing", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { family_sharing: !fam.sharing } }); await refresh(); renderFamily(); } }, sw)));
-  if (!fam.sharing) { body.append(h("div", { class: "card muted" }, `Sharing is off. ${fam.name} sees nothing until you turn it on.`)); return; }
+  if (!fam.sharing) { body.append(h("div", { class: "card muted" }, tr("Sharing is off. {name} sees nothing until you turn it on.", { name: fam.name }))); return; }
   let rate = "–"; const last = P.last_checkin;
   try { const S = await api(`/api/patients/${ME.id}/summary?days=7`); const a = Object.values(S.adherence); const t = a.reduce((x, y) => x + (y.taken || 0), 0), l = a.reduce((x, y) => x + (y.logged || 0), 0); rate = l ? Math.round(100 * t / l) + "%" : "–"; } catch (e) { }
   const appt = (P.plan.appointments || [])[0];
   const item = (cls, ic, t, s) => h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic " + cls }, icon(ic)), h("div", {}, h("h3", {}, t), h("div", { class: "muted" }, s))));
-  const quote = last ? (last.notes ? `"${String(last.notes).split("|")[0].trim()}"` : `Mood ${last.mood ?? "–"}/10, fatigue ${last.fatigue ?? "–"}/10`) : "No check-in yet";
+  const quote = last ? (last.notes ? `"${String(last.notes).split("|")[0].trim()}"` : tr("Mood {m}/10, fatigue {f}/10", { m: last.mood ?? "–", f: last.fatigue ?? "–" })) : "No check-in yet";
   body.append(
-    item("sage", "checkCircle", "Medication Adherence", `${rate} this week`),
+    item("sage", "checkCircle", "Medication Adherence", tr("{rate} this week", { rate })),
     item("blue", "calendar", "Upcoming Appointments", appt ? `${relDay(appt.date)} · ${appt.time}` : "None planned"),
     item("sage", "chat", "Latest Check-in", quote),
-    h("div", { class: "muted", style: "margin:4px 4px 14px" }, `${fam.name} never sees your conversations or meal photos, only this summary.`),
+    h("div", { class: "muted", style: "margin:4px 4px 14px" }, tr("{name} never sees your conversations or meal photos, only this summary.", { name: fam.name })),
     h("button", { class: "btn primary", onclick: () => {
-      const ta = h("textarea", { class: "field", rows: 3, placeholder: `A message for ${fam.name}...` });
-      sheet(h("div", {}, h("h2", {}, `Message ${fam.name}`), ta, h("div", { style: "height:12px" }),
-        h("button", { class: "btn primary", onclick: async () => { if (!ta.value.trim()) return; const r = await api(`/api/patients/${ME.id}/notes`, { method: "POST", json: { kind: "family_message", text: ta.value } }); closeSheet(); if (r.escalation) escalationSheet(r.escalation); else toast(`Message sent to ${fam.name} (demo)`); } }, icon("send", 20), "Send")));
+      const ta = h("textarea", { class: "field", rows: 3, placeholder: tr("A message for {name}...", { name: fam.name }) });
+      sheet(h("div", {}, h("h2", {}, tr("Message {name}", { name: fam.name })), ta, h("div", { style: "height:12px" }),
+        h("button", { class: "btn primary", onclick: async () => { if (!ta.value.trim()) return; const r = await api(`/api/patients/${ME.id}/notes`, { method: "POST", json: { kind: "family_message", text: ta.value } }); closeSheet(); if (r.escalation) escalationSheet(r.escalation); else toast(tr("Message sent to {name} (demo)", { name: fam.name })); } }, icon("send", 20), "Send")));
     } }, icon("send", 22), "Send a Message"));
 }
 
@@ -730,7 +733,7 @@ function renderMeal() {
     const c = Math.round((it.confidence ?? 1) * 100), low = c < 60 || it.known === false;
     list.append(h("div", { class: "food" },
       h("div", { style: "min-width:0" }, sel, h("div", { class: "conf" + (low ? " low" : "") }, h("i", { style: `width:${c}%` })),
-        h("div", { class: "muted", style: "font-size:12px;margin-top:3px" }, c >= 100 ? "Confirmed by you" : low ? `${c}% sure, please check` : `${c}% sure`)),
+        h("div", { class: "muted", style: "font-size:12px;margin-top:3px" }, c >= 100 ? "Confirmed by you" : low ? tr("{c}% sure, please check", { c }) : tr("{c}% sure", { c }))),
       h("div", { class: "grams" }, g, h("span", { class: "muted" }, "g")),
       h("button", { class: "x", "aria-label": "Remove", onclick: () => { items.splice(idx, 1); MEAL.items = items; renderMeal(); } }, icon("close", 18))));
   });

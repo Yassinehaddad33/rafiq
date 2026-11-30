@@ -169,7 +169,7 @@ class SignupBody(BaseModel):
     name: str = Field(max_length=80)
     age: int | None = Field(default=None, ge=18, le=120)
     city: str | None = Field(default=None, max_length=80)
-    language: Literal["en", "fr"] = "en"
+    language: Literal["ar", "en", "fr"] = "ar"
     invite_code: str | None = Field(default=None, max_length=12)
 
 
@@ -314,7 +314,7 @@ def put_plan(pid: str, body: PlanBody, who: dict = Depends(actor)):
         fields.update(plan_status="confirmed", confirmed_by=who["name"], confirmed_at=db.now_iso())
     else:
         fields.update(plan_status="unconfirmed", confirmed_by=None, confirmed_at=None)
-    if body.language in ("en", "fr"):
+    if body.language in ("ar", "en", "fr"):
         fields["language"] = body.language
     if body.phone is not None:
         fields["phone"] = body.phone.strip() or None
@@ -564,7 +564,7 @@ class PrefsBody(BaseModel):
 def prefs(pid: str, body: PrefsBody, who: dict = Depends(actor)):
     """Non-medical preferences the patient can change without un-confirming the plan."""
     p = patient_for(pid, who, "prefs")
-    if body.language in ("en", "fr"):
+    if body.language in ("ar", "en", "fr"):
         db.update_patient(pid, language=body.language)
     if body.family_sharing is not None and p.get("plan"):
         plan = p["plan"]

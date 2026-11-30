@@ -1,6 +1,8 @@
 """Make labelled voice samples so the team can pick Rafik's voice and how he says his name.
 
 Run from the rafik folder:  .venv\\Scripts\\python scripts\\voice_audition.py
+Derja samples (same voices, a Tunisian line in Arabic script):  ... voice_audition.py --derja
+Put the ID of the voice you like best in .env as ELEVENLABS_VOICE_ID_AR.
 Writes data/voices/*.mp3 and data/voices/playlist.m3u (plays them all in order).
 Never prints the API key.
 """
@@ -47,11 +49,19 @@ def say(vid, text, model="eleven_multilingual_v2"):
     return r.content, None
 
 
+DERJA = "عسلامة أميرة، أنا رفيق. شنيّة أحوالك اليوم؟ خذيت الدوا متاع الصباح؟ ردّ بالك على روحك، نعيّطلك من بعد."
+
+
 def main():
     if not config.ELEVENLABS_API_KEY:
         sys.exit("No ELEVENLABS_API_KEY in .env")
     OUT.mkdir(parents=True, exist_ok=True)
     made = []
+    if "--derja" in sys.argv:
+        for label, vid in VOICES.items():
+            audio, err = say(vid, DERJA)
+            made.append((f"derja-{label}-{vid}.mp3", audio, err))
+        return _save(made)
     # 1) how the name sounds: same voice (Brian), four spellings + an IPA phoneme version
     for label, spelled in NAMES.items():
         audio, err = say(VOICES["1-Brian"], LINE.format(name=spelled))
@@ -63,6 +73,10 @@ def main():
     for label, vid in VOICES.items():
         audio, err = say(vid, LINE.format(name=NAMES["B-ruh-FEEK"]))
         made.append((f"voice-{label}.mp3", audio, err))
+    _save(made)
+
+
+def _save(made):
     ok = []
     for fname, audio, err in made:
         if audio:

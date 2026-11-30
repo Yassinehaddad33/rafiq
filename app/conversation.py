@@ -142,7 +142,54 @@ T = {
 }
 
 
-GREET = {"en": ["Good morning", "Good afternoon", "Good evening"], "fr": ["Bonjour", "Bon après-midi", "Bonsoir"], "ar": ["Sbah el khir", "Sbah el 9ar"]}
+# Tunisian Derja in Arabic script (the default language). Needs a native speaker's review.
+T["ar"] = {
+    "hello": ["عسلامة {name}، أنا رفيق.", "أهلا {name}، معاك رفيق.", "{greet} {name}! أنا رفيق.", "{greet} {name}، رفيق يكلّم فيك."],
+    "pill_intro": "الساعة {time}، وقت الدوا متاعك {med}: {dose} {unit}{route}، كيما كتبهولك {prescriber}.",
+    "pill_intro_unconfirmed": "الساعة {time}، وقت الدوا متاعك {med}: {dose} {unit}{route}، حسب البرنامج اللي دخّلتو. الطبيب متاعك مازال ما أكّدش البرنامج هذا.",
+    "taper_stage": "اليوم هو النهار {day} من المرحلة {stage} على {count} في التنقيص متاع {med}.",
+    "taper_new_stage": "اليوم تبدا مرحلة جديدة، يعني الدوز تبدّلت على البارح: كانت {prev} {unit}.",
+    "taper_none": "البرنامج متاعك ما فيهوش مرحلة {med} لليوم، ماللا ما نجمش نقلّك قدّاش الدوز. عيّط للطبيب متاعك قبل ما تاخذو. علّمت الفريق اللي يتبّع فيك.",
+    "ask_taken": "خذيتو؟",
+    "taken_ok": ["باهي برشا، سجّلتها.", "مزيان، تسجّلت.", "يعطيك الصحة، سجّلتها.", "بالحق باهي، سجّلت اللي خذيتو."],
+    "ask_site": "وين عملت الإبرة؟",
+    "site_logged": "يعطيك الصحة، سجّلت {site}. حسب الدورة متاعك، المرة الجاية في {next}.",
+    "site_same": "المرة اللي فاتت زادة عملتها في {site}. البرنامج متاعك يقول بدّل البلاصة كل مرة باش تحمي جلدك؛ المرة الجاية في {next}.",
+    "site_unclear": "ما فهمتش البلاصة. البلايص متاع الدورة متاعك هوما: {sites}. أما واحدة استعملت؟",
+    "not_taken": "باهي. البرنامج متاعك يقول: {missed}. سجّلتها للفريق اللي يتبّع فيك.",
+    "later": ["باهي. نعاود نعيّطلك بعد ربع ساعة تقريب.", "ما فما حتى مشكل، نعيّطلك بعد ربع ساعة.", "خوذ وقتك. نرجعلك بعد ربع ساعة."],
+    "unclear_taken": ["سامحني، ما فهمتش. خذيت {med}؟ تنجم تقول إيه، لا، ولا من بعد.", "سامحني ما فهمتهاش. خذيت {med} ولا لا؟ إيه، لا، ولا من بعد؟"],
+    "ask_anything": ["فما حاجة أخرى تحب تقولهالي؟", "عندك حاجة أخرى في بالك قبل ما نخلّيك؟", "تحب نحكيو على حاجة أخرى؟", "شنوّة اللي في بالك اليوم؟"],
+    "bye": ["ردّ بالك على روحك يا {name}. نعيّطلك من بعد. بالسلامة!", "باهي يا {name}، نخلّيك تكمّل نهارك. نتكلمو قريب!",
+            "فرحت برشا بالحكاية معاك يا {name}. نحكيو من بعد.", "ردّ بالك على صحتك يا {name}. نعيّطلك قريب. بالسلامة!"],
+    "checkin_intro": ["نعيّطلك باش نطمّن عليك. كيفاش تحسّ في روحك اليوم؟", "حبّيت نطلّ عليك. شنيّة أحوالك اليوم؟",
+                      "شنيّة أحوالك اليوم، بالصحيح؟", "كنت نخمّم فيك. كيفاش جاي نهارك لتوّا؟"],
+    "ask_fatigue": ["من 0 لـ 10، قدّاش عندك تعب اليوم؟ 0 يعني ما فماش تعب بالكل، و10 يعني تعب كبير برشا.",
+                    "كيفاش الجهد متاعك اليوم؟ عطيني نمرة من 0 لـ 10، و10 يعني تعب كامل."],
+    "ask_pain": ["من 0 لـ 10، قدّاش عندك وجيعة ولا تيبّس في المفاصل اليوم؟", "والمفاصل، فما وجيعة ولا تيبّس؟ من 0 لـ 10، و10 هي الأصعب."],
+    "ask_mood": ["وخاطرك كيفاش، من 0 لـ 10، و10 يعني لاباس برشا؟", "كيفاش المورال متاعك اليوم، من 0 لـ 10؟ 10 يعني ممتاز."],
+    "ask_sleep": ["كيفاش رقدت البارح في الليل، من 0 لـ 10؟", "والليلة اللي فاتت، كيفاش كان النوم؟ 0 خايب برشا، 10 ممتاز."],
+    "ask_day": ["احكيلي شوية على نهارك. شنوّة عملت؟", "إيه، شنوّة صار اليوم؟", "احكيلي حاجة على نهارك، أي حاجة."],
+    "ask_glucose": ["قست السكر اليوم؟ إذا قستو، قدّاش طلع، مع الوحدة متاعو؟", "عملت تحليل السكر اليوم؟ إذا عملتو، قلّي النمرة والوحدة."],
+    "ask_glucose_unit": "{value} هذي بالميليغرام في الديسيلتر، ولا بالغرام في اللتر، ولا بالميليمول؟",
+    "glucose_logged": ["يعطيك الصحة، سجّلت {value} {unit}.", "فهمت، {value} {unit}، تسجّلت.", "باهي، {value} {unit}، كتبتها."],
+    "glucose_low": "القيمة هذي تحت 70 ميليغرام في الديسيلتر، وهذا يتحسب سكر طايح.",
+    "glucose_high": "القيمة هذي فوق حدّ التنبيه اللي حطّو الطبيب متاعك، ماللا علّمت بيها الفريق اللي يتبّع فيك.",
+    "score_unclear": ["سامحني، تنجم تعطيني نمرة من 0 لـ 10؟", "نمرة برك من 0 لـ 10، اللي تحسّ بيها.", "سامحني، فاتتني. أما نمرة من 0 لـ 10؟"],
+    "lunch_intro": ["قرب وقت الغدا! شنوّة باش تاكل اليوم؟", "الغدا قرّب! شنوّة الماكلة اليوم؟", "نحبّ نعرف، شنوّة غداك اليوم؟"],
+    "lunch_unknown": "يظهر بنين. ما لقيتوش في الليستة متاع الماكلة عندي، ماللا إذا تنجم، صوّر صحنك في تطبيقة رفيق ونشوفوه حسب البرنامج متاعك.",
+    "lunch_photo": ["إذا تحبّ، صوّر صحنك في التطبيقة ونتفرّج فيه من قريب.", "تنجم زادة تبعثلي تصويرة صحنك في التطبيقة، ونشوفوه مليح."],
+    "according": "حسب البرنامج متاعك: ",
+    "ack_default": "يعطيك الصحة اللي قلتهولي.",
+    "chat_default": "يعطيك الصحة اللي حكيتلي. سجّلتها.",
+    "question_for_doctor": ["هذا سؤال باهي للطبيب متاعك. زدتو في الملاحظات للزيارة الجاية.",
+                            "سؤال باهي. موش أنا اللي نجاوب عليه، ماللا خبّيتهولك للطبيب.",
+                            "هذا سؤال للطبيب. كتبتهولك باش ما تنساش تسألو."],
+    "route_injection": " بالإبرة",
+    "route_oral": "",
+}
+
+GREET = {"en": ["Good morning", "Good afternoon", "Good evening"], "fr": ["Bonjour", "Bon après-midi", "Bonsoir"], "ar": ["صباح الخير", "عسلامة", "مساء الخير"]}
 
 NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -188,18 +235,24 @@ NEG = ["not yet", "didn't", "did not", "haven't", "have not", "forgot", "pas enc
        "نسيت", "مازلت", "ما خذيتوش", "ما شربتوش", "ما خذيتهاش"]
 NO = ["no", "nope", "non", "la2", "laazek"] + NEG
 YES += ["نعم", "إيه", "ايه", "خذيتو", "خذيتها", "شربتو"]
+YES += ["إي", "اي", "ايّه", "خذيت", "شربت", "شربتها", "ضربت", "ضربتها", "عملتها", "عملتو", "كمّلت", "من قبيل"]
+NEG += ["مازلت ما", "مازالت", "ما خذيتش", "ما شربتش", "ما ضربتش", "ما عملتش", "نسيتو", "نسيتها"]
+NO += ["لا", "لالا", "لاّ"] + NEG[NEG.index("نسيت"):]
 LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed", "mleh", "kal", "bella"]
+LATER += ["من بعد", "مبعد", "بعد شوية", "بعد شويّة", "توّا نشربو"]
 
 NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
     "zéro": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7, "huit": 8, "neuf": 9, "dix": 10,
     "wa7ed": 1, "wahed": 1, "zouz": 2, "thletha": 3, "arb3a": 4, "khamsa": 5, "setta": 6, "sab3a": 7, "thmanya": 8,
     "tes3a": 9, "3achra": 10,
+    "صفر": 0, "واحد": 1, "وحدة": 1, "زوز": 2, "اثنين": 2, "ثلاثة": 3, "تلاثة": 3, "اربعة": 4, "خمسة": 5, "ستة": 6, "سبعة": 7,
+    "ثمنية": 8, "ثمانية": 8, "تسعة": 9, "عشرة": 10,
 }
 
 
 def _has(n: str, words: list[str]) -> bool:
-    return any(re.search(rf"(?<![a-z0-9']){re.escape(normalize(w))}(?![a-z0-9])", n) for w in words)
+    return any(re.search(rf"(?<![\w']){re.escape(normalize(w))}(?![\w])", n) for w in words)
 
 
 def classify_taken(text: str) -> str:
@@ -220,11 +273,11 @@ def classify_taken(text: str) -> str:
 
 
 def parse_score(text: str) -> int | None:
-    n = normalize(text)
+    n = normalize(text).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
     m = re.search(r"\b(10|[0-9])\b", n)
     if m:
         return int(m.group(1))
-    for w in re.findall(r"[a-z0-9']+", n):
+    for w in re.findall(r"[\w']+", n):
         if w in NUM_WORDS:
             return NUM_WORDS[w]
     return None
@@ -318,6 +371,10 @@ BLOCKED = [
     r"diagnos", r"prescri", r"\btreatment\b", r"traitement", r"m[eé]dicament", r"don'?t worry", r"nothing to worry",
     r"ne vous inqui[eéè]tez", r"pas de souci", r"rien de grave", r"nothing serious", r"\bprobably\b", r"\bit'?s (just|only)\b", r"you (have|might have) (a|an)\b",
     r"\bstop taking\b", r"\bincrease\b", r"\bdecrease\b", r"\bskip\b",
+    # Derja / Arabic script (checked on the text with its diacritics removed too)
+    r"دوا", r"دوز", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
+    r"تشخيص", r"علاج", r"وصفة", r"ما تخافش", r"ما تقلقش", r"ما تتقلقش", r"موش حاجة", r"حاجة خفيفة", r"هذا عادي", r"راهو عادي",
+    r"حاجة عادية", r"يمكن", r"على الأرجح", r"نقص", r"حبس", r"وقف",
 ]
 BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
 
@@ -326,7 +383,7 @@ def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
     if not text:
         return fallback, False
     text = text.strip().strip('"')
-    if BLOCKED_RE.search(text) or len(text) > 400:
+    if BLOCKED_RE.search(text) or BLOCKED_RE.search(normalize(text)) or len(text) > 400:
         return fallback, True
     return text, False
 
@@ -410,9 +467,14 @@ def patient_facts(patient: dict, call: dict | None = None) -> str:
     return "\n".join("- " + f for f in facts) or "- Nothing special."
 
 
+LANG_NAMES = {"fr": "French", "en": "English",
+              "ar": ("Tunisian Arabic (Derja) written in Arabic script, the way people talk at home in Tunis: never Modern "
+                     "Standard Arabic, never Latin letters; French words Tunisians normally use are fine")}
+
+
 def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    return PERSONA.format(language="French" if lang == "fr" else "English", name=patient.get("display_name", ""),
+    return PERSONA.format(language=LANG_NAMES.get(lang, "English"), name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
                           facts=patient_facts(patient, call))
 
@@ -875,6 +937,12 @@ MEMORY = {
            "pain": ["La dernière fois, la raideur vous gênait beaucoup."],
            "good": ["La dernière fois, vous aviez bon moral, j'espère que ça continue."],
            "stage": ["Aujourd'hui commence une nouvelle étape de votre diminution, je voulais savoir comment vous allez."]},
+    "ar": {"mood": ["آخر مرة حكينا كان خاطرك شوية مقلوق، وبقيت نخمّم فيك."],
+           "sleep": ["آخر مرة قلتلي ما رقدتش مليح. إن شاء الله الليالي ولّات خير."],
+           "fatigue": ["آخر مرة كان عندك تعب برشا، حبيت نطمّن عليك."],
+           "pain": ["آخر مرة التيبّس كان مقلقك برشا."],
+           "good": ["آخر مرة كان المورال متاعك لاباس، إن شاء الله مازال هكاكة."],
+           "stage": ["اليوم تبدا مرحلة جديدة في التنقيص متاع الدوا، حبيت نعرف شنيّة أحوالك."]},
 }
 
 
@@ -919,7 +987,11 @@ SCORE_REACT = {
            "pain_high": ["Je suis désolé, c'est beaucoup. Je l'ai noté."], "pain_low": ["Bien, les articulations sont plus calmes."],
            "mood_high": ["Super, ça me fait plaisir."], "mood_mid": ["D'accord, une journée moyenne."],
            "sleep_low": ["Une nuit difficile, alors. Je suis désolé."], "sleep_high": ["Bien dormir, c'est précieux."]},
-    "ar": {"fatigue_high": ["Haja l 3a7la l 7mira."], "fatigue_low": ["9a3la l nhar."], "pain_high": ["Zra9et, zidi l3laa."], "pain_low": ["9a9a l articulations."], "mood_high": ["Choufich tamarin."], "mood_mid": ["N7a moyen."], "sleep_low": ["Nuit difficile."], "sleep_high": ["Nuit d'argoub."]},
+    "ar": {"fatigue_high": ["هذا تعب كبير.", "يا ساتر، تعب برشا."], "fatigue_low": ["باهي، فما شوية جهد اليوم."],
+           "pain_high": ["سامحني، هذي وجيعة برشا. سجّلتها.", "يظهر يوجع. كتبتو للطبيب متاعك."], "pain_low": ["باهي، المفاصل مرتاحة شوية."],
+           "mood_high": ["فرّحتني، يعطيك الصحة.", "نمرة باهية!"], "mood_mid": ["باهي، نهار بين وبين."],
+           "sleep_low": ["ليلة صعيبة ماللا. سامحني.", "ما رتحتش برشا. نمشيو اليوم بشوية بشوية."],
+           "sleep_high": ["النوم الباهي ذهب.", "مزيان، ليلة راحة كاملة."]},
 }
 
 
@@ -956,7 +1028,7 @@ def _start_support(call: dict, patient: dict, text: str, feeling: str, resume: s
     first = patient["display_name"].split()[0]
     db.add_event(patient["id"], "note", {"kind": "wellbeing", "feeling": feeling, "text": text[:300], "call_id": call["id"]},
                  source=f"call:{call['id']}")
-    follow = (companion.FR_FOLLOW if lang == "fr" else companion.EN_FOLLOW)[feeling]
+    follow = companion.follow_table(lang)[feeling]
     if lead is None:
         if llm.available():
             lead = [warm_ack(call, patient, text)]
