@@ -25,6 +25,10 @@ DB_PATH = os.environ.get("RAFIK_DB", "/tmp/rafik.db" if ON_VERCEL else str(BASE_
 # Supabase (or any Postgres): the connection string from Project Settings > Database.
 # Empty = the local SQLite file above (tests, offline development).
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+# Supabase Auth for sign-up/sign-in. Empty = passwords checked locally (tests, offline). Server-only keys.
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 TIMEZONE = os.environ.get("RAFIK_TZ", "Africa/Tunis")
 
 # Claude. Leave ANTHROPIC_API_KEY empty to run in offline mode (rule-based replies,

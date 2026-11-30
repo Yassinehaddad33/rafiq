@@ -128,3 +128,42 @@ def test_changing_the_seed_password_env_updates_both_accounts(client, monkeypatc
     seed.seed_accounts()
     for e in ("a@example.com", "b@example.com"):
         assert client.post("/api/auth/signin", json={"email": e, "password": "second-password"}).status_code == 200
+
+
+def test_supabase_auth_path_and_migration(client, monkeypatch):
+    from app import accounts, config, db
+    sb = {}  # fake Supabase Auth: email -> [uid, password, confirmed]
+
+    def fake(path, body, admin=False, method="POST"):
+        if path == "signup":
+            sb[body["email"]] = ["uid-" + body["email"], body["password"], body["email"] != "c@example.com"]
+            u = {"id": sb[body["email"]][0]}
+            return {"access_token": "x", "user": u} if sb[body["email"]][2] else u
+        if path.startswith("token"):
+            u = sb.get(body["email"])
+            if not u or u[1] != body["password"]:
+                raise accounts.AccountError("invalid_credentials")
+            if not u[2]:
+                raise accounts.AccountError("email_not_confirmed")
+            return {"access_token": "x"}
+        if path == "admin/users":
+            sb[body["email"]] = ["uid-m", body["password"], True]
+            return {"id": "uid-m"}
+        sb[next(e for e, u in sb.items() if u[0] == path.split("/")[-1])][1] = body["password"]
+        return {}
+
+    old = signup(client, email="old@example.com")            # made before Supabase was switched on
+    monkeypatch.setattr(config, "SUPABASE_URL", "https://sb.test")
+    monkeypatch.setattr(accounts, "_sb", fake)
+    assert client.post("/api/auth/signin", json={"email": "old@example.com", "password": "wrongpass1"}).status_code == 401
+    assert client.post("/api/auth/signin", json={"email": "old@example.com", "password": "longpassword"}).json()["token"] == old.json()["token"]
+    assert db.get_user("old@example.com")["password_hash"] == "supabase:uid-m" and "old@example.com" in sb
+    assert client.post("/api/auth/password", json={"old_password": "longpassword", "new_password": "newpassword1"}, headers=tok(old)).status_code == 200
+    assert client.post("/api/auth/signin", json={"email": "old@example.com", "password": "newpassword1"}).status_code == 200
+
+    new = signup(client, email="n@example.com")
+    assert new.json()["token"] and db.get_user("n@example.com")["password_hash"] == "supabase:uid-n@example.com"
+    conf = signup(client, email="c@example.com")
+    assert conf.json().get("confirm_email") and "token" not in conf.json()
+    r = client.post("/api/auth/signin", json={"email": "c@example.com", "password": "longpassword"})
+    assert r.status_code == 401 and "email" in r.json()["detail"]

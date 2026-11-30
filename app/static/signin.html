@@ -148,6 +148,7 @@
       const r = await fetch(mode === "in" ? "/api/auth/signin" : "/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
       if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : tr("Please check the fields and try again."));
+      if (d.confirm_email) { setMode("in"); err.textContent = tr("Account created. Open the link in the email we sent you, then sign in."); err.classList.add("show"); return; }
       localStorage.setItem("rafik_token", d.token);
       home(d.role);
     } catch (ex) { err.textContent = ex.message === "Failed to fetch" ? tr("No connection. Please try again.") : ex.message; err.classList.add("show"); }

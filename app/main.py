@@ -212,9 +212,12 @@ class PasswordBody(BaseModel):
 @app.post("/api/auth/password")
 def change_password(body: PasswordBody, who: dict = Depends(actor)):
     user = db.user_by_profile(who["id"])
-    if not user or not accounts.check_password(body.old_password, user["password_hash"]):
-        raise HTTPException(401, "The current password is not right.")
-    db.set_password(who["id"], accounts.hash_password(body.new_password))
+    try:
+        if not user or not accounts.password_ok(user, body.old_password):
+            raise HTTPException(401, "The current password is not right.")
+        accounts.set_password(db.user_by_profile(who["id"]), body.new_password)  # re-read: password_ok may have migrated it
+    except accounts.AccountError as e:
+        raise HTTPException(400, str(e))
     db.audit(f"{who['role']}:{who['id']}", "change_password", who["id"] if who["role"] == "patient" else None)
     return {"ok": True}
 

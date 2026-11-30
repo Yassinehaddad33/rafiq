@@ -331,7 +331,8 @@ def seed_accounts() -> None:
         from . import accounts
         for email in (pe, de):  # RAFIK_SEED_PASSWORD stays the password of these two accounts
             u = db.get_user(email)
-            if u and not accounts.check_password(pw, u["password_hash"]):
+            # once moved to Supabase Auth the password lives there; change it in the app or the dashboard
+            if u and not u["password_hash"].startswith(accounts.SB_PREFIX) and not accounts.check_password(pw, u["password_hash"]):
                 db.set_password(u["profile_id"], accounts.hash_password(pw))
         return
     # several serverless instances can cold-start at once: only the one that claims this key seeds
