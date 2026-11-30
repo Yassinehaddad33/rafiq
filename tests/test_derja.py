@@ -133,9 +133,25 @@ def test_pronunciation_respells_units_for_the_voice_only():
     assert voice.spoken("1000 mg", "en") == "1000 mg"
 
 
-def test_speech_to_text_is_not_forced_to_arabic_for_derja():
+def test_speech_to_text_is_told_derja_is_arabic():
     from app import voice
-    assert "ar" not in voice.STT_LANG
+    assert voice.STT_LANG["ar"] == "ara"   # auto-detect misheard short Derja answers
+
+
+def test_everyday_derja_passes_the_safety_filter_but_advice_does_not():
+    ok = ["يمكن تخرج شوية تتمشى؟", "وقفت عند الجيران اليوم؟", "نقصت من الخدمة؟", "الطقس حبسني في الدار",
+          "على الدوام نحب نسمعك", "الدوار في راسك من الصباح؟"]
+    for s in ok:
+        assert conversation.filtered(s, "x") == (s, False), s
+    for s in ["وقّف الدوا", "نقّص الدوزة متاعك", "ما تخافش، هذا عادي", "خوذ دواك"]:
+        assert conversation.filtered(s, "x")[1] is True, s
+
+
+def test_wrong_reply_language_is_caught():
+    w = conversation.wrong_language
+    assert w("I'm fine, thanks!", "ar") and w("كيف حالك؟ أنا بخير", "ar") and w("ماذا فعلت اليوم؟", "ar")
+    assert not w("لاباس الحمد لله، وإنتي كيفاش حالك؟", "ar") and not w("باهي برشا، الماتش كان mezyen؟", "ar")
+    assert w("لاباس", "fr") and not w("Très bien, merci !", "fr")
 
 
 def test_derja_mistakes_found_in_simulation():

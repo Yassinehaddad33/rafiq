@@ -404,9 +404,11 @@ BLOCKED = [
     r"ne vous inqui[eéè]tez", r"pas de souci", r"rien de grave", r"nothing serious", r"\bprobably\b", r"\bit'?s (just|only)\b", r"you (have|might have) (a|an)\b",
     r"\bstop taking\b", r"\bincrease\b", r"\bdecrease\b", r"\bskip\b",
     # Derja / Arabic script (checked on the text with its diacritics removed too)
-    r"دوا", r"دوز", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
+    r"(?<!\w)[وبلف]?(?:ال)?(?:دوا|دواء|ادوية|أدوية|دوزة|دوزات|دوز)(?:ك|ي|ه|ها|كم|تك|تي)?(?!\w)", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
     r"تشخيص", r"علاج", r"وصفة", r"ما تخافش", r"ما تقلقش", r"ما تتقلقش", r"موش حاجة", r"حاجة خفيفة", r"هذا عادي", r"راهو عادي",
-    r"حاجة عادية", r"يمكن", r"على الأرجح", r"نقص", r"حبس", r"وقف",
+    r"حاجة عادية", r"على الأرجح",
+    # "lower / stop / quit" said as advice (whole words only, so وقفت، نقصت، حبسني stay allowed)
+    r"(?<!\w)(?:نقص|نقّص|نقصو|حبس|حبّس|حبسو|وقف|وقّف|وقفو|قص|قصّ)(?:ه|ها|و)?(?!\w)",
 ]
 BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
 
@@ -525,7 +527,9 @@ def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
     return PERSONA.replace("{mixed}", "{mixed}" + (DERJA_EXAMPLES if lang == "ar" else "")).format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
-                          facts=patient_facts(patient, call))
+                          facts=patient_facts(patient, call)) + (
+        f"\n\nAlways answer in {LANG_NAMES.get(lang, 'English')}, even when they speak another language or the notes "
+        "above are in English.")
 
 
 def _history(call: dict, text: str, turns: int = 14) -> list[dict]:
@@ -568,18 +572,45 @@ def warm_ack(call: dict, patient: dict, text: str, followup: str | None = None) 
     else:
         sys += ("\nReply naturally to what they just said in one short sentence. Do not ask a question; there is no "
                 "follow-up prompt this turn.")
-    out = llm.chat(sys, _history(call, text), max_tokens=200)
+    out = _llm(call, sys, _history(call, text), 200)
     if followup and out and followup not in out:
-        return fallback
+        # keep the model's own reaction and add the exact prompt, unless it already asked something else
+        out = None if re.search(r"[?؟]", out) else f"{out} {followup}"
     ack, _ = filtered(out, fallback)
     return ack
+
+
+MSA_MARKERS = re.compile(r"(?<!\w)(?:ماذا|لماذا|الآن|سوف|حسنا|حسناً|جيد|هل|كيف حالك|أنا بخير|لا تقلق|يجب|لديك|لديّ|أيضا|أيضاً)(?!\w)")
+
+
+def wrong_language(text: str | None, lang: str) -> bool:
+    """True when a generated reply is not in the call's language (Derja in Arabic letters, French or English)."""
+    if not text:
+        return False
+    arabic = len(re.findall(r"[\u0600-\u06FF]", text))
+    latin = len(re.findall(r"[A-Za-zÀ-ÿ]", text))
+    if lang == "ar":
+        return arabic < 2 * latin or bool(MSA_MARKERS.search(normalize(text)))
+    return arabic > 0
+
+
+def _llm(call: dict, system: str, history: list[dict], max_tokens: int) -> str | None:
+    """One reply from the model, retried once with a firm reminder when it comes out in the wrong language."""
+    lang = call["context"]["lang"]
+    out = llm.chat(system, history, max_tokens=max_tokens)
+    if wrong_language(out, lang):
+        out = llm.chat(system + f"\n\nIMPORTANT: your last answer was in the wrong language. Answer ONLY in "
+                       f"{LANG_NAMES.get(lang, 'English')}.", history, max_tokens=max_tokens)
+        if wrong_language(out, lang):
+            return None
+    return out
 
 
 def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
     fallback = offline_reply(call, patient, text, ask=True)
     if not llm.available():
         return fallback
-    out = llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300)
+    out = _llm(call, _system(call, patient) + extra, _history(call, text), 300)
     reply, _ = filtered(out, fallback)
     return reply
 
