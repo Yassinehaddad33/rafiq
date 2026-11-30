@@ -73,9 +73,10 @@ const I18N = { ar: {
   ", and around {times} to ask how you are.": "، وتقريب على {times} باش يطمّن عليك.", "and": "و",
   "Medicine call now": "مكالمة الدوا توّا", "Lunch call now": "مكالمة الغدا توّا",
   "What Rafik remembers": "شنوّة يتفكّر رفيق", "Learned from your calls — you can remove anything": "تعلّمها من المكالمات متاعك، وتنجم تنحّي أي حاجة",
-  "Only everyday things you told him — never medical details. Remove anything that is wrong.": "حاجات الحياة اليومية اللي قلتهالو برك، عمرها ما تكون تفاصيل طبية. نحّي أي حاجة غالطة.",
+  "Only everyday things you told him — never medical details. Remove anything that is wrong.": "حاجات الحياة اليومية اللي قلتهالو برك والكلمات اللي تستعملها، عمرها ما تكون تفاصيل طبية. نحّي أي حاجة غالطة.",
   "Nothing yet. After a call, the little things you share will appear here.": "مازال ما فما شي. بعد مكالمة، الحاجات الصغيرة اللي تحكيها باش يظهرو هوني.",
-  "Is this right?": "هذا صحيح؟", "Forgotten": "تنسات", "Forget": "انسى", "Close": "سكّر",
+  "Is this right?": "هذا صحيح؟", "A word you use": "كلمة تقولها", "language": "اللغة", "family": "العايلة", "routine": "العادات",
+  "preference": "اللي تحبّو", "dislike": "اللي ما تحبّوش", "important date": "تاريخ مهم", "activity": "نشاط", "work": "الخدمة", "place": "بلاصة", "Forgotten": "تنسات", "Forget": "انسى", "Close": "سكّر",
   // reports
   "Medical Report": "التحليل", "Lab Report": "تحليل", "(Results)": "(النتايج)", "Your report has been uploaded.": "التحليل متاعك تبعث.",
   "Got a lab report?": "عندك تحليل؟", "Rafik explains it in simple terms.": "رفيق يفسّرهولك بكلام ساهل.",

@@ -101,10 +101,29 @@ for _tag, _words in {
     "okay": ["الحمد لله", "الحمدلله", "عادي", "ماشية", "ماشي الحال"],
 }.items():
     LEX[_tag] += _words
+# Derja in Latin letters ("Arabizi"), the way people text and speech-to-text writes it
+for _tag, _words in {
+    "lonely": ["wahdi", "wa7di", "ma3andi 7ad", "7ad ma y3ayetli", "twa7chthom", "yew7echni", "ywa7chni"],
+    "low": ["7azin", "hzin", "7zin", "mahmoum", "m9alle9", "mkalle9", "galbi dhaye9", "9albi dhaye9", "dhaye9", "mallit",
+            "nebki", "bkit", "mridh bel 9al9"],
+    "anxious": ["khayef", "5ayef", "khayfa", "5ayfa", "9al9an", "m9alla9", "metwatter", "stresse", "nkhaf", "n5af"],
+    "angry": ["mghachech", "mghachcha", "m3asseb", "3asabt", "tghachecht"],
+    "sleep_bad": ["ma r9adtech", "manra9edch", "ma rgadtech", "sahrit", "ma jeni nom", "ma jani 3ass"],
+    "tired": ["ta3ban", "ta3bana", "t3ebt", "mahlouk", "mahlouka", "3yit", "3yitt", "ma3andich jahd"],
+    "pain": ["youja3ni", "yewja3ni", "tewja3ni", "wja3", "wjii3a", "wji3a", "mfasli"],
+    "family": ["benti", "weldi", "wledi", "sghari", "a7fadi", "rajli", "marti", "3ayelti", "3ayla", "omi", "ommi", "bouya",
+               "okhti", "khouya", "5ouya"],
+    "food": ["kosksi", "kousksi", "3ja", "brik", "lablebi", "mloukhia", "chorba", "makla", "ftour", "ghda", "3cha", "9ahwa", "tay"],
+    "football": ["el ess", "l'esperance", "l club", "el etoile", "ettarji", "match"],
+    "good": ["labes", "lebes", "behi", "bahi", "mriguel", "mrigel", "mezyen", "fer7an", "far7an", "mrta7", "mrte7", "nickel",
+             "tres bien", "ca va bien"],
+    "okay": ["labes", "lebes", "hamdoulah", "hamdoullah", "7amdoulah", "ca va", "normal", "mechya", "machi el 7al"],
+}.items():
+    LEX[_tag] += _words
 NEG_GOOD = ["not good", "not great", "not well", "not so good", "not too good", "not okay", "not ok", "not fine",
             "don't feel well", "not feeling well", "don't feel good", "not feeling good", "not feeling great",
             "pas bien", "pas super", "pas terrible", "pas top", "mouch labes", "mech labes", "mouch behi", "so so", "meh",
-            "could be better", "bof", "موش لاباس", "موش باهي", "ماهوش باهي", "موش مليح"]
+            "could be better", "bof", "mouch behi", "mech behi", "ca va pas", "pas trop", "موش لاباس", "موش باهي", "ماهوش باهي", "موش مليح"]
 NEG_OKAY = ["not fine", "not okay", "not ok", "not alright", "mouch labes", "mech labes", "موش لاباس"]
 STRONG = ["lonely", "low", "anxious", "angry"]
 ORDER = ["lonely", "low", "anxious", "angry", "moody", "sleep_bad", "tired", "pain", "diet", "appetite", "mild_low",
@@ -508,6 +527,8 @@ YES_WORDS = ["yes", "yeah", "yep", "sure", "ok", "okay", "alright", "let's", "le
              "please", "oui", "d'accord", "dac", "vas-y", "allez", "pourquoi pas", "ey", "ih", "eyh", "behi", "yezzi"]
 NO_WORDS = ["no", "nope", "not now", "no thanks", "maybe later", "i'm fine", "non", "pas maintenant", "la2"]
 YES_WORDS += ["إيه", "ايه", "إي", "باهي", "يا الله", "علاش لا", "نحب", "إن شاء الله"]
+YES_WORDS += ["eyh", "iyeh", "aywa", "ya allah", "yallah", "3lech le", "n7eb", "inchallah", "nchallah", "ok behi"]
+NO_WORDS += ["lala", "la la", "mouch tawa", "mba3d", "ma n7ebch", "le merci", "la merci"]
 NO_WORDS += ["لا", "لالا", "موش توّا", "موش توا", "لا شكرا", "مبعد", "من بعد", "ما نحبش"]
 
 

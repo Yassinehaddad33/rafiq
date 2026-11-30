@@ -1,0 +1,15 @@
+# How Rafik's voice should say words in Derja (applied just before text-to-speech, never to what is shown).
+# Add a line whenever a word sounds wrong: "as written": "as it should be read".
+# Longest entries are applied first. Needs a native speaker's ear.
+version: "2026.11.30-1"
+ar:
+  "RAFIK": "رفيق"
+  "Rafik": "رفيق"
+  "SAMU": "السّامو"
+  "mg/dL": "ميليغرام في الديسيلتر"
+  "mmol/L": "ميليمول في اللتر"
+  "g/L": "غرام في اللتر"
+  "mg": "ميليغرام"
+  "units": "وحدات"
+  "unit": "وحدة"
+  "IU": "وحدة"

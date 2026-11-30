@@ -240,6 +240,14 @@ NEG += ["مازلت ما", "مازالت", "ما خذيتش", "ما شربتش",
 NO += ["لا", "لالا", "لاّ"] + NEG[NEG.index("نسيت"):]
 LATER = ["later", "in a minute", "in a bit", "soon", "plus tard", "tout a l'heure", "dans un moment", "ba3d", "ba3ed", "mleh", "kal", "bella"]
 LATER += ["من بعد", "مبعد", "بعد شوية", "بعد شويّة", "توّا نشربو"]
+# Derja in Latin letters ("Arabizi"), as people text it and as speech-to-text often writes it
+YES += ["iyeh", "aywa", "khditou", "5dhitou", "5ditou", "chrabtou", "chrebtha", "chrabtha", "drabtou", "3maltha",
+        "kammalt", "kamelt"]
+_NEG_LATIN = ["mazelet", "mezelt", "ma khditouch", "ma 5dhitouch", "ma khdhitouch", "ma chrebtouch", "ma chrabtouch",
+              "nsitou", "nsitha", "ma drabtouch"]
+NEG += _NEG_LATIN
+NO += ["lala", "la la", "mouch tawa"] + _NEG_LATIN
+LATER += ["mba3d", "men ba3d", "mbaad", "ba3d chwaya", "baad chwaya", "ba3d chwiya", "tawa nchrabou"]
 
 NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -248,6 +256,8 @@ NUM_WORDS = {
     "tes3a": 9, "3achra": 10,
     "صفر": 0, "واحد": 1, "وحدة": 1, "زوز": 2, "اثنين": 2, "ثلاثة": 3, "تلاثة": 3, "اربعة": 4, "خمسة": 5, "ستة": 6, "سبعة": 7,
     "ثمنية": 8, "ثمانية": 8, "تسعة": 9, "عشرة": 10,
+    "sfer": 0, "we7ed": 1, "wa7da": 1, "zoz": 2, "tletha": 3, "tlatha": 3, "arba": 4, "5amsa": 5, "sitta": 6, "seb3a": 7,
+    "tmanya": 8, "tis3a": 9, "3ashra": 10, "achra": 10,
 }
 
 
@@ -266,7 +276,8 @@ def classify_taken(text: str) -> str:
     if _has(n, NO):
         return "not_taken"
     res = llm.structured(
-        "Classify whether the patient says they have taken the medicine. Reply taken, not_taken, later, or unclear.",
+        "Classify whether the patient says they have taken the medicine. Reply taken, not_taken, later, or unclear. "
+        + MIXED_SPEECH,
         text, {"type": "object", "properties": {"answer": {"type": "string", "enum": ["taken", "not_taken", "later", "unclear"]}},
                "required": ["answer"], "additionalProperties": False}, max_tokens=200)
     return (res or {}).get("answer", "unclear")
@@ -302,7 +313,8 @@ EXTRACT_SCHEMA = {
 def extract_checkin(text: str) -> dict:
     res = llm.structured(
         "Extract structured symptom scores from what a patient said on a check-in call. Never guess a number that was not "
-        "stated or clearly implied (for example 'exhausted' may be fatigue 8-9, 'fine' gives no number). Use null when unknown.",
+        "stated or clearly implied (for example 'exhausted' may be fatigue 8-9, 'fine' gives no number). Use null when unknown. "
+        + MIXED_SPEECH,
         text, EXTRACT_SCHEMA, max_tokens=500)
     if res:
         for k in SCORE_FIELDS:
@@ -388,11 +400,18 @@ def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
     return text, False
 
 
+MIXED_SPEECH = ("The patient may speak Tunisian Derja in Arabic letters or in Latin letters with digits for sounds "
+                "(3=ع, 7=ح, 9=ق, 5=خ, 2=ء), often mixed with French or English in one sentence, "
+                "for example 'ahla, ça va, labes 3lik' or 'mazelt ma khdhitouch'.")
+
 PERSONA = """You are RAFIK, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
 keep them company and lift their mood. Their doctor sees a summary of how their days go, so you are the friendly link
 between them, but you are never the doctor.
 You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, relaxed friend who really listens,
 in {language}, in short natural spoken sentences (one to three sentences, no lists, no emojis, no markdown).
+
+{mixed}
+Understand all of it, including spelling mistakes and speech-recognition errors, and answer what they meant.
 
 How you talk:
 - Sound like a real person, not a script. Vary your wording and never repeat a sentence you already said in this call.
@@ -469,12 +488,14 @@ def patient_facts(patient: dict, call: dict | None = None) -> str:
 
 LANG_NAMES = {"fr": "French", "en": "English",
               "ar": ("Tunisian Arabic (Derja) written in Arabic script, the way people talk at home in Tunis: never Modern "
-                     "Standard Arabic, never Latin letters; French words Tunisians normally use are fine")}
+                     "Standard Arabic, never Latin letters; French words Tunisians normally use are fine. Talk like a warm "
+                     "Tunisian neighbour: everyday words like لاباس، باهي، برشا، شوية، توّا، زادة، ماللا، يعطيك الصحة، "
+                     "إن شاء الله، الحمد لله, and a kind 'يا' before their name")}
 
 
 def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    return PERSONA.format(language=LANG_NAMES.get(lang, "English"), name=patient.get("display_name", ""),
+    return PERSONA.format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
                           facts=patient_facts(patient, call))
 
@@ -627,6 +648,8 @@ def start(call: dict) -> list[str]:
     else:
         st["step"] = "chat"
         out = _say(call, [hello])
+    if lang == "ar":
+        out = memory.in_their_words(patient["id"], out)
     db.save_call(call)
     return out
 
@@ -726,7 +749,10 @@ def respond(call: dict, text: str) -> dict:
                 out.append(v(call, "bye", name=patient["display_name"].split()[0]))
                 st["step"] = "ended"
     else:
+        memory.learn_words(patient, text, call["id"])   # their everyday Tunisian words, never their sentence
         out = _dispatch(call, patient, text)
+        if lang == "ar":
+            out = memory.in_their_words(patient["id"], out)
 
     ended = st["step"] == "ended"
     if ended:

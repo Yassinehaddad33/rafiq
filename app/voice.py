@@ -13,13 +13,15 @@ from collections import OrderedDict
 
 import httpx
 
-from . import config
+from . import config, rules
 
 API = "https://api.elevenlabs.io/v1"
 # Calm and slow: high stability, little style exaggeration, slightly slower pace.
 # Tuned for a calm, smooth, natural voice: steady but not flat, close to the original
 # timbre, no dramatic style, a touch slower than normal speech.
 SETTINGS = {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True, "speed": 0.9}
+# Derja: a little more expressive and less flat (warmer), still calm and slow enough for older listeners.
+SETTINGS_AR = {"stability": 0.5, "similarity_boost": 0.85, "style": 0.25, "use_speaker_boost": True, "speed": 0.93}
 # Best audio first; plans that don't allow it fall back automatically.
 FORMATS = ["mp3_44100_192", "mp3_44100_128"]
 _fmt = {"i": 0}
@@ -56,7 +58,17 @@ def spoken(text: str, lang: str = "en") -> str:
     French already stresses the last syllable, so French text is left alone."""
     if lang == "fr":
         return text
+    if lang == "ar":
+        return pronounce(text)
     return _NAME.sub(config.RAFIK_SPOKEN_NAME, text)
+
+
+def pronounce(text: str) -> str:
+    """Respell words for the Derja voice from app/rules/pronunciation.yaml (what is shown on screen stays as written)."""
+    table = rules.pronunciation().get("ar") or {}
+    for k in sorted(table, key=len, reverse=True):
+        text = re.sub(rf"(?<![\w/]){re.escape(k)}(?![\w/])", table[k], text)
+    return text
 
 
 def voice_for(lang: str) -> str:
@@ -108,7 +120,7 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
         if _budget["used"] + len(text) > config.TTS_DAILY_CHARS:
             return None  # over today's cap: the browser voice takes over
         _budget["used"] += len(text)
-    body = {"text": text, "model_id": config.ELEVENLABS_MODEL, "voice_settings": SETTINGS}
+    body = {"text": text, "model_id": config.ELEVENLABS_MODEL, "voice_settings": SETTINGS_AR if lang == "ar" else SETTINGS}
     if lang in LANG_CODES and config.ELEVENLABS_MODEL.startswith(("eleven_turbo_v2_5", "eleven_flash_v2_5")):
         body["language_code"] = LANG_CODES[lang]
     r = None
@@ -162,7 +174,9 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
     return k, audio
 
 
-STT_LANG = {"en": "eng", "fr": "fra", "ar": "ara"}
+# Derja speakers mix in French (and Latin-letter Derja), so for "ar" Scribe detects the language itself
+# instead of being forced to Arabic, which garbled the French words.
+STT_LANG = {"en": "eng", "fr": "fra"}
 _stt = {"ok": None, "detail": "not used yet", "day": "", "count": 0}
 
 

@@ -91,3 +91,48 @@ def test_meal_findings_in_derja():
     plan = {"diet": {"carbs_g_per_meal": 45, "sodium_mg_per_day": 1500, "protein_g_per_day": 60}}
     ev = rules.evaluate_meal([{"food_id": "couscous_dish", "grams": 300, "confidence": 0.9}], plan, "ar")
     assert ev["findings"] and all(ARABIC.search(f["message"]) for f in ev["findings"])
+
+
+# ---- mixed Tunisian speech, the patient's own words, pronunciation ----
+def test_code_switched_tunisian_is_understood():
+    assert companion.read("Ahla ça va labes aalik")[:2] == ["good", "okay"]
+    assert companion.read("ana ta3bana barcha lyoum") == ["tired"]
+    assert companion.read("mouch behi lyoum") == ["mild_low"]
+    assert conversation.classify_taken("eyh khdhitou") == "taken"
+    assert conversation.classify_taken("mazelt ma khdhitouch") == "not_taken"
+    assert conversation.classify_taken("ba3d chwaya") == "later"
+    assert conversation.parse_score("seb3a") == 7
+
+
+def test_rafik_learns_their_words_and_says_them_their_way(client):
+    from app import memory
+    _derja(client)
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    say(client, cid, AMIRA, "Ahla, labes, 3aychek. ana ta3bana yesser")
+    words = {w["id"] for w in memory.their_words("pat_amira")}
+    assert {"labes", "aychek", "yesser"} <= words
+    mems = client.get("/api/patients/pat_amira/memories", headers=AMIRA).json()["memories"]
+    saved = [m for m in mems if m.get("word_id")]
+    assert saved and all("ta3bana" not in m["quote"] for m in saved)   # the word only, never their sentence
+    assert memory.in_their_words("pat_amira", ["تعبت برشا اليوم"]) == ["تعبت ياسر اليوم"]
+    assert any("ياسر" in line for line in memory.for_prompt({"id": "pat_amira"}))
+
+
+def test_safety_scripts_are_never_reworded(client):
+    from app import memory
+    _derja(client)
+    memory.learn_words({"id": "pat_amira"}, "yesser")
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "ما عادش نحب نعيش")
+    assert " ".join(r["say"]) == safety.script_text("crisis", "ar", {})
+
+
+def test_pronunciation_respells_units_for_the_voice_only():
+    from app import voice
+    assert voice.spoken("1000 mg، 126 mg/dL", "ar") == "1000 ميليغرام، 126 ميليغرام في الديسيلتر"
+    assert voice.spoken("1000 mg", "en") == "1000 mg"
+
+
+def test_speech_to_text_is_not_forced_to_arabic_for_derja():
+    from app import voice
+    assert "ar" not in voice.STT_LANG

@@ -1,0 +1,35 @@
+# Everyday Tunisian words Rafik notices in what a patient says, in Arabic or Latin letters
+# (3=ع 7=ح 9=ق 5=خ). Each one he hears is saved for that patient as "their words" (visible
+# and deletable in "What Rafik remembers"), and given to the AI so it talks the way they do.
+# `swap_for`: when the patient uses this word, Rafik's own sentences use it instead of that one
+# (regional synonyms). Everyday words only, never medical ones. Needs a native speaker's review.
+version: "2026.11.30-1"
+words:
+  - {id: barcha, word: "برشا", latin: "barcha", forms: ["برشا", "barcha", "barsha", "bercha"]}
+  - {id: yesser, word: "ياسر", latin: "yesser", forms: ["ياسر", "yesser", "yasser", "yaser"], swap_for: "برشا"}
+  - {id: chwaya, word: "شوية", latin: "chwaya", forms: ["شوية", "شويه", "chwaya", "chwaye", "shwaya", "chwia"]}
+  - {id: behi, word: "باهي", latin: "behi", forms: ["باهي", "behi", "bahi", "behy"]}
+  - {id: mezyen, word: "مزيان", latin: "mezyen", forms: ["مزيان", "mezyen", "mezyan", "mizyen"]}
+  - {id: mriguel, word: "مريڨل", latin: "mriguel", forms: ["مريڨل", "مريقل", "mriguel", "mrigel", "mrigl"]}
+  - {id: labes, word: "لاباس", latin: "labes", forms: ["لاباس", "labes", "lebes", "la bes", "labess", "lbes"]}
+  - {id: aslema, word: "عسلامة", latin: "3aslema", forms: ["عسلامة", "aslema", "3aslema", "asslema", "aslama"]}
+  - {id: ahla, word: "أهلا", latin: "ahla", forms: ["اهلا", "ahla", "ahlan", "a7la"]}
+  - {id: aychek, word: "يعيشك", latin: "3aychek", forms: ["يعيشك", "3aychek", "aaychek", "ya3ichek", "3ayshek", "3aichek"]}
+  - {id: yatik_saha, word: "يعطيك الصحة", latin: "ya3tik essa7a", forms: ["يعطيك الصحة", "ya3tik essa7a", "ya3tik saha", "yaatik saha", "ya3tik sa7a"]}
+  - {id: hamdoulah, word: "الحمد لله", latin: "hamdoullah", forms: ["الحمد لله", "الحمدلله", "hamdoulah", "hamdoullah", "7amdoulah", "el hamdoulillah", "hamdullah"]}
+  - {id: inchallah, word: "إن شاء الله", latin: "inchallah", forms: ["ان شاء الله", "انشاء الله", "inchallah", "nchallah", "inshallah", "inchalah"]}
+  - {id: tawa, word: "توّا", latin: "tawa", forms: ["توا", "taw", "tawa", "tawwa"]}
+  - {id: berk, word: "برك", latin: "berk", forms: ["برك", "berk", "bark"]}
+  - {id: zeda, word: "زادة", latin: "zeda", forms: ["زادة", "زاده", "zeda", "zada", "zeyda"]}
+  - {id: yezzi, word: "يزّي", latin: "yezzi", forms: ["يزي", "yezzi", "yezi", "yezzini"]}
+  - {id: famma, word: "فمّا", latin: "famma", forms: ["فما", "famma", "fama"]}
+  - {id: mella, word: "ماللا", latin: "mella", forms: ["ماللا", "مالا", "mella", "malla"]}
+  - {id: khouya, word: "خويا", latin: "khouya", forms: ["خويا", "khouya", "khoya", "5ouya"]}
+  - {id: okhti, word: "أختي", latin: "okhti", forms: ["اختي", "okhti", "o5ti", "ou5ti"]}
+  - {id: ya_hasra, word: "يا حسرة", latin: "ya 7asra", forms: ["يا حسرة", "ya 7asra", "ya hasra", "ya7asra"]}
+  - {id: malich, word: "معليش", latin: "ma3lich", forms: ["معليش", "معلش", "ma3lich", "ma3lech", "maalich"]}
+  - {id: chnouwa, word: "شنوّة", latin: "chnouwa", forms: ["شنوة", "شنية", "chnouwa", "chnowa", "chniya", "chneya"]}
+  - {id: kifech, word: "كيفاش", latin: "kifech", forms: ["كيفاش", "kifech", "kifach", "kifeh"]}
+  - {id: kadech, word: "قدّاش", latin: "9adech", forms: ["قداش", "9adech", "9addech", "kadech", "gadech"]}
+  - {id: samahni, word: "سامحني", latin: "sam7ni", forms: ["سامحني", "sam7ni", "samahni", "sam7oni"]}
+  - {id: rabi_ykhalik, word: "ربي يخلّيك", latin: "rabbi y5allik", forms: ["ربي يخليك", "rabbi y5allik", "rabi ykhalik", "rabbi ykhallik"]}
