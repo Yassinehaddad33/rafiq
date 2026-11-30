@@ -202,7 +202,7 @@ const I18N = { ar: {
   "Rafik's new look is saved": "تسجّل الشكل الجديد متاع رفيق",
   "Could not save, please try again": "ما نجّمتش نسجّل، عاود جرّب",
   "Preview of Rafik": "رفيق بالشكل الجديد",
-  "Clothes, chechia, glasses, beard and face": "الحوايج، الشاشية، المناظر، اللحية والوجه",
+  "Clothes, colours, hair and beard": "الحوايج، الألوان، الشعر واللحية",
 }, fr: {
   // French: the customization studio only (the rest of the interface stays English for French users for now)
   "Customize Rafik": "Personnaliser Rafik",
@@ -281,7 +281,7 @@ const I18N = { ar: {
   "Could not save, please try again": "Échec de l'enregistrement, réessayez",
   "Close": "Fermer",
   "Preview of Rafik": "Aperçu de Rafik",
-  "Clothes, chechia, glasses, beard and face": "Vêtements, chéchia, lunettes, barbe et visage",
+  "Clothes, colours, hair and beard": "Vêtements, couleurs, cheveux et barbe",
   "Your caring companion": "Votre compagnon attentionné",
   "Settings": "Réglages",
 } };

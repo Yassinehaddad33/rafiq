@@ -14,7 +14,9 @@ const RafikLook = (() => {
   const clean = l => {
     const o = Object.assign({}, DEFAULT);
     for (const k in DEFAULT) if (l && l[k] !== undefined && l[k] !== "") o[k] = l[k];
-    for (const k of ["eyes", "nose", "face", "head"]) o[k] = Math.max(-2, Math.min(2, Math.round(+o[k] || 0)));
+    // The chechia, glasses and face-shape sliders are switched off until they have real painted art.
+    o.hat = false; o.glasses = "none";
+    for (const k of ["eyes", "nose", "face", "head"]) o[k] = 0;
     if (!OUTFITS[o.outfit]) o.outfit = "sweater";
     return o;
   };

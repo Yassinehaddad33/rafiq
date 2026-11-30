@@ -100,16 +100,11 @@ const Studio = (() => {
       const outfitColors = d.outfit === "sweater" ? [["Original", L.OUTFITS.sweater], ...PALETTE] : PALETTE;
       const cur = d.color || L.OUTFITS[d.outfit];
       b.append(section(tr("Outfit colour") + " · " + tr(NAMES[d.outfit]), "palette", ...outfitColors.map(([n, c]) => swatch(tr(n), c, cur === c, () => { d.color = c === L.OUTFITS.sweater && d.outfit === "sweater" ? null : c; changed(); }))));
-      b.append(section(tr("Chechia colour"), "fez", ...HATS.map(([n, c]) => swatch(tr(n), c, d.hat && d.hat_color === c, () => { d.hat = true; d.hat_color = c; changed(); }))));
       b.append(section(tr("Hair & beard"), "user", ...HAIR.map(([k, n, bg]) => swatch(tr(n), bg, d.hair === k, () => { d.hair = k; changed(); }))));
       root.querySelector(".st-body").lastChild.querySelector(".st-grid").classList.add("three");
     } else {
       b.append(section(tr("Beard"), "user", ...[["stubble", "Stubble"], ["short", "Short beard"], ["full", "Full beard"]].map(([k, n]) =>
         tile(tr(n), Object.assign({}, d, { beard: k }), FACE, d.beard === k, () => { d.beard = k; changed(); }))));
-      b.append(h("div", { class: "st-sec" }, h("div", { class: "st-sec-h static" }, icon("face", 20), h("span", {}, tr("Face shape"))),
-        h("div", { class: "st-steps" }, stepper(tr("Eyes"), "eyes", "Smaller", "Bigger"), stepper(tr("Nose"), "nose", "Slimmer", "Wider"),
-          stepper(tr("Face"), "face", "Slimmer", "Rounder"), stepper(tr("Head"), "head", "Smaller", "Larger")),
-        h("p", { class: "st-note" }, "Gentle changes only, so Rafik always stays Rafik.")));
     }
     hydrateIcons(b); translatePage(b);
     root.querySelector(".st-foot .apply").disabled = L.clean(draft) && JSON.stringify(L.clean(draft)) === JSON.stringify(L.clean(saved));
@@ -178,7 +173,7 @@ const Studio = (() => {
   }
 
   function build() {
-    const tabs = [["clothes", "Clothes", "shirt"], ["accessories", "Accessories", "fez"], ["colors", "Colors", "palette"], ["face", "Face", "face"]];
+    const tabs = [["clothes", "Clothes", "shirt"], ["colors", "Colors", "palette"], ["face", "Beard", "face"]];
     root = h("div", { class: "studio", role: "dialog", "aria-modal": "true", "aria-labelledby": "stTitle" },
       h("div", { class: "st-wrap" },
         h("section", { class: "st-hero" },

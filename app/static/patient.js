@@ -109,7 +109,7 @@ $("#openSettings").onclick = () => {
   const consentSw = h("span", { class: "switch" + (P.consent_at ? " on" : "") });
   sheet(h("div", {},
     h("h2", {}, "Settings"),
-    h("button", { class: "row-card", style: "margin:0 0 14px", onclick: () => { closeSheet(); Studio.show(ME.id); } }, h("span", { class: "badge-ic sage" }, icon("hanger")), h("span", { class: "grow" }, h("div", { class: "t" }, "Customize Rafik"), h("div", { class: "s" }, "Clothes, chechia, glasses, beard and face")), icon("chevron")),
+    h("button", { class: "row-card", style: "margin:0 0 14px", onclick: () => { closeSheet(); Studio.show(ME.id); } }, h("span", { class: "badge-ic sage" }, icon("hanger")), h("span", { class: "grow" }, h("div", { class: "t" }, "Customize Rafik"), h("div", { class: "s" }, "Clothes, colours, hair and beard")), icon("chevron")),
     h("div", { class: "muted" }, "Call language"), seg,
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Rafik can call me"), h("div", { class: "muted" }, "Consent to calls and sharing with my care team")),
       h("button", { onclick: async () => { const on = !P.consent_at; await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: on } }); await refresh(); consentSw.classList.toggle("on", !!P.consent_at); toast(on ? "Calls turned on" : "Calls stopped"); } }, consentSw)),

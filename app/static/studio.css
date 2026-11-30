@@ -46,7 +46,7 @@
 /* panel */
 .st-panel { position: relative; display: flex; flex-direction: column; min-height: 0; margin: 0 10px 10px; background: rgba(255,251,244,.96); border-radius: 26px; box-shadow: var(--shadow-m); border: 1px solid rgba(233,223,205,.8); overflow: hidden; }
 .st-ptitle { display: none; }
-.st-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px; margin: 10px 10px 4px; background: #f3ede2; border-radius: 20px; }
+.st-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 8px; margin: 10px 10px 4px; background: #f3ede2; border-radius: 20px; }
 .st-tab { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; min-height: 60px; border-radius: 15px; font-size: 13px; font-weight: 600; color: var(--ink-2); transition: background .2s, color .2s, box-shadow .2s; }
 .st-tab.on { background: #fff; color: var(--sage-dd); box-shadow: var(--shadow-s); }
 .st-tab.on .ic { color: var(--sage-d); }
