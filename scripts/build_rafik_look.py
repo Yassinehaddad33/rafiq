@@ -240,38 +240,6 @@ def outfit_jebba():
     return L
 
 
-def outfit_hoodie():
-    L, back = Layer(), Layer()
-    HT = [(279, 760), (287, 810), (305, 850), (345, 880), (400, 898), (450, 904), (505, 898), (552, 875), (585, 840), (597, 795), (597, 760)]
-    body = np.maximum(SIL, neck_cover(HT))
-    tex = dict(rough=0.035, folds=0.14, fold_scale=110, aniso=(1, 1.6))
-    # the hood, bunched up behind the neck
-    hood = np.maximum(poly([(150, 840), (172, 770), (212, 728), (262, 712), (298, 720), (288, 760), (284, 800), (300, 850)], 14),
-                      poly([(594, 740), (612, 714), (660, 712), (712, 740), (748, 800), (760, 850), (600, 850)], 14))
-    hood = (hood > 0.5) * 1.0
-    hood = blur(hood, 1.2)
-    roll = blur(hood, 14)
-    back.paint(fabric(NEUTRAL, hood, shade=0.92 + 0.1 * np.clip((500 - XX) / 500, -1, 1), **tex), hood, tint=1)
-    back.c *= (0.62 + 0.4 * roll)[..., None]
-    L.paint(fabric(NEUTRAL, body, **tex), body, tint=1)
-    # thick rolled rim of the hood around the neck, crossing at the front
-    for pts, bias in ((HT[:8] + [(530, 918)], -1), ([(372, 916)] + HT[3:], 1)):
-        rim, d, t = band([(x, y + 16) for x, y in pts], 34)
-        L.darken(0.4, drop_shadow(rim, 0, 8, 7) * (1 - rim) * body)
-        tube = np.clip(1 - (d / 17) ** 2, 0, 1)
-        col = fabric(NEUTRAL, rim, rough=0.03, folds=0.04) * (0.72 + 0.34 * np.sqrt(tube))[..., None]
-        L.paint(col, rim, tint=1)
-    # drawstrings with metal eyelets
-    for pts in ([(418, 930), (412, 965), (403, 1000), (398, 1030)], [(492, 926), (497, 962), (503, 1000), (507, 1030)]):
-        cord, d, t = band(pts, 11)
-        L.darken(0.35, drop_shadow(cord, 3, 4, 3) * (1 - cord))
-        L.paint(fabric(NEUTRAL * 1.04, cord, rough=0.05, folds=0.02) * (0.75 + 0.3 * np.clip(1 - d / 5.5, 0, 1))[..., None], cord, tint=1)
-        ex, ey = pts[0]
-        ring = np.clip(9 - np.hypot(XX - ex, YY - ey), 0, 1) * np.clip(np.hypot(XX - ex, YY - ey) - 4, 0, 1)
-        L.paint(np.array([0.78, 0.76, 0.72]) * (0.8 + 0.4 * np.clip((ex - XX) / 9, -1, 1))[..., None], ring)
-    return L, back
-
-
 def collar_wings(L, color, tint, ST):
     """Pointed shirt collar meeting at the tie knot."""
     wl = poly([(272, 768), (281, 800), (300, 850), (340, 905), (392, 962), (414, 940), (436, 906), (392, 888), (340, 862), (306, 826), (290, 790)], 0.9)
@@ -296,18 +264,6 @@ def tie(L, color=(0.42, 0.08, 0.13)):
 
 
 SHIRT_TOP = [(279, 760), (290, 812), (320, 852), (372, 880), (430, 893), (470, 893), (520, 878), (560, 850), (588, 812), (597, 765)]
-
-
-def outfit_shirt():
-    L = Layer()
-    body = np.maximum(SIL, neck_cover(SHIRT_TOP))
-    L.paint(fabric(NEUTRAL, body, rough=0.03, folds=0.12, fold_scale=80, aniso=(0.6, 2)), body, tint=1)
-    back_of_collar(L, NEUTRAL)
-    stand, _, _ = band([(x, y + 6) for x, y in SHIRT_TOP], 16)
-    L.paint(fabric(NEUTRAL * 0.97, stand, rough=0.02, folds=0.02), stand, tint=1)
-    tie(L)
-    collar_wings(L, NEUTRAL, 1, SHIRT_TOP)
-    return L
 
 
 def outfit_suit():
@@ -344,86 +300,83 @@ def outfit_suit():
     return L
 
 
-def outfit_summer():
-    L = Layer()
-    slub = 1 + 0.06 * (smooth_noise(3, 1, (6, 0.3)) - 0.5) + 0.05 * (smooth_noise(3, 1, (0.3, 6)) - 0.5)
-    L.paint(fabric(NEUTRAL, SIL, rough=0.05, folds=0.16, fold_scale=70, aniso=(0.8, 1.5), grain=slub), SIL, tint=1)
-    back_of_collar(L, NEUTRAL)
-    wl = poly([(279, 766), (262, 790), (266, 845), (300, 905), (362, 968), (398, 930), (420, 908), (380, 896), (330, 868), (296, 822), (284, 790)], 0.9)
-    wr = poly([(597, 766), (614, 790), (612, 845), (586, 900), (532, 962), (500, 925), (484, 908), (528, 888), (566, 856), (590, 818), (596, 790)], 0.9)
-    for w in (wl, wr):
-        L.darken(0.45, drop_shadow(w, 5, 7, 7) * (1 - w) * SIL)
-        L.paint(fabric(NEUTRAL * 1.05, w, rough=0.05, folds=0.06, grain=slub), w, tint=1)
-        L.darken(0.15, w - np.clip(blur(w, 2.5) * 2 - 1, 0, 1))
-    pl = poly([(444, 912), (466, 912), (474, 1030), (450, 1030)], 0.8) * (1 - wl) * (1 - wr)
-    L.darken(0.25, np.clip(1 - np.abs(XX - (446 + (YY - 912) * 0.05)) / 1.6, 0, 1) * pl)
-    for by in (962, 1012):
-        bx = 459 + (by - 912) * 0.06
-        b = np.clip(7.5 - np.hypot(XX - bx, YY - by), 0, 1)
-        L.darken(0.4, drop_shadow(b, 1, 2, 2) * (1 - b))
-        L.paint(np.array([0.93, 0.9, 0.84]) * (0.85 + 0.25 * np.clip((bx - XX) / 7, -1, 1))[..., None], b)
-    return L
-
-
 # ---------------------------------------------------------------- beard
-def lips_union():
-    """Lips, teeth and open mouth in every mouth shape, so a beard never covers them."""
-    zone = poly([(380, 578), (600, 578), (610, 720), (380, 720)])
-    out = np.zeros((H, W), np.float32)
-    for v in ("rest", "cons", "e", "a", "o", "u", "fv", "mbp", None):
-        if v:
-            ov = np.asarray(Image.open(IMG / f"rafik-mouth-{v}.png").convert("RGBA")).astype(np.float32) / 255
-            c = rgb * (1 - ov[..., 3:]) + ov[..., :3] * ov[..., 3:]
-        else:
-            c = rgb
-        l = c @ np.array([0.3, 0.59, 0.11], np.float32)
-        lip = (c[..., 1] / np.maximum(c[..., 0], 1e-3) < 0.63) & (c[..., 0] > 0.3)
-        hole = (l < 0.22) | ((l > 0.72) & (c[..., 0] - c[..., 2] < 0.15))
-        out = np.maximum(out, ((lip | hole) * zone).astype(np.float32))
-    out = (blur(out, 3) > 0.25).astype(np.float32)
-    return blur((blur(out, 5) > 0.08).astype(np.float32), 2)
+# The mouth overlays repaint the lips and chin while Rafik talks, so the beard is made once per
+# mouth shape: the same hairs everywhere, with an opening that fits that shape's lips exactly.
+MOUTHS = ("rest", "cons", "e", "a", "o", "u", "fv", "mbp")
+BEARD_BOX = (270, 430, 740, 850)                       # x0, y0, x1, y1 of the beard files
 
 
-LIPS = lips_union()
+def frame_rgb(v):
+    if v == "base":
+        return rgb, np.ones((H, W), np.float32)
+    ov = np.asarray(Image.open(IMG / f"rafik-mouth-{v}.png").convert("RGBA")).astype(np.float32) / 255
+    return rgb * (1 - ov[..., 3:]) + ov[..., :3] * ov[..., 3:], ov[..., 3]
+
+
+def lips_of(v):
+    """Lips, teeth and open mouth of one mouth shape."""
+    c, _ = frame_rgb(v)
+    zone = poly([(384, 572), (596, 572), (606, 724), (384, 724)])
+    l = c @ np.array([0.3, 0.59, 0.11], np.float32)
+    lip = (c[..., 1] / np.maximum(c[..., 0], 1e-3) < 0.625) & (c[..., 0] > 0.55)
+    hole = (l < 0.2) | ((l > 0.7) & (c[..., 0] - c[..., 2] < 0.16))
+    m = ((lip | hole) * zone).astype(np.float32)
+    m = (blur(m, 2.0) > 0.35).astype(np.float32)                # fill small gaps, smooth the outline
+    m = (blur(m, 3.0) > 0.5).astype(np.float32)
+    im = Image.fromarray((m * 255).astype(np.uint8)).copy()
+    ImageDraw.floodfill(im, (0, 0), 128)                          # fill holes (the shine on the lips)
+    m = (np.asarray(im) != 128).astype(np.float32)
+    return blur((blur(m, 1.5) > 0.12).astype(np.float32), 1.2)  # 1-2 px margin, soft edge
+
+
 JAW = [(296, 470), (300, 540), (318, 610), (346, 676), (392, 738), (446, 776), (490, 784), (540, 768), (590, 722), (632, 660), (664, 600), (690, 540), (700, 500)]
 CHEEK = [(700, 500), (684, 548), (652, 584), (606, 598), (572, 580), (540, 560), (420, 556), (392, 568), (360, 556), (332, 510), (310, 470), (296, 450)]
 
 
-def beard(style):
-    grow = {"short": 6, "full": 22}[style]
-    outer = [(x + (x - 490) * grow / 300, y + grow * (0.6 + 0.4 * (y > 700))) for x, y in JAW]
-    region = poly(outer + CHEEK, 10 if style == "full" else 12)
-    mous = poly([(414, 566), (450, 552), (490, 556), (532, 556), (566, 576), (570, 600), (530, 586), (470, 584), (418, 596)], 4)
-    D = np.clip(np.maximum(region, mous) * (1 - LIPS * 1.2), 0, 1)
-    D *= (0.75 + 0.25 * smooth_noise(18, 2))
+def beard_strands(style):
+    """Hair density and the drawn hairs (RGBA), before any mouth opening is cut."""
+    full = style == "full"
+    grow = 9 if full else 3
+    outer = [(x + (x - 490) * grow / 300, y + grow * (0.5 + 0.5 * (y > 700))) for x, y in JAW]
+    region = poly(outer + CHEEK, 14 if full else 16)
+    face_in = poly(JAW + [(700, 470), (296, 470)], 3)                 # inside the face outline
+    mous = poly([(412, 568), (450, 553), (490, 558), (532, 556), (568, 574), (574, 604), (530, 590), (470, 588), (414, 600)], 5)
+    D = np.clip(np.maximum(region, mous), 0, 1) * (0.78 + 0.22 * smooth_noise(16, 2))
     S = 2
     canvas = Image.new("RGBA", (W * S, H * S), (0, 0, 0, 0))
     dr = ImageDraw.Draw(canvas)
-    n = 60000 if style == "full" else 42000
-    ys, xs = rng.integers(440, 820, n), rng.integers(280, 730, n)
-    keep = rng.random(n) < D[ys, xs]
+    n = 120000 if full else 70000
+    ys, xs = rng.integers(430, 850, n), rng.integers(270, 740, n)
+    keep = rng.random(n) < D[ys, xs] ** 1.3
     ang = np.radians(TILT)
     for x, y in zip(xs[keep], ys[keep]):
-        if mous[y, x] > 0.5 and region[y, x] < 0.5:
-            dx, dy = (1.0 if x > 490 else -1.0) * 0.9, 0.7                 # moustache: down and out from the middle
+        if mous[y, x] > 0.5 and region[y, x] < 0.6:
+            dx, dy = (1.0 if x > 490 else -1.0) * 0.8, 0.75              # moustache: down and out from the middle
         else:
-            dx, dy = (x - 490) * 0.004, 1.0                                  # beard: down, fanning out from the chin
+            dx, dy = (x - 490) * 0.0035 + rng.normal(0, 0.12), 1.0        # beard: down, fanning out from the chin
         dx, dy = dx * np.cos(ang) - dy * np.sin(ang), dx * np.sin(ang) + dy * np.cos(ang)
         k = np.hypot(dx, dy)
-        ln = (rng.uniform(7, 15) if style == "full" else rng.uniform(4, 8)) * (0.7 + 0.5 * D[y, x])
-        curl = rng.normal(0, 0.35)
+        ln = (rng.uniform(6, 13) if full else rng.uniform(3.5, 7)) * (0.6 + 0.5 * D[y, x])
+        curl = rng.normal(0, 0.3)
         ex, ey = x + ln * (dx / k + curl * dy / k), y + ln * (dy / k - curl * dx / k)
-        lit = np.clip((560 - x) / 300 + rng.normal(0, 0.35), 0, 1)
-        base = np.array([0.09, 0.065, 0.05]) + lit * np.array([0.13, 0.10, 0.075]) * rng.uniform(0.3, 1)
-        col = tuple(int(v * 255) for v in base) + (int(255 * rng.uniform(0.55, 0.95)),)
-        dr.line([(x * S, y * S), (ex * S, ey * S)], fill=col, width=int(rng.integers(2, 4)))
-    strands = np.asarray(canvas.resize((W, H), Image.LANCZOS)).astype(np.float32) / 255
+        lit = np.clip((600 - x) / 320, 0, 1) * rng.uniform(0.2, 1) ** 2
+        base = np.array([0.075, 0.055, 0.045]) + lit * np.array([0.17, 0.12, 0.085])
+        col = tuple(int(v * 255) for v in base) + (int(255 * rng.uniform(0.45, 0.9)),)
+        dr.line([(x * S, y * S), (ex * S, ey * S)], fill=col, width=int(rng.integers(1, 3)))
+    st = np.asarray(canvas.resize((W, H), Image.LANCZOS)).astype(np.float32) / 255
     L = Layer()
-    under = D * (0.7 if style == "full" else 0.45)
-    L.paint(np.array([0.12, 0.085, 0.065]) * (0.85 + 0.3 * np.clip((560 - XX) / 300, 0, 1))[..., None], under)
-    L.paint(strands[..., :3] / np.maximum(strands[..., 3:], 1e-4), strands[..., 3] * np.clip(D * 1.6, 0, 1))
-    L.darken(0.25, np.clip((YY - 700) / 90, 0, 1) * D)                      # under the chin is in shadow
+    # a soft dark base under the hairs, only inside the face, so skin doesn't show through a full beard
+    under = D * face_in * (0.62 if full else 0.3)
+    L.paint(np.array([0.11, 0.08, 0.06]) * (0.85 + 0.3 * np.clip((600 - XX) / 320, 0, 1))[..., None], under)
+    L.paint(st[..., :3] / np.maximum(st[..., 3:], 1e-4), st[..., 3] * np.clip(D * 1.4, 0, 1))
+    L.darken(0.3, np.clip((YY - 720) / 80, 0, 1) * D)                     # under the chin is in shadow
     return L
+
+
+def save_box(name, rgba):
+    x0, y0, x1, y1 = BEARD_BOX
+    save(name, rgba[y0:y1, x0:x1])
 
 
 # ---------------------------------------------------------------- chechia, glasses, scarf
@@ -545,7 +498,7 @@ if __name__ == "__main__":
     save_mask("hand.png", hand)
     save_mask("sweater.png", blur(green * (1 - hand) * torso, 1.0))
     save_mask("hair.png", hair_mask())
-    for name in ("jebba", "hoodie", "shirt", "suit", "summer"):
+    for name in ("jebba", "suit"):
         L = globals()["outfit_" + name]()
         if isinstance(L, tuple):
             L, back = L
@@ -553,8 +506,13 @@ if __name__ == "__main__":
             save_mask(f"outfit-{name}-back-tint.png", back.t * (back.a > 0.01))
         save(f"outfit-{name}.webp", L.rgba())
         save_mask(f"outfit-{name}-tint.png", L.t * (L.a > 0.01))
+    lips = {v: lips_of(v) for v in ("base",) + MOUTHS}
     for style in ("short", "full"):
-        save(f"beard-{style}.webp", beard(style).rgba())
+        L = beard_strands(style).rgba()
+        for v, hole in lips.items():
+            cut = L.copy()
+            cut[..., 3] *= 1 - hole
+            save_box(f"beard-{style}-{v}.webp", cut)
     hat, cut = chechia()
     save("chechia.webp", hat.rgba())
     save_mask("chechia-tint.png", hat.t * (hat.a > 0.01))

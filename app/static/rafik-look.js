@@ -6,7 +6,7 @@
 const RafikLook = (() => {
   const IMG = "/static/img/", LK = IMG + "look/", W = 1035, H = 1024;
   const DEFAULT = { outfit: "sweater", color: null, hat: false, hat_color: "#8f1d24", glasses: "none", beard: "full", hair: "natural", eyes: 0, nose: 0, face: 0, head: 0 };
-  const OUTFITS = { sweater: "#5d6a55", jebba: "#f3eee3", hoodie: "#e3dccd", shirt: "#c9dcf0", suit: "#33363d", summer: "#b9cfe0" };
+  const OUTFITS = { sweater: "#5d6a55", jebba: "#f3eee3", suit: "#33363d" };
   const OVERLAYS = ["listen-blink", "listen-brows", "listen-look-left", "listen-look-right", "listen-look-up",
     ...["rest", "cons", "e", "a", "o", "u", "fv", "mbp"].map(v => "mouth-" + v)];
   const KEY = "rafik_look";
@@ -113,13 +113,23 @@ const RafikLook = (() => {
     return c;
   }
 
+  // ---------- beard: the same hairs for every mouth shape, each with its own opening for the lips ----------
+  const BOX = [270, 430, 470, 420];
+  async function beard(look, v, s) {
+    const img = await load(LK + `beard-${look.beard}-${v}.webp`);
+    const c = canvas(Math.round(BOX[2] * s), Math.round(BOX[3] * s)), x = c.getContext("2d");
+    x.drawImage(img, 0, 0, c.width, c.height);
+    if (look.hair !== "natural") { const d = x.getImageData(0, 0, c.width, c.height); hairTone(d, null, look.hair); x.putImageData(d, 0, 0); }
+    return c;
+  }
+  const atBox = (ctx, c, s) => ctx.drawImage(c, BOX[0] * s, BOX[1] * s, BOX[2] * s, BOX[3] * s);
+
   // ---------- compose one look at scale s ----------
   async function compose(look, s = 1, withOverlays = false) {
     look = clean(look);
     const w = Math.round(W * s), h = Math.round(H * s), put = (d) => { const c = canvas(w, h); c.getContext("2d").putImageData(d, 0, 0); return c; };
     const base = canvas(w, h), bx = base.getContext("2d");
     const o = look.outfit, dressed = o !== "sweater";
-    if (o === "hoodie") bx.drawImage(put(tint(await pixels(LK + "outfit-hoodie-back.webp", w, h), await pixels(LK + "outfit-hoodie-back-tint.png", w, h), look.color || OUTFITS.hoodie)), 0, 0);
     const person = await pixels(IMG + "rafik-listen-person.webp", w, h);
     const hand = dressed ? await pixels(IMG + "rafik-listen-person.webp", w, h) : null;
     if (dressed) mulAlpha(person, await pixels(LK + "erase.png", w, h), true);
@@ -132,10 +142,11 @@ const RafikLook = (() => {
       mulAlpha(hand, await pixels(LK + "hand.png", w, h));
       bx.drawImage(put(hand), 0, 0);                         // his hand stays in front of the clothes
     }
+    const bearded = look.beard !== "stubble";
+    if (bearded) atBox(bx, await beard(look, "base", s), s);
     let top = null;
-    if (look.beard !== "stubble" || look.hat || look.glasses !== "none") {
+    if (look.hat || look.glasses !== "none") {
       top = canvas(w, h); const tx = top.getContext("2d");
-      if (look.beard !== "stubble") { const b = await pixels(LK + `beard-${look.beard}.webp`, w, h); hairTone(b, null, look.hair); tx.drawImage(put(b), 0, 0); }
       if (look.hat) tx.drawImage(put(tint(await pixels(LK + "chechia.webp", w, h), await pixels(LK + "chechia-tint.png", w, h), look.hat_color)), 0, 0);
       if (look.glasses !== "none") tx.drawImage(await load(LK + `glasses-${look.glasses}.webp`), 0, 0, w, h);
     }
@@ -145,12 +156,16 @@ const RafikLook = (() => {
     if (withOverlays) {
       overlays = {};
       for (const n of OVERLAYS) {
-        const c = canvas(w, h); c.getContext("2d").drawImage(await load(IMG + `rafik-${n}.png`), 0, 0, w, h);
+        const c = canvas(w, h), cx = c.getContext("2d");
+        cx.drawImage(await load(IMG + `rafik-${n}.png`), 0, 0, w, h);
+        if (bearded && n.startsWith("mouth-")) {                // the beard on top of this mouth's own chin, only where the overlay paints
+          cx.globalCompositeOperation = "source-atop"; atBox(cx, await beard(look, n.slice(6), s), s); cx.globalCompositeOperation = "source-over";
+        }
         overlays[n] = warp(c, f);
         await new Promise(r => setTimeout(r, 0));             // let the page breathe between layers
       }
     }
-    return { base, top, overlays, warped: !!f, s };
+    return { base, top, overlays, warped: !!f, bearded, s };
   }
 
   // ---------- apply a look across the app ----------
@@ -171,7 +186,7 @@ const RafikLook = (() => {
       person.onerror = null; person.src = keep(await toURL(r.base));
       for (const n of OVERLAYS) {
         const el = breath.querySelector(n.startsWith("mouth") ? `.mouth.v-${n.slice(6)}` : n === "listen-blink" ? ".lid" : n === "listen-brows" ? ".brows" : "." + n.slice(7));
-        if (el) el.src = r.warped ? keep(await toURL(r.overlays[n])) : IMG + `rafik-${n}.png`;
+        if (el) el.src = r.warped || (r.bearded && n.startsWith("mouth-")) ? keep(await toURL(r.overlays[n])) : IMG + `rafik-${n}.png`;
       }
       let t = breath.querySelector(".acc");
       if (!t) { t = Object.assign(document.createElement("img"), { className: "acc", alt: "" }); breath.append(t); }

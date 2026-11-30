@@ -575,7 +575,7 @@ def prefs(pid: str, body: PrefsBody, who: dict = Depends(actor)):
 
 class LookBody(BaseModel):
     """How the patient wants Rafik drawn. Appearance only; it never reaches the conversation or the plan."""
-    outfit: Literal["sweater", "jebba", "hoodie", "shirt", "suit", "summer"] = "sweater"
+    outfit: Literal["sweater", "jebba", "suit"] = "sweater"
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
     hat: bool = False
     hat_color: str = Field(default="#8f1d24", pattern=r"^#[0-9a-fA-F]{6}$")

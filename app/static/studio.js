@@ -4,12 +4,11 @@ const Studio = (() => {
   const L = RafikLook;
   const CAT = [
     ["Traditional", [["jebba", "#f3eee3"], ["jebba", "#d8c3a0"], ["jebba", "#6e1f2a"]]],
-    ["Casual", [["sweater", null], ["hoodie", "#e3dccd"], ["hoodie", "#33363d"]]],
-    ["Formal", [["suit", "#33363d"], ["suit", "#283a5a"], ["shirt", "#c9dcf0"]]],
-    ["Summer", [["summer", "#b9cfe0"], ["summer", "#d8c3a0"], ["summer", "#6f7451"]]],
+    ["Casual", [["sweater", null], ["sweater", "#d8c3a0"], ["sweater", "#283a5a"]]],
+    ["Formal", [["suit", "#33363d"], ["suit", "#283a5a"], ["suit", "#1c1c1f"]]],
   ];
-  const NAMES = { sweater: "Sweater", jebba: "Jebba", hoodie: "Hoodie", shirt: "Shirt & tie", suit: "Suit", summer: "Linen shirt" };
-  const PALETTE = [["Cream", "#f3eee3"], ["White", "#fbfaf6"], ["Sand", "#d8c3a0"], ["Camel", "#b8895a"], ["Terracotta", "#b0583f"], ["Burgundy", "#6e1f2a"],
+  const NAMES = { sweater: "Sweater", jebba: "Jebba", suit: "Suit" };
+  const PALETTE = [["Black", "#1c1c1f"], ["Cream", "#f3eee3"], ["White", "#fbfaf6"], ["Sand", "#d8c3a0"], ["Camel", "#b8895a"], ["Terracotta", "#b0583f"], ["Burgundy", "#6e1f2a"],
     ["Olive", "#6f7451"], ["Forest", "#3f5a47"], ["Sage", "#8fa58a"], ["Sky blue", "#b9cfe0"], ["Navy", "#283a5a"], ["Charcoal", "#33363d"]];
   const HATS = [["Red", "#8f1d24"], ["Burgundy", "#5e1a22"], ["Black", "#232327"], ["Navy", "#22304a"]];
   const HAIR = [["natural", "Natural", "linear-gradient(135deg,#2a1d16,#4a3427)"], ["salt", "Salt & pepper", "repeating-linear-gradient(60deg,#2b2420 0 4px,#b9b4ad 4px 7px)"], ["silver", "Silver", "linear-gradient(135deg,#d9d6d0,#8f8b85)"]];
@@ -85,11 +84,11 @@ const Studio = (() => {
     for (const t of root.querySelectorAll(".st-tab")) { const on = t.dataset.tab === tab; t.classList.toggle("on", on); t.setAttribute("aria-selected", on ? "true" : "false"); }
     const d = draft;
     if (tab === "clothes") {
-      const ic = { Traditional: "jebba", Casual: "hanger", Formal: "tie", Summer: "sun" };
+      const ic = { Traditional: "jebba", Casual: "hanger", Formal: "tie" };
       for (const [cat, items] of CAT) b.append(section(cat, ic[cat], ...items.map(([o, col]) => {
         const on = d.outfit === o && (d.color || L.OUTFITS[o]) === (col || L.OUTFITS[o]);
         const nm = PALETTE.find(p => p[1] === col);
-        return tile(tr(NAMES[o]) + (nm && o !== "sweater" ? " · " + tr(nm[0]) : ""), Object.assign({}, d, { outfit: o, color: col }), BUST, on, () => { d.outfit = o; d.color = col; changed(); });
+        return tile(tr(NAMES[o]) + (nm ? " · " + tr(nm[0]) : ""), Object.assign({}, d, { outfit: o, color: col }), BUST, on, () => { d.outfit = o; d.color = col; changed(); });
       })));
     } else if (tab === "accessories") {
       b.append(section(tr("Chechia"), "fez",
