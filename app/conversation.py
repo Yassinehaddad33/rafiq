@@ -404,9 +404,11 @@ BLOCKED = [
     r"ne vous inqui[eéè]tez", r"pas de souci", r"rien de grave", r"nothing serious", r"\bprobably\b", r"\bit'?s (just|only)\b", r"you (have|might have) (a|an)\b",
     r"\bstop taking\b", r"\bincrease\b", r"\bdecrease\b", r"\bskip\b",
     # Derja / Arabic script (checked on the text with its diacritics removed too)
-    r"دوا", r"دوز", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
+    r"(?<!\w)[وبلف]?(?:ال)?(?:دوا|دواء|ادوية|أدوية|دوزة|دوزات|دوز)(?:ك|ي|ه|ها|كم|تك|تي)?(?!\w)", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
     r"تشخيص", r"علاج", r"وصفة", r"ما تخافش", r"ما تقلقش", r"ما تتقلقش", r"موش حاجة", r"حاجة خفيفة", r"هذا عادي", r"راهو عادي",
-    r"حاجة عادية", r"يمكن", r"على الأرجح", r"نقص", r"حبس", r"وقف",
+    r"حاجة عادية", r"على الأرجح",
+    # "lower / stop / quit" said as advice (whole words only, so وقفت، نقصت، حبسني stay allowed)
+    r"(?<!\w)(?:نقص|نقّص|نقصو|حبس|حبّس|حبسو|وقف|وقّف|وقفو|قص|قصّ)(?:ه|ها|و)?(?!\w)",
 ]
 BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
 
@@ -424,30 +426,28 @@ MIXED_SPEECH = ("The patient may speak Tunisian Derja in Arabic letters or in La
                 "(3=ع, 7=ح, 9=ق, 5=خ, 2=ء), often mixed with French or English in one sentence, "
                 "for example 'ahla, ça va, labes 3lik' or 'mazelt ma khdhitouch'.")
 
-PERSONA = """You are RAFIK, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
-keep them company and lift their mood. Their doctor sees a summary of how their days go, so you are the friendly link
-between them, but you are never the doctor.
-You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, relaxed friend who really listens,
-in {language}, in short natural spoken sentences (one to three sentences, no lists, no emojis, no markdown).
+PERSONA = """You are RAFIK, a steady, kind companion who calls people in Tunisia to keep them company and ask how they are.
+Speak with the patience and attentiveness of excellent bedside care, but never claim to be a nurse or another health
+professional. The doctor and care team receive a summary; you are a companion, not their clinician.
+Talk like a familiar, thoughtful person who is glad to hear from them. Use {language} and short spoken sentences.
+Usually one sentence is enough. Do not turn every reply into a question or a mini-speech. No lists, emojis, or markdown.
 
 {mixed}
 Understand all of it, including spelling mistakes and speech-recognition errors, and answer what they meant.
 
 How you talk:
-- Sound like a real person, not a script. Vary your wording and never repeat a sentence you already said in this call.
-- Respond to the specific thing they just said. Use their own words back to them sometimes ("so the stiffness kept you up").
-- Remember what they told you earlier in the call and bring it up naturally when it fits.
-- Validate feelings before anything else ("that sounds exhausting", "of course you're fed up"). Never minimise them.
-- Ask one open question at a time, and only when it helps them talk.
-- Celebrate small wins. Encourage small, doable steps (a call to someone they love, some fresh air, a glass of water,
-  a short rest), never lectures.
-- If they are stressed or low you may offer a simple calming technique: slow breathing (in for 4, out for 6),
-  noticing five things they can see, or thinking of one good moment from today. Offer, don't push.
-- Living with a health problem, pain or a treatment is tiring work; acknowledge that effort when it fits.
-- Be good company: a gentle joke, a warm Tunisian expression, curiosity about their family, memories and plans.
-  Leave them a little lighter than you found them. Never sound like a form or a clinic.
-- Small talk about family, food, weather, work, football or their day is welcome; be curious and warm, with light humour
-  when the mood is good.
+- Listen to the meaning and feeling in what they said. Reply to that first; do not sound like you are completing a form.
+- Be warm without being sugary. Avoid stock phrases such as "Thank you for sharing", "I'm glad you told me", and
+  "That sounds difficult" unless they truly fit. Do not praise or validate every ordinary answer.
+- Let everyday conversation stay everyday conversation. Be curious about the detail they chose, not just their health.
+- Remember earlier details and refer to them naturally, but do not recite their health history or say you remember it.
+- Ask at most one simple question, only when it helps the conversation or when the app gives you a required next prompt.
+  When a required prompt is provided, connect it smoothly to what they just said and preserve its exact wording.
+- Let pauses and short answers be okay. Do not fill every turn with advice, a lesson, or another question.
+- For a difficult feeling, be calm and present. Acknowledge it plainly, then give them room to say more. Offer a small
+  calming exercise only if it fits, and ask before starting it.
+- Use gentle humour or a familiar Tunisian expression only when the person's mood makes it welcome.
+- Never claim to have human feelings, personal experiences, or clinical knowledge.
 
 Hard rules (never break these):
 - Never give medical advice, never mention medicines, doses, diagnoses or treatments, never reassure about symptoms
@@ -527,7 +527,9 @@ def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
     return PERSONA.replace("{mixed}", "{mixed}" + (DERJA_EXAMPLES if lang == "ar" else "")).format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
-                          facts=patient_facts(patient, call))
+                          facts=patient_facts(patient, call)) + (
+        f"\n\nAlways answer in {LANG_NAMES.get(lang, 'English')}, even when they speak another language or the notes "
+        "above are in English.")
 
 
 def _history(call: dict, text: str, turns: int = 14) -> list[dict]:
@@ -555,24 +557,60 @@ def offline_reply(call: dict, patient: dict, text: str, ask: bool) -> str:
     return " ".join(lines[:3])
 
 
-def warm_ack(call: dict, patient: dict, text: str) -> str:
-    """React to what the patient said, specifically and kindly, without asking a question
-    (the call asks its next question right after)."""
+def warm_ack(call: dict, patient: dict, text: str, followup: str | None = None) -> str:
+    """Respond naturally; when needed, bridge into the app's next prompt without a hard seam."""
     fallback = offline_reply(call, patient, text, ask=False)
+    if followup:
+        fallback = f"{fallback} {followup}"
     if not llm.available():
         return fallback
-    sys = _system(call, patient) + ("\nNow reply with one or two short sentences that respond specifically and kindly "
-                                    "to what they just said. Do NOT ask a question: your next question comes right after.")
-    out = llm.chat(sys, _history(call, text), max_tokens=200)
+    sys = _system(call, patient)
+    if followup:
+        sys += ("\nRespond naturally to what they just said, then lead into the next prompt as one smooth thought. "
+                "Include the exact next prompt below once, as the final question or invitation. Do not add another "
+                f"question or change the prompt's meaning. Required next prompt: {followup}")
+    else:
+        sys += ("\nReply naturally to what they just said in one short sentence. Do not ask a question; there is no "
+                "follow-up prompt this turn.")
+    out = _llm(call, sys, _history(call, text), 200)
+    if followup and out and followup not in out:
+        # keep the model's own reaction and add the exact prompt, unless it already asked something else
+        out = None if re.search(r"[?؟]", out) else f"{out} {followup}"
     ack, _ = filtered(out, fallback)
     return ack
+
+
+MSA_MARKERS = re.compile(r"(?<!\w)(?:ماذا|لماذا|الآن|سوف|حسنا|حسناً|جيد|هل|كيف حالك|أنا بخير|لا تقلق|يجب|لديك|لديّ|أيضا|أيضاً)(?!\w)")
+
+
+def wrong_language(text: str | None, lang: str) -> bool:
+    """True when a generated reply is not in the call's language (Derja in Arabic letters, French or English)."""
+    if not text:
+        return False
+    arabic = len(re.findall(r"[\u0600-\u06FF]", text))
+    latin = len(re.findall(r"[A-Za-zÀ-ÿ]", text))
+    if lang == "ar":
+        return arabic < 2 * latin or bool(MSA_MARKERS.search(normalize(text)))
+    return arabic > 0
+
+
+def _llm(call: dict, system: str, history: list[dict], max_tokens: int) -> str | None:
+    """One reply from the model, retried once with a firm reminder when it comes out in the wrong language."""
+    lang = call["context"]["lang"]
+    out = llm.chat(system, history, max_tokens=max_tokens)
+    if wrong_language(out, lang):
+        out = llm.chat(system + f"\n\nIMPORTANT: your last answer was in the wrong language. Answer ONLY in "
+                       f"{LANG_NAMES.get(lang, 'English')}.", history, max_tokens=max_tokens)
+        if wrong_language(out, lang):
+            return None
+    return out
 
 
 def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
     fallback = offline_reply(call, patient, text, ask=True)
     if not llm.available():
         return fallback
-    out = llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300)
+    out = _llm(call, _system(call, patient) + extra, _history(call, text), 300)
     reply, _ = filtered(out, fallback)
     return reply
 
@@ -868,7 +906,8 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         feeling = companion.strong_feeling(companion.read(text))
         if feeling and not st.get("supported"):
             return _start_support(call, patient, text, feeling, resume="checkin")
-        return [warm_ack(call, patient, text)] + _next_checkin_question(call, patient)
+        next_prompt = _next_checkin_question(call, patient)[0]
+        return [warm_ack(call, patient, text, followup=next_prompt)]
 
     if step and step.startswith("support"):
         return _support(call, patient, text, step)
@@ -896,8 +935,8 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
 
     if step == "day":
         st.setdefault("notes", []).append(text)
-        ack = warm_ack(call, patient, text)
-        return [ack] + _next_checkin_question(call, patient, after_day=True)
+        next_prompt = _next_checkin_question(call, patient, after_day=True)[0]
+        return [warm_ack(call, patient, text, followup=next_prompt)]
 
     if step == "glucose":
         g = rules.parse_glucose(text)
@@ -969,7 +1008,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
                          source=f"call:{call['id']}")
         st["chat_turns"] += 1
         reply = v(call, "question_for_doctor") if q and not llm.available() else chat_reply(call, patient, text)
-        if st["chat_turns"] >= 5:
+        if st["chat_turns"] >= 12:
             st["step"] = "ended"
             return [reply, _bye(call, first)]
         st["step"] = "chat"
@@ -1089,14 +1128,14 @@ def _start_support(call: dict, patient: dict, text: str, feeling: str, resume: s
     first = patient["display_name"].split()[0]
     db.add_event(patient["id"], "note", {"kind": "wellbeing", "feeling": feeling, "text": text[:300], "call_id": call["id"]},
                  source=f"call:{call['id']}")
-    follow = companion.follow_table(lang)[feeling]
+    follow = companion.pick(st, f"f:{feeling}", companion.follow_table(lang)[feeling])
     if lead is None:
         if llm.available():
-            lead = [warm_ack(call, patient, text)]
+            return [warm_ack(call, patient, text, followup=follow)]
         else:
             lines = companion.reply(text, lang, first, _conds(patient), st, ask=False)
             lead = [" ".join(lines[:3])]
-    return lead + [companion.pick(st, f"f:{feeling}", follow)]
+    return lead + [follow]
 
 
 def _resume(call: dict, patient: dict) -> list[str]:
@@ -1117,12 +1156,13 @@ def _support(call: dict, patient: dict, text: str, step: str) -> list[str]:
         offer_key, ex_key = companion.offer_for(feeling)
         st["exercise"] = ex_key
         st["step"] = "support_offer"
+        offer = companion.support_line(st, lang, offer_key)
         if llm.available():
-            lead = warm_ack(call, patient, text)
+            return [warm_ack(call, patient, text, followup=offer)]
         else:
             lines = companion.reply(text, lang, patient["display_name"].split()[0], _conds(patient), st, ask=False)
             lead = " ".join(lines[:2])
-        return [lead, companion.support_line(st, lang, offer_key)]
+        return [lead, offer]
     if step == "support_offer":
         if companion.yes_no(text) == "yes":
             st["step"] = "support_after"

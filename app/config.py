@@ -34,10 +34,11 @@ TIMEZONE = os.environ.get("RAFIK_TZ", "Africa/Tunis")
 # Claude. Leave ANTHROPIC_API_KEY empty to run in offline mode (rule-based replies,
 # simulated meal detection). Everything medical works the same in both modes.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5-5")
+RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5")
 # Google Gemini works too: used when there is no Claude key (GEMINI_API_KEY or GOOGLE_API_KEY).
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")  # lite writes weak Derja
+# Stable Gemini model for conversation and structured extraction. Override with GEMINI_MODEL if needed.
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 LLM_PROVIDER = "anthropic" if ANTHROPIC_API_KEY else "gemini" if GEMINI_API_KEY else None
 RAFIK_OFFLINE = os.environ.get("RAFIK_OFFLINE", "").lower() in ("1", "true", "yes") or not LLM_PROVIDER
 
