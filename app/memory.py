@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from . import db, llm
-from .rules import normalize
+from .rules import derja, normalize
 
 CATEGORIES = {"family", "routine", "preference", "language", "dislike", "important_date",
               "activity", "food", "work", "place"}
@@ -45,7 +45,8 @@ MEMORY_SCHEMA = {
 
 SYSTEM = """Read this call transcript and list small, durable, NON-MEDICAL facts the patient stated
 about themselves that would make the next call warmer: family, routines, preferences, language,
-dislikes, important dates, activities, food, work, places.
+dislikes, important dates, activities, food, work, places. Under "language", also note Tunisian Derja
+words or expressions the patient habitually uses (in Arabic or Latin letters), e.g. "says «ya3tik essa7a» to thank".
 Rules: only facts the patient said about themselves, never infer or guess; never include symptoms,
 medicines, doses, diagnoses, test results or anything clinical; quote the exact patient sentence that
 supports each fact; confidence 0-1; at most 6; return an empty list if there is nothing durable."""
@@ -121,9 +122,58 @@ def list_memories(pid: str) -> list[dict]:
             continue
         seen.add(key)
         out.append({"id": e["id"], "ts": e["ts"], **d})
-        if len(out) >= MAX_ACTIVE:
+        if sum(1 for m in out if not m.get("word_id")) >= MAX_ACTIVE:  # their words don't crowd out facts
             break
     return out
+
+
+# --------------------------------------------------------------------------
+# The patient's own Tunisian words: noticed on every turn, offline, no AI needed
+# --------------------------------------------------------------------------
+def _word_re(form: str) -> re.Pattern:
+    return re.compile(rf"(?<![\w']){re.escape(normalize(form))}(?![\w])")
+
+
+def _lexicon() -> list[tuple[dict, list[re.Pattern]]]:
+    if not hasattr(_lexicon, "cache"):
+        _lexicon.cache = [(w, [_word_re(f) for f in w["forms"]]) for w in derja()["words"]]
+    return _lexicon.cache
+
+
+def words_in(text: str) -> list[dict]:
+    n = normalize(text or "")
+    return [w for w, pats in _lexicon() if any(p.search(n) for p in pats)]
+
+
+def learn_words(patient: dict, text: str, call_id: str | None = None) -> list[dict]:
+    """Save the everyday Tunisian words the patient just used. Only the word is kept, never their sentence."""
+    found = words_in(text)
+    if not found:
+        return []
+    known = {m.get("word_id") for m in list_memories(patient["id"]) if m.get("word_id")}
+    added = []
+    for w in found:
+        if w["id"] in known:
+            continue
+        known.add(w["id"])
+        added.append(db.add_event(patient["id"], "memory", {
+            "text": f"{w['word']} · {w['latin']}", "category": "language", "quote": w["word"], "confidence": 1.0,
+            "status": "confirmed", "word_id": w["id"], "call_id": call_id}, source=f"call:{call_id}" if call_id else "app"))
+    return added
+
+
+def their_words(pid: str) -> list[dict]:
+    ids = {m["word_id"] for m in list_memories(pid) if m.get("word_id") and m.get("status") == "confirmed"}
+    return [w for w, _ in _lexicon() if w["id"] in ids]
+
+
+def in_their_words(pid: str, lines: list[str]) -> list[str]:
+    """Rafik's Derja sentences, with the regional words this patient uses (e.g. ياسر for برشا)."""
+    swaps = [(w["swap_for"], w["word"]) for w in their_words(pid) if w.get("swap_for")]
+    for old, new in swaps:
+        rx = re.compile(rf"(?<!\w){re.escape(old)}(?!\w)")
+        lines = [rx.sub(new, s) for s in lines]
+    return lines
 
 
 def for_prompt(patient: dict) -> list[str]:
@@ -131,8 +181,12 @@ def for_prompt(patient: dict) -> list[str]:
     if not pid:
         return []
     lines = []
+    words = their_words(pid)
+    if words:
+        lines.append("Tunisian words and expressions this patient uses; use them naturally, the way they do: "
+                     + ", ".join(f"{w['word']} ({w['latin']})" for w in words[:20]) + ".")
     for m in list_memories(pid):
-        if m.get("status") != "confirmed":
+        if m.get("status") != "confirmed" or m.get("word_id"):
             continue
         lines.append(f'Patient said: "{m["text"]}" ({m["category"].replace("_", " ")}, {m["ts"][:10]}). '
                      "Use it only if it fits; do not recite the list.")

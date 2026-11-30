@@ -21,6 +21,19 @@ def rules() -> dict:
 
 
 @lru_cache
+def derja() -> dict:
+    """Everyday Tunisian words Rafik notices and reuses (app/rules/derja.yaml)."""
+    with open(config.RULES_DIR / "derja.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+@lru_cache
+def pronunciation() -> dict:
+    with open(config.RULES_DIR / "pronunciation.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+@lru_cache
 def foods() -> dict:
     with open(config.RULES_DIR / "foods.yaml", encoding="utf-8") as f:
         return yaml.safe_load(f)

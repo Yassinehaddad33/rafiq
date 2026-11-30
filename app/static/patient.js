@@ -350,7 +350,10 @@ const FEMALE = /female|zira|hazel|susan|aria|jenny|michelle|denise|julie|hortens
 function pickVoice() {
   const want = LANG === "fr" || LANG === "ar" ? LANG : "en";
   const vs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(want) && !FEMALE.test(v.name));
-  return vs.find(v => MALE.test(v.name) && /natural|online|neural/i.test(v.name)) || vs.find(v => MALE.test(v.name)) || null;
+  // Derja: a Tunisian voice first (Edge has "Hedi, Arabic (Tunisia)"), then any male Arabic one
+  const tn = vs.filter(v => /tn/i.test(v.lang));
+  return (LANG === "ar" && (tn.find(v => MALE.test(v.name)) || tn[0])) ||
+    vs.find(v => MALE.test(v.name) && /natural|online|neural/i.test(v.name)) || vs.find(v => MALE.test(v.name)) || null;
 }
 function browserQueue(sentences, from, gen, alreadyShownFirst) {
   if (!("speechSynthesis" in window)) { sentences.slice(from + 1).forEach(() => onSentence && onSentence()); return finishSpeech(gen); }
@@ -611,7 +614,7 @@ async function openMemories() {
   for (const m of r.memories) {
     box.append(h("div", { class: "medrow" },
       h("div", { style: "flex:1;min-width:0" }, h("div", {}, m.text),
-        h("div", { class: "muted" }, m.status === "proposed" ? "Is this right?" : m.category.replace("_", " "))),
+        h("div", { class: "muted" }, m.status === "proposed" ? "Is this right?" : m.word_id ? "A word you use" : m.category.replace("_", " "))),
       m.status === "proposed" ? h("button", { class: "chip", onclick: async () => {
         await api(`/api/patients/${ME.id}/memories/${m.id}`, { method: "POST", json: { status: "confirmed" } });
         openMemories();
