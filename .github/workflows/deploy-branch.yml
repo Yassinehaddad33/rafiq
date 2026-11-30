@@ -45,4 +45,4 @@ jobs:
       - name: Remove the old preview deployment
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-        run: npx --yes vercel@latest remove rafik-b3bw6jbms-maison-du-livre.vercel.app --yes --token "$VERCEL_TOKEN" || true
+        run: npx --yes vercel@latest remove rafik-b3bw6jbms-maison-du-livre.vercel.app --yes --scope maison-du-livre --token "$VERCEL_TOKEN" || true
