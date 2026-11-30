@@ -55,3 +55,21 @@ def test_patient_view_has_today_and_appointments(client):
     p = client.get("/api/patients/pat_karim", headers=KARIM).json()
     assert p["plan"]["appointments"][0]["time"] == "09:00"
     assert "today_doses" in p and p["today"]
+
+
+def test_look_is_saved_per_patient_and_validated(client):
+    assert client.get("/api/patients/pat_amira/look", headers=AMIRA).json()["outfit"] == "sweater"   # default
+    look = {"outfit": "jebba", "color": "#6e1f2a", "hat": True, "glasses": "round", "beard": "short", "hair": "salt", "eyes": 1, "nose": -1}
+    r = client.put("/api/patients/pat_amira/look", json=look, headers=AMIRA)
+    assert r.status_code == 200
+    got = client.get("/api/patients/pat_amira/look", headers=AMIRA).json()
+    assert {k: got[k] for k in look} == look
+    assert client.get("/api/patients/pat_karim/look", headers=KARIM).json()["outfit"] == "sweater"  # not shared
+    for bad in ({"outfit": "cape"}, {"color": "red"}, {"eyes": 5}, {"glasses": "<script>"}):
+        assert client.put("/api/patients/pat_amira/look", json=bad, headers=AMIRA).status_code == 422
+
+
+def test_look_cannot_be_read_or_changed_by_others(client):
+    assert client.put("/api/patients/pat_karim/look", json={"outfit": "suit"}, headers=AMIRA).status_code in (403, 404)
+    assert client.get("/api/patients/pat_karim/look", headers=AMIRA).status_code in (403, 404)
+    assert client.put("/api/patients/pat_amira/look", json={"outfit": "suit"}, headers=CLIN).status_code == 403

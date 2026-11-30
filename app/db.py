@@ -206,6 +206,18 @@ def update_patient(pid: str, **fields) -> None:
     conn().commit()
 
 
+def get_meta_json(key: str, default=None):
+    row = conn().execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
+    try:
+        return json.loads(row["value"]) if row and row["value"] else default
+    except ValueError:
+        return default
+
+
+def set_meta_json(key: str, value) -> None:
+    _upsert("meta", {"key": key, "value": json.dumps(value)}, key="key")
+
+
 # ---------- clinicians ----------
 def upsert_clinician(cid: str, name: str, token: str, invite_code: str | None = None) -> None:
     _upsert("clinicians", {"id": cid, "display_name": name, "token": token, "invite_code": invite_code})

@@ -573,6 +573,36 @@ def prefs(pid: str, body: PrefsBody, who: dict = Depends(actor)):
     return public(db.get_patient(pid))
 
 
+class LookBody(BaseModel):
+    """How the patient wants Rafik drawn. Appearance only; it never reaches the conversation or the plan."""
+    outfit: Literal["sweater", "jebba", "hoodie", "shirt", "suit", "summer"] = "sweater"
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    hat: bool = False
+    hat_color: str = Field(default="#8f1d24", pattern=r"^#[0-9a-fA-F]{6}$")
+    glasses: Literal["none", "classic", "round"] = "none"
+    beard: Literal["stubble", "short", "full"] = "full"
+    hair: Literal["natural", "salt", "silver"] = "natural"
+    eyes: int = Field(default=0, ge=-2, le=2)
+    nose: int = Field(default=0, ge=-2, le=2)
+    face: int = Field(default=0, ge=-2, le=2)
+    head: int = Field(default=0, ge=-2, le=2)
+
+
+@app.get("/api/patients/{pid}/look")
+def get_look(pid: str, who: dict = Depends(actor)):
+    patient_for(pid, who, "look")
+    return LookBody(**db.get_meta_json(f"look:{pid}", {})).model_dump()
+
+
+@app.put("/api/patients/{pid}/look")
+def put_look(pid: str, body: LookBody, who: dict = Depends(actor)):
+    patient_for(pid, who, "look_update")
+    if who["role"] != "patient":
+        raise HTTPException(403, "only the patient chooses how Rafik looks")
+    db.set_meta_json(f"look:{pid}", body.model_dump())
+    return body.model_dump()
+
+
 @app.get("/api/patients/{pid}/memories")
 def memories(pid: str, who: dict = Depends(actor)):
     """Non-clinical facts Rafik learned from calls; the patient can review them."""

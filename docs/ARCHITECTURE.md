@@ -232,3 +232,12 @@ Ways to cut cost, to be measured before use: a smaller model for extraction (`RA
 - Emergency number (SAMU 190) and all scripts need review by a medical contact before any real use.
 - The browser speech features depend on the browser (best in Chrome); typing always works.
 - Conversation memory is extracted only when a call ends through hang-up or the Twilio status callback. A call abandoned without either can miss that pass. Memories expire after 180 days, and clinical content is rejected by a category whitelist and a vocabulary guard rather than by prompt alone.
+
+## Rafik's look (customization studio)
+
+The "Customize" button on the home screen opens a studio (`app/static/studio.js`, `studio.css`) where the patient picks Rafik's clothes, chechia, glasses, beard, hair colour and gentle face shape. It is appearance only: nothing reaches the conversation, the plan or the safety rules.
+
+- **Layers.** `scripts/build_rafik_look.py` paints the outfits, beards, chechia and glasses as 1035x1024 layers (`app/static/img/look/`) that line up with the talk-screen picture and its blink and mouth overlays. Clothes are painted in neutral grey and tinted in the browser.
+- **Composition.** `app/static/rafik-look.js` composes the picture in a canvas, writes it into the talk stage (so `avatar-motion.js` keeps doing float, sway, blink and letter-timed lip sync), and reuses it for the home picture, call screen and chat avatars.
+- **2.5D face shaping.** Eyes, nose, face and head are changed with one smooth warp applied identically to the picture and every overlay, so lids and mouths stay aligned. Steps are limited to -2..+2.
+- **Storage.** `GET/PUT /api/patients/{pid}/look` keeps the choice per patient in the `meta` table (key `look:<pid>`, validated JSON, no schema change). Only the patient can change it; a linked clinician can read it. The browser also caches it in `localStorage` for a fast first paint.

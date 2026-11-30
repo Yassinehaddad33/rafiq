@@ -1,7 +1,7 @@
 // Rafik mobile app (patient). Talks to the same API as before; every medical
 // sentence still comes from the server's rules and fixed safety scripts.
 let ME = null, P = null, FOODS = null, CALL = null, LANG = "ar", MUTED = false;
-const AVATAR = "/static/img/rafik-avatar.jpg";
+let AVATAR = "/static/img/rafik-avatar.jpg";   // replaced by a picture of the user's own Rafik look (rafik-look.js)
 const screen = $("#screen");
 
 // ---------- small helpers ----------
@@ -60,6 +60,8 @@ async function init() {
   tick(); setInterval(tick, 5000);
   ME = await api("/api/me");
   if (ME.role !== "patient") { location.href = "/dashboard"; return; }
+  RafikLook.boot(ME.id);
+  $("#openStudio").onclick = () => Studio.show(ME.id);
   FOODS = (await api("/api/foods")).foods;
   await refresh();
   for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
@@ -107,6 +109,7 @@ $("#openSettings").onclick = () => {
   const consentSw = h("span", { class: "switch" + (P.consent_at ? " on" : "") });
   sheet(h("div", {},
     h("h2", {}, "Settings"),
+    h("button", { class: "row-card", style: "margin:0 0 14px", onclick: () => { closeSheet(); Studio.show(ME.id); } }, h("span", { class: "badge-ic sage" }, icon("hanger")), h("span", { class: "grow" }, h("div", { class: "t" }, "Customize Rafik"), h("div", { class: "s" }, "Clothes, chechia, glasses, beard and face")), icon("chevron")),
     h("div", { class: "muted" }, "Call language"), seg,
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Rafik can call me"), h("div", { class: "muted" }, "Consent to calls and sharing with my care team")),
       h("button", { onclick: async () => { const on = !P.consent_at; await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: on } }); await refresh(); consentSw.classList.toggle("on", !!P.consent_at); toast(on ? "Calls turned on" : "Calls stopped"); } }, consentSw)),
