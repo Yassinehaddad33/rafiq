@@ -1,0 +1,44 @@
+# Pushes to claude/* and preview/* branches are tested, then deployed as a Vercel *preview*:
+# its own URL, never production (no --prod). The URL is printed in the job summary.
+name: Test and deploy a Vercel preview
+
+on:
+  push:
+    branches: ["claude/**", "preview/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: team_nZBCNGRbcOnJ6KvYY2nxy20V
+      VERCEL_PROJECT_ID: prj_ywHdXWtfHXrb56x0INJ11OCT4pRJ
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Run the tests
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Deploy a preview (not production)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          rm -rf .git
+          url=$(npx --yes vercel@latest deploy --yes --token "$VERCEL_TOKEN")
+          echo "Preview: $url"
+          echo "### Preview: $url" >> "$GITHUB_STEP_SUMMARY"
