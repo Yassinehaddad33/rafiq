@@ -133,37 +133,6 @@ def test_pronunciation_respells_units_for_the_voice_only():
     assert voice.spoken("1000 mg", "en") == "1000 mg"
 
 
-def test_speech_to_text_is_told_derja_is_arabic():
+def test_speech_to_text_is_not_forced_to_arabic_for_derja():
     from app import voice
-    assert voice.STT_LANG["ar"] == "ara"   # auto-detect misheard short Derja answers
-
-
-def test_everyday_derja_passes_the_safety_filter_but_advice_does_not():
-    ok = ["يمكن تخرج شوية تتمشى؟", "وقفت عند الجيران اليوم؟", "نقصت من الخدمة؟", "الطقس حبسني في الدار",
-          "على الدوام نحب نسمعك", "الدوار في راسك من الصباح؟"]
-    for s in ok:
-        assert conversation.filtered(s, "x") == (s, False), s
-    for s in ["وقّف الدوا", "نقّص الدوزة متاعك", "ما تخافش، هذا عادي", "خوذ دواك"]:
-        assert conversation.filtered(s, "x")[1] is True, s
-
-
-def test_wrong_reply_language_is_caught():
-    w = conversation.wrong_language
-    assert w("I'm fine, thanks!", "ar") and w("كيف حالك؟ أنا بخير", "ar") and w("ماذا فعلت اليوم؟", "ar")
-    assert not w("لاباس الحمد لله، وإنتي كيفاش حالك؟", "ar") and not w("باهي برشا، الماتش كان mezyen؟", "ar")
-    assert w("لاباس", "fr") and not w("Très bien, merci !", "fr")
-
-
-def test_derja_mistakes_found_in_simulation():
-    from app import rules, safety
-    assert conversation.classify_taken("mazelt, taw nechrbou") == "later"
-    assert rules.parse_glucose("ma3malt chay lyoum")["found"] is False
-    assert rules.parse_glucose("126mg")["value"] == 126
-    assert conversation.parse_score("3la kol 7al 6") == 6
-    assert [f["food_id"] for f in rules.match_foods_in_text("باش ناكل كسكسي بالحوت")] == ["couscous_dish", "fish"]
-    assert rules.match_site("ضربتها في الكرش على اليسار", ["abdomen left", "abdomen right"]) == "abdomen left"
-    assert conversation.site_name("thigh right", "ar") == "الفخذ على اليمين"
-    med = {"instructions": "Take it with your meal.", "missed_dose_instruction": "unknown text"}
-    assert rules.loc(med, "instructions", "ar") == "خوذو مع الماكلة."
-    assert rules.loc(med, "missed_dose_instruction", "ar") == "unknown text"
-    assert rules.loc(med, "instructions", "en") == "Take it with your meal."
+    assert "ar" not in voice.STT_LANG

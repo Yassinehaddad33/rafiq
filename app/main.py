@@ -145,8 +145,7 @@ def touch_icon():
 
 @app.get("/api/status")
 def status():
-    ai_status = "configured" if llm.available() else "offline (rule-based fallback, simulated meal detection)"
-    return {"ai_status": ai_status,
+    return {"claude": "online" if llm.available() else "offline (rule-based fallback, simulated meal detection)",
             "model": llm.model_name() if llm.available() else None, "ai_provider": llm.provider() if llm.available() else None,
             "voice": voice.status(),
             "listening": "ElevenLabs speech to text" if voice.stt_enabled() else "browser speech recognition",
@@ -520,6 +519,7 @@ class TtsBody(BaseModel):
     text: str
     lang: str = "en"
     timing: bool = False     # also return when each character is spoken (for the face's lip-sync)
+    voice: str = "male"      # which companion is speaking ("male" | "female"), chosen in "My Rafik"
 
 
 @app.post("/api/tts")
@@ -527,7 +527,10 @@ async def tts(body: TtsBody, who: dict = Depends(actor)):
     """Rafik's ElevenLabs voice for one sentence. 503 means: use the browser voice."""
     if len(body.text) > 2000:
         raise HTTPException(400, "text too long")
-    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing)
+    persona = body.voice if body.voice in voice.PERSONAS else "male"
+    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, persona)
+    if not out and persona == "female":   # the female voice failed (not on this account?): the default voice still speaks
+        out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, "male")
     if not out:
         raise HTTPException(503, voice.status())
     if body.timing:
@@ -639,13 +642,8 @@ async def lab_report(pid: str, who: dict = Depends(actor), photo: UploadFile | N
     if photo is not None and not demo:
         data = await photo.read()
         if len(data) > 8 * 1024 * 1024:
-            raise HTTPException(413, "file too large (max 8 MB)")
-        if photo.content_type == "application/pdf" or data[:5] == b"%PDF-":
-            if data[:5] != b"%PDF-":  # the browser's content type is not trusted
-                raise HTTPException(415, "not a valid PDF")
-            mt = "application/pdf"
-        else:
-            mt = photo.content_type if photo.content_type in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
+            raise HTTPException(413, "photo too large (max 8 MB)")
+        mt = photo.content_type if photo.content_type in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
     return labs.analyze(p, data, mt)
 
 

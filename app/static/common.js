@@ -66,10 +66,9 @@ async function showRule(id, ev) {
 async function statusBadges(el) {
   try {
     const s = await api("/api/status");
-    const online = s.ai_status === "configured";
-    const aiLabel = online ? `${s.ai_provider} configured` : "Offline mode (no AI key)";
+    const online = s.claude.startsWith("online");
     el.append(
-      h("span", { class: "badge " + (online ? "ok" : "sim"), title: `${aiLabel}${s.model ? ` · ${s.model}` : ""}` }, aiLabel),
+      h("span", { class: "badge " + (online ? "ok" : "sim"), title: s.claude }, online ? "Claude online" : "Offline mode (no AI key)"),
       h("span", { class: "badge " + (s.phone_calls === "twilio" ? "ok" : "sim"), title: s.phone_calls }, s.phone_calls === "twilio" ? "Phone calls: Twilio" : "Calls: in-app (simulated)"),
       h("span", { class: "badge", title: "Version of the rule file" }, "Rules " + s.rules_version));
   } catch (e) { /* ignore */ }

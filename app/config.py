@@ -30,11 +30,10 @@ TIMEZONE = os.environ.get("RAFIK_TZ", "Africa/Tunis")
 # Claude. Leave ANTHROPIC_API_KEY empty to run in offline mode (rule-based replies,
 # simulated meal detection). Everything medical works the same in both modes.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
-RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5")
+RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5-5")
 # Google Gemini works too: used when there is no Claude key (GEMINI_API_KEY or GOOGLE_API_KEY).
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
-# Stable Gemini model for conversation and structured extraction. Override with GEMINI_MODEL if needed.
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
 LLM_PROVIDER = "anthropic" if ANTHROPIC_API_KEY else "gemini" if GEMINI_API_KEY else None
 RAFIK_OFFLINE = os.environ.get("RAFIK_OFFLINE", "").lower() in ("1", "true", "yes") or not LLM_PROVIDER
 
@@ -57,6 +56,10 @@ ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "nPczCjzI2devNBz1zQrb")
 # Optional: another ElevenLabs voice for Derja (pick one with scripts/voice_audition.py --derja). Empty = same voice.
 ELEVENLABS_VOICE_ID_AR = os.environ.get("ELEVENLABS_VOICE_ID_AR", "").strip() or ELEVENLABS_VOICE_ID
+# The female companion's voice (the person picks the character in "My Rafik"). Default: "Matilda", a premade
+# warm female voice. If it fails, the app falls back to the default voice above.
+ELEVENLABS_VOICE_ID_FEMALE = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE", "XrExE9yKIg1WjnnlVkGX").strip()
+ELEVENLABS_VOICE_ID_FEMALE_AR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_AR", "").strip() or ELEVENLABS_VOICE_ID_FEMALE
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 # How text-to-speech should spell Rafik's name so it is said "ra-FEEK" (stress on the
 # second syllable) and not "RAA-fik". Only the spoken audio changes, never the text shown.

@@ -143,9 +143,7 @@ addEventListener("mousemove", e => { if (innerWidth < 1020) return; const x = (e
 api("/api/status").then(s => {
   const pills = document.getElementById("pills");
   const p = (on, txt, title) => pills.append(h("span", { class: "pill " + (on ? "on" : "sim"), title }, h("i"), txt));
-  const aiConfigured = s.ai_status === "configured";
-  const aiLabel = aiConfigured ? `${s.ai_provider} configured` : "Offline mode";
-  p(aiConfigured, aiLabel, `${aiLabel}${s.model ? " · " + s.model : ""}`);
+  p(s.claude.startsWith("online"), s.claude.startsWith("online") ? "Claude online" : "Offline mode", s.claude);
   p((s.voice || "").startsWith("ElevenLabs"), (s.voice || "").startsWith("ElevenLabs") ? "Rafik's voice" : "Browser voice", s.voice);
   p(s.phone_calls === "twilio", s.phone_calls === "twilio" ? "Real calls" : "In-app calls", s.phone_calls);
   document.getElementById("ver").textContent = "Rules " + s.rules_version;

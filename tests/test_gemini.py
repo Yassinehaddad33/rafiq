@@ -35,7 +35,7 @@ def test_gemini_chat_gets_system_prompt_and_history(monkeypatch):
                                      {"role": "user", "content": "my grandchildren are here"}])
     assert out == "Oh, a full house! That sounds lovely."
     body = sent[0]["body"]
-    assert body["systemInstruction"]["parts"][0]["text"] == "You are RAFIK."
+    assert body["system_instruction"]["parts"][0]["text"] == "You are RAFIK."
     assert [c["role"] for c in body["contents"]] == ["user", "model", "user"]
     assert sent[0]["headers"]["x-goog-api-key"] == "test-gemini-key" and "key=" not in sent[0]["url"]
 

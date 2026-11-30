@@ -6,7 +6,8 @@
 <meta name="theme-color" content="#f5eee2">
 <title>Rafik · your caring companion</title>
 <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png"><link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png"><link rel="manifest" href="/static/manifest.webmanifest"><meta name="apple-mobile-web-app-title" content="Rafik"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="/static/mobile.css?v=2">
+<link rel="stylesheet" href="/static/mobile.css?v=3">
+<link rel="stylesheet" href="/static/avatar/avatar.css?v=5">
 </head>
 <body>
 
@@ -31,11 +32,14 @@
     <!-- HOME -->
     <section class="view" id="v-home">
       <div class="scroll">
-        <div class="hero">
+        <div class="hero av-scope">
           <img src="/static/img/rafik-home.jpg" alt="Rafik, your companion" decoding="async">
+          <div class="av-host" id="avHomeHost"><div class="av-loading" aria-hidden="true"><i></i></div></div>
           <div class="brandrow">
-            <div class="logo"><img class="face" src="/static/icons/icon-192.png" alt="">Rafik</div>
-            <button class="iconbtn" id="openSettings" aria-label="Settings" data-icon="gear"></button>
+            <span class="brand-acts">
+              <button class="iconbtn av-hanger" id="openStudio" data-go="avatar" aria-label="Change Rafik's look and gestures" title="Change Rafik's look and gestures"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7.2a2.2 2.2 0 1 1 2.2-2.2c0 1.1-.8 1.6-1.5 2-.5.3-.7.6-.7 1.1v.6"/><path d="M12 8.7 2.9 15.6a1.3 1.3 0 0 0 .8 2.4h16.6a1.3 1.3 0 0 0 .8-2.4z"/></svg></button>
+              <button class="iconbtn" id="openSettings" aria-label="Settings" data-icon="gear"></button>
+            </span>
           </div>
           <div class="greet"><span class="online"><i></i>Online</span><b id="greet1">Good morning!</b><br><span id="greet2">How are you feeling today?</span></div>
         </div>
@@ -60,10 +64,13 @@
 
     <!-- TALK -->
     <section class="view" id="v-talk">
-      <div class="stage" id="stage"><div class="room"><img src="/static/img/rafik-listen-room.jpg" alt="" decoding="async"></div><div class="face"><div class="breath"><img class="person" src="/static/img/rafik-listen-person.webp" alt="" decoding="async" onerror="this.onerror=null;this.src='/static/img/rafik-listen.jpg'"><img class="ov brows" src="/static/img/rafik-listen-brows.png" alt=""><img class="ov look look-left" src="/static/img/rafik-listen-look-left.png" alt=""><img class="ov look look-right" src="/static/img/rafik-listen-look-right.png" alt=""><img class="ov look look-up" src="/static/img/rafik-listen-look-up.png" alt=""><img class="ov lid" src="/static/img/rafik-listen-blink.png" alt=""><img class="ov mouth v-rest" src="/static/img/rafik-mouth-rest.png" alt=""><img class="ov mouth v-cons" src="/static/img/rafik-mouth-cons.png" alt=""><img class="ov mouth v-e" src="/static/img/rafik-mouth-e.png" alt=""><img class="ov mouth v-a" src="/static/img/rafik-mouth-a.png" alt=""><img class="ov mouth v-o" src="/static/img/rafik-mouth-o.png" alt=""><img class="ov mouth v-u" src="/static/img/rafik-mouth-u.png" alt=""><img class="ov mouth v-fv" src="/static/img/rafik-mouth-fv.png" alt=""><img class="ov mouth v-mbp" src="/static/img/rafik-mouth-mbp.png" alt=""></div></div><div class="glow"></div></div>
+      <div class="stage av-scope" id="stage"><div class="room"><img src="/static/img/rafik-listen-room.jpg" alt="" decoding="async"></div><div class="face"><div class="breath"><img class="person" src="/static/img/rafik-listen-person.webp" alt="" decoding="async" onerror="this.onerror=null;this.src='/static/img/rafik-listen.jpg'"><img class="ov brows" src="/static/img/rafik-listen-brows.png" alt=""><img class="ov look look-left" src="/static/img/rafik-listen-look-left.png" alt=""><img class="ov look look-right" src="/static/img/rafik-listen-look-right.png" alt=""><img class="ov look look-up" src="/static/img/rafik-listen-look-up.png" alt=""><img class="ov lid" src="/static/img/rafik-listen-blink.png" alt=""><img class="ov mouth v-rest" src="/static/img/rafik-mouth-rest.png" alt=""><img class="ov mouth v-cons" src="/static/img/rafik-mouth-cons.png" alt=""><img class="ov mouth v-e" src="/static/img/rafik-mouth-e.png" alt=""><img class="ov mouth v-a" src="/static/img/rafik-mouth-a.png" alt=""><img class="ov mouth v-o" src="/static/img/rafik-mouth-o.png" alt=""><img class="ov mouth v-u" src="/static/img/rafik-mouth-u.png" alt=""><img class="ov mouth v-fv" src="/static/img/rafik-mouth-fv.png" alt=""><img class="ov mouth v-mbp" src="/static/img/rafik-mouth-mbp.png" alt=""></div></div><div class="av-host" id="avTalkHost"></div><div class="glow"></div><div class="av-status" id="avStatus" aria-live="polite"></div></div>
       <div class="talk-top">
         <button class="iconbtn" id="talkBack" aria-label="End and go back" data-icon="back"></button>
-        <button class="iconbtn" id="muteBtn" aria-label="Sound on or off" data-icon="speaker"></button>
+        <span class="brand-acts">
+          <button class="iconbtn av-only" id="talkGestures" aria-label="Rafik's gestures"><span aria-hidden="true" style="font-size:22px;line-height:1">👋</span></button>
+          <button class="iconbtn" id="muteBtn" aria-label="Sound on or off" data-icon="speaker"></button>
+        </span>
       </div>
       <div class="listening off" id="listenPill"><span class="bars"><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="listenTxt">Listening...</span></div>
       <div class="chat" id="chat"></div>
@@ -122,6 +129,30 @@
       <div class="scroll"><div class="pad" id="mealBody"></div></div>
     </section>
 
+    <!-- MY RAFIK: the 3D companion's look and gestures -->
+    <section class="view" id="v-avatar">
+      <div class="av-studio-stage av-scope">
+        <div class="av-host" id="avStudioHost"><div class="av-loading" aria-hidden="true"><i></i></div></div>
+        <div class="talk-top">
+          <button class="iconbtn" id="avBack" type="button" aria-label="Back" data-icon="back"></button>
+          <span style="width:44px"></span>
+        </div>
+        <div class="av-chars" id="avChars" role="group" aria-label="Choose your companion"></div>
+      </div>
+      <div class="av-tabs" role="tablist" aria-label="My Rafik">
+        <button role="tab" id="avTab-clothes" aria-controls="avPanel" aria-selected="true" data-tab-av="clothes"><span aria-hidden="true">👕</span>Clothes</button>
+        <button role="tab" id="avTab-accessories" aria-controls="avPanel" aria-selected="false" data-tab-av="accessories"><span aria-hidden="true">👓</span>Accessories</button>
+        <button role="tab" id="avTab-colors" aria-controls="avPanel" aria-selected="false" data-tab-av="colors"><span aria-hidden="true">🎨</span>Colors</button>
+        <button role="tab" id="avTab-expressions" aria-controls="avPanel" aria-selected="false" data-tab-av="expressions"><span aria-hidden="true">😊</span>Expressions</button>
+        <button role="tab" id="avTab-actions" aria-controls="avPanel" aria-selected="false" data-tab-av="actions"><span aria-hidden="true">👋</span>Actions</button>
+      </div>
+      <div class="scroll av-panel" id="avPanel" role="tabpanel"></div>
+      <div class="av-bar">
+        <button class="av-reset" id="avReset" type="button" disabled><span aria-hidden="true">↺</span>Reset</button>
+        <button class="av-apply" id="avApply" type="button" disabled>Apply changes<span aria-hidden="true">✓</span></button>
+      </div>
+    </section>
+
     <nav class="nav" id="nav">
       <button data-tab="home" class="on"><span data-icon="home"></span>Home</button>
       <button data-tab="care"><span data-icon="pill"></span>Care</button>
@@ -149,10 +180,14 @@
   </div>
 </div>
 
-<script src="/static/i18n.js?v=2"></script>
+<script src="/static/i18n.js?v=3"></script>
 <script src="/static/common.js?v=2"></script>
 <script src="/static/icons.js?v=2"></script>
-<script src="/static/patient.js?v=5"></script>
-<script src="/static/avatar-motion.js?v=2" defer></script>
+<script src="/static/avatar/voice-sync.js?v=3"></script>
+<script src="/static/patient.js?v=3"></script>
+<script src="/static/avatar-motion.js?v=3" defer></script>
+<!-- Rafik, the 2.5D companion (the photo face above stays as the fallback if the pictures cannot load) -->
+<script type="module" src="/static/avatar/index.js?v=5"></script>
+<script type="module" src="/static/avatar/studio.js?v=5"></script>
 </body>
 </html>

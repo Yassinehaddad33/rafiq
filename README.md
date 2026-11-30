@@ -76,6 +76,7 @@ python3 -m pytest -q          # 89 tests, no network needed
 - [Architecture, data flow, AI role, costs, feature status](docs/ARCHITECTURE.md)
 - [Medical verification table and open questions for a reviewer](docs/MEDICAL_VERIFICATION.md)
 - [Test log](docs/TEST_LOG.md)
+- [Rafiq, the 2.5D companion ("My Rafik"): how it works, assets, limitations](docs/AVATAR_25D.md)
 
 ## Licence
 

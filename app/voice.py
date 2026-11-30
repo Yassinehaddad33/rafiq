@@ -71,12 +71,18 @@ def pronounce(text: str) -> str:
     return text
 
 
-def voice_for(lang: str) -> str:
+PERSONAS = ("male", "female")
+
+
+def voice_for(lang: str, persona: str = "male") -> str:
+    """The ElevenLabs voice for a language and the companion the person chose (male by default)."""
+    if persona == "female" and config.ELEVENLABS_VOICE_ID_FEMALE:
+        return config.ELEVENLABS_VOICE_ID_FEMALE_AR if lang == "ar" else config.ELEVENLABS_VOICE_ID_FEMALE
     return config.ELEVENLABS_VOICE_ID_AR if lang == "ar" else config.ELEVENLABS_VOICE_ID
 
 
-def key_for(text: str, lang: str) -> str:
-    raw = f"{voice_for(lang)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
+def key_for(text: str, lang: str, persona: str = "male") -> str:
+    raw = f"{voice_for(lang, persona)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -103,13 +109,14 @@ def _parse_alignment(a) -> dict | None:
     return None
 
 
-def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes] | None:
+def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male") -> tuple[str, bytes] | None:
     """Return (key, mp3 bytes), or None if ElevenLabs is off or failed.
     timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key)."""
     text = spoken((text or "").strip(), lang)
     if not text or not enabled():
         return None
-    k = key_for(text, lang)
+    persona = persona if persona in PERSONAS else "male"
+    k = key_for(text, lang, persona)
     hit = cached(k)
     if hit:
         return k, hit
@@ -128,7 +135,7 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
         path = "/with-timestamps" if timed else ""
         try:
             with _slots:
-                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang)}{path}?output_format={FORMATS[_fmt['i']]}",
+                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang, persona)}{path}?output_format={FORMATS[_fmt['i']]}",
                                headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
                                json=body, timeout=30)
         except httpx.HTTPError as e:
@@ -176,7 +183,7 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
 
 # Derja speakers mix in French (and Latin-letter Derja), so for "ar" Scribe detects the language itself
 # instead of being forced to Arabic, which garbled the French words.
-STT_LANG = {"en": "eng", "fr": "fra", "ar": "ara"}  # Derja: tell Scribe it is Arabic, guessing misheard short answers
+STT_LANG = {"en": "eng", "fr": "fra"}
 _stt = {"ok": None, "detail": "not used yet", "day": "", "count": 0}
 
 

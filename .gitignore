@@ -12,3 +12,9 @@ node_modules/
 .vercel/
 *.db
 app/static/img/*-hd.jpg
+
+# screenshots of the rejected 3D avatar (kept locally only)
+artifacts/avatar-upgrade/
+# local build folders of scripts/build_avatar25d.py
+app/static/avatar/art.building/
+app/static/avatar/art.old/
