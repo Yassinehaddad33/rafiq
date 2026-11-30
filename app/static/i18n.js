@@ -119,11 +119,11 @@ const I18N = { ar: {
   "A friend who checks on you, every day.": "صاحب يطمّن عليك، كل يوم.",
   "Rafik calls you a few times a day, reminds you of your medicines, cheers you up, and keeps your doctor in the loop.":
     "رفيق يعيّطلك كم مرة في النهار، يفكّرك في الدوا، يفرّحك، ويخلّي الطبيب متاعك على علم.",
-  "Sign in": "ادخل", "Create account": "اعمل حساب", "I'm a patient": "أنا مريض", "I'm a doctor": "أنا طبيب", "Your name": "إسمك",
+  "Sign in": "ادخل", "Create account": "اعمل حساب", "I'm a patient": "أنا مستعمل", "I'm a doctor": "أنا طبيب", "Your name": "إسمك",
   "e.g. Hédi Ben Salah": "مثلا الهادي بن صالح", "Age": "العمر", "City": "المدينة", "Tunis": "تونس", "Rafik speaks": "رفيق يحكي",
   "Doctor's code": "الكود متاع الطبيب", "(optional, you can add it later)": "(موش لازم، تنجم تزيدو من بعد)", "Email": "الإيمايل", "Password": "كلمة السر",
   "(at least 8 characters)": "(على الأقل 8 حروف)", "Just looking? Try the demo with fictional people:": "تحبّ تتفرّج برك؟ جرّب التطبيقة مع ناس خياليين:",
-  "Try as a patient": "جرّب كمريض", "Try as a doctor": "جرّب كطبيب", "Rafik is a companion, not a doctor or an emergency service.": "رفيق صاحب، موش طبيب وموش خدمة استعجالي.",
+  "Try as a patient": "جرّب كمستعمل", "Try as a doctor": "جرّب كطبيب", "Rafik is a companion, not a doctor or an emergency service.": "رفيق صاحب، موش طبيب وموش خدمة استعجالي.",
   "About Rafik": "على رفيق", "Create my account": "اعمل الحساب متاعي", "Please check the fields and try again.": "ثبّت في الخانات وعاود.",
   "No connection. Please try again.": "ما فماش كونكسيون. عاود جرّب.", "Sign in or create an account": "ادخل ولا اعمل حساب", "I am": "أنا",
 } };
