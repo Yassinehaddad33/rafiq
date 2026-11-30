@@ -5,7 +5,21 @@
 // in the same way to the picture and every overlay, so eyes, mouth and lids stay aligned.
 const RafikLook = (() => {
   const IMG = "/static/img/", LK = IMG + "look/", V = "?v=2", W = 1035, H = 1024;
-  const DEFAULT = { outfit: "sweater", color: null, hat: false, hat_color: "#8f1d24", glasses: "none", beard: "full", hair: "natural", eyes: 0, nose: 0, face: 0, head: 0 };
+  const DEFAULT = { outfit: "sweater", color: null, hat: false, hat_color: "#8f1d24", glasses: "none", beard: "full", hair: "natural", eyes: 0, nose: 0, face: 0, head: 0, pic: "" };
+  // Painted looks (one finished picture each). They show as a still portrait: only the original Rafik
+  // has the separate eye and mouth layers that blink and move with his voice.
+  const PICS = {
+    clothes: [["jebba-white", "White jebba"], ["jebba-sand", "Beige jebba"], ["jebba-green", "Green jebba"], ["burnous", "Burnous"],
+      ["sweater-navy", "Navy sweater"], ["sweater-burgundy", "Burgundy sweater"], ["suit", "Suit"], ["linen", "Linen shirt"]],
+    headwear: [["chechia-tassel", "Chechia with tassel"], ["chechia", "Chechia"], ["kufi", "White kufi"], ["cap", "Flat cap"]],
+    glasses: [["glasses-tortoise", "Tortoiseshell glasses"], ["glasses-gold", "Gold glasses"], ["glasses-black", "Black glasses"], ["glasses-reading", "Reading glasses"]],
+    combos: [["combo-chechia", "Chechia and beard"], ["combo-glasses", "Glasses and beard"], ["combo-both", "Chechia and glasses"]],
+    beard: [["beard-none", "Clean shaven"], ["beard-stubble", "Light stubble"], ["beard-short", "Short beard"], ["beard-full", "Full beard"], ["beard-moustache", "Beard and moustache"], ["beard-grey", "Grey beard"]],
+    hair: [["hair-black", "Black hair"], ["hair-salt", "Salt & pepper"], ["hair-short", "Short hair"], ["hair-grey", "Grey hair"], ["hair-grey-thin", "Grey, thinning"]],
+    expressions: [["x-content", "Content"], ["x-smile", "Smiling"], ["x-laugh", "Laughing"], ["x-surprised", "Surprised"], ["x-thinking", "Thinking"], ["x-calm", "Calm"], ["x-shy", "Shy"]],
+  };
+  const PIC_IDS = new Set(Object.values(PICS).flat().map(p => p[0]));
+  const PV = "?v=1", pic = (id, thumb) => IMG + "pics/" + id + (thumb ? "-" + thumb : "") + ".webp" + PV;
   const OUTFITS = { sweater: "#5d6a55", jebba: "#f3eee3", suit: "#33363d" };
   const OVERLAYS = ["listen-blink", "listen-brows", "listen-look-left", "listen-look-right", "listen-look-up",
     ...["rest", "cons", "e", "a", "o", "u", "fv", "mbp"].map(v => "mouth-" + v)];
@@ -18,6 +32,7 @@ const RafikLook = (() => {
     o.hat = false; o.glasses = "none";
     for (const k of ["eyes", "nose", "face", "head"]) o[k] = 0;
     if (!OUTFITS[o.outfit]) o.outfit = "sweater";
+    if (!PIC_IDS.has(o.pic)) o.pic = "";
     return o;
   };
   const same = (a, b) => JSON.stringify(clean(a)) === JSON.stringify(clean(b));
@@ -179,10 +194,12 @@ const RafikLook = (() => {
     look = clean(look); CUR = look;
     const sig = JSON.stringify(look);
     if (sig === applied) return; applied = sig;
+    if (look.pic) return applyPic(look, sig);
     const r = await compose(look, 1, true);
     if (JSON.stringify(CUR) !== sig) return;               // a newer look arrived meanwhile
     const old = urls.splice(0);
     const stage = document.getElementById("stage");
+    stage && stage.classList.remove("still");
     if (stage) {
       const breath = stage.querySelector(".breath"), person = breath.querySelector(".person");
       person.onerror = null; person.src = keep(await toURL(r.base));
@@ -201,11 +218,33 @@ const RafikLook = (() => {
     const heroURL = keep(await toURL(hero));
     const av = canvas(256, 256); av.getContext("2d").drawImage(hero, 222, 150, 600, 600, 0, 0, 256, 256);
     const avURL = av.toDataURL("image/jpeg", 0.9);
-    for (const im of document.querySelectorAll(".hero > img")) { im.src = heroURL; im.classList.add("look"); }
+    for (const im of document.querySelectorAll(".hero > img")) { im.src = heroURL; im.classList.add("look"); im.classList.remove("pic"); }
     const bg = document.querySelector(".incoming .bg"); if (bg) bg.style.backgroundImage = `url(${heroURL})`;
     for (const im of document.querySelectorAll("img.avatar, .ringwrap img, .logo img.rafik-mini")) im.src = avURL;
     window.AVATAR_URL = avURL;
     try { AVATAR = avURL; } catch (e) { }                    // patient.js uses it for new chat bubbles
+    setTimeout(() => old.forEach(u => URL.revokeObjectURL(u)), 4000);
+    document.dispatchEvent(new CustomEvent("rafik-look", { detail: look }));
+  }
+
+  async function applyPic(look, sig) {
+    const src = pic(look.pic), img = await load(src);
+    if (JSON.stringify(CUR) !== sig) return;
+    const old = urls.splice(0);
+    const stage = document.getElementById("stage");
+    if (stage) {
+      stage.classList.add("still");                         // a painted look is a still portrait: no eye or mouth layers
+      const breath = stage.querySelector(".breath");
+      const person = breath.querySelector(".person"); person.onerror = null; person.src = src;
+      const t = breath.querySelector(".acc"); if (t) t.hidden = true;
+    }
+    const av = canvas(256, 256); av.getContext("2d").drawImage(img, W / 2 - 260, 110, 520, 520, 0, 0, 256, 256);
+    const avURL = av.toDataURL("image/jpeg", 0.9);
+    for (const im of document.querySelectorAll(".hero > img")) { im.src = src; im.classList.add("look", "pic"); }
+    const bg = document.querySelector(".incoming .bg"); if (bg) bg.style.backgroundImage = `url(${src})`;
+    for (const im of document.querySelectorAll("img.avatar, .ringwrap img, .logo img.rafik-mini")) im.src = avURL;
+    window.AVATAR_URL = avURL;
+    try { AVATAR = avURL; } catch (e) { }
     setTimeout(() => old.forEach(u => URL.revokeObjectURL(u)), 4000);
     document.dispatchEvent(new CustomEvent("rafik-look", { detail: look }));
   }
@@ -225,5 +264,5 @@ const RafikLook = (() => {
     } catch (e) { }
   }
 
-  return { DEFAULT, OUTFITS, OVERLAYS, clean, compose, apply, save, boot, current: () => CUR, load, IMG, W, H };
+  return { DEFAULT, OUTFITS, OVERLAYS, PICS, pic, clean, compose, apply, save, boot, current: () => CUR, load, IMG, W, H };
 })();

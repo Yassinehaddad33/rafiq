@@ -135,3 +135,18 @@
 .brandrow .right { display: flex; gap: 8px; align-items: center; }
 .stage .acc { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; pointer-events: none; }
 .hero img.look { object-position: 50% 6%; }
+
+/* painted looks */
+.stage.still .ov, .stage.still .acc { display: none !important; }
+.st-tile img.th, .st-ex img.th { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; opacity: 0; transition: opacity .35s; }
+.st-tile img.th.ready, .st-ex img.th.ready { opacity: 1; }
+.st-rig .xpic { opacity: 0; transition: opacity .35s ease; }
+.st-stage.pic .st-room { opacity: 0; }
+.st-stage.pic .st-rig, .st-rig .xpic {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+.st-ex .frame { position: relative; }
+.hero img.look.pic { object-position: 50% 0;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 18%, #000 82%, transparent 100%);
+          mask-image: linear-gradient(to right, transparent 0, #000 18%, #000 82%, transparent 100%); }

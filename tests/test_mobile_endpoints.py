@@ -65,7 +65,9 @@ def test_look_is_saved_per_patient_and_validated(client):
     got = client.get("/api/patients/pat_amira/look", headers=AMIRA).json()
     assert {k: got[k] for k in look} == look
     assert client.get("/api/patients/pat_karim/look", headers=KARIM).json()["outfit"] == "sweater"  # not shared
-    for bad in ({"outfit": "cape"}, {"color": "red"}, {"eyes": 5}, {"glasses": "<script>"}):
+    assert client.put("/api/patients/pat_amira/look", json={"pic": "chechia-tassel"}, headers=AMIRA).status_code == 200
+    assert client.get("/api/patients/pat_amira/look", headers=AMIRA).json()["pic"] == "chechia-tassel"
+    for bad in ({"outfit": "cape"}, {"color": "red"}, {"eyes": 5}, {"glasses": "<script>"}, {"pic": "../../etc/passwd"}, {"pic": "A<b>"}):
         assert client.put("/api/patients/pat_amira/look", json=bad, headers=AMIRA).status_code == 422
 
 

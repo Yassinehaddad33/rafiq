@@ -586,6 +586,7 @@ class LookBody(BaseModel):
     nose: int = Field(default=0, ge=-2, le=2)
     face: int = Field(default=0, ge=-2, le=2)
     head: int = Field(default=0, ge=-2, le=2)
+    pic: str = Field(default="", pattern=r"^[a-z][a-z-]{0,39}$|^$")   # a painted look from /static/img/pics/
 
 
 @app.get("/api/patients/{pid}/look")
