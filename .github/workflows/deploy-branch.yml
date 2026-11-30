@@ -1,0 +1,48 @@
+# The owner chose to run the live site (rafik-eta.vercel.app) from this branch without merging
+# it into main. Every push here is tested, then deployed to Vercel production.
+# Note: a later push to main deploys main again and replaces this version.
+name: Test and deploy this branch to production
+
+on:
+  push:
+    branches: ["claude/project-thread-aq4nma"]
+  workflow_dispatch:
+
+concurrency:
+  group: vercel-production
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      VERCEL_ORG_ID: team_nZBCNGRbcOnJ6KvYY2nxy20V
+      VERCEL_PROJECT_ID: prj_ywHdXWtfHXrb56x0INJ11OCT4pRJ
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Run the tests
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Deploy to production
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          rm -rf .git
+          npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN"
+
+      - name: Remove the old preview deployment
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest remove rafik-b3bw6jbms-maison-du-livre.vercel.app --yes --token "$VERCEL_TOKEN" || true
