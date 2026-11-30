@@ -44,7 +44,7 @@ def _gemini_parts(content) -> list[dict]:
     for b in content:
         if b.get("type") == "text":
             parts.append({"text": b["text"]})
-        elif b.get("type") == "image":
+        elif b.get("type") in ("image", "document"):
             src = b["source"]
             parts.append({"inline_data": {"mime_type": src["media_type"], "data": src["data"]}})
     return parts
@@ -191,3 +191,7 @@ def chat(system: str, messages: list[dict], max_tokens: int = 400, effort: str =
 
 def image_block(b64: str, media_type: str) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
+
+
+def document_block(b64: str) -> dict:
+    return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
