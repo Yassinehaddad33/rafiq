@@ -136,3 +136,18 @@ def test_pronunciation_respells_units_for_the_voice_only():
 def test_speech_to_text_is_not_forced_to_arabic_for_derja():
     from app import voice
     assert "ar" not in voice.STT_LANG
+
+
+def test_derja_mistakes_found_in_simulation():
+    from app import rules, safety
+    assert conversation.classify_taken("mazelt, taw nechrbou") == "later"
+    assert rules.parse_glucose("ma3malt chay lyoum")["found"] is False
+    assert rules.parse_glucose("126mg")["value"] == 126
+    assert conversation.parse_score("3la kol 7al 6") == 6
+    assert [f["food_id"] for f in rules.match_foods_in_text("باش ناكل كسكسي بالحوت")] == ["couscous_dish", "fish"]
+    assert rules.match_site("ضربتها في الكرش على اليسار", ["abdomen left", "abdomen right"]) == "abdomen left"
+    assert conversation.site_name("thigh right", "ar") == "الفخذ على اليمين"
+    med = {"instructions": "Take it with your meal.", "missed_dose_instruction": "unknown text"}
+    assert rules.loc(med, "instructions", "ar") == "خوذو مع الماكلة."
+    assert rules.loc(med, "missed_dose_instruction", "ar") == "unknown text"
+    assert rules.loc(med, "instructions", "en") == "Take it with your meal."

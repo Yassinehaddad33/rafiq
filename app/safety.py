@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 
 from . import llm
-from .rules import normalize, rules
+from .rules import loc, normalize, rules
 
 SEVERITY_TO_SCRIPT = {
     "emergency": "emergency",
@@ -113,16 +113,16 @@ def check(text: str, recent: list[str] | None = None, use_llm: bool = True) -> d
 
 def script_text(script: str, lang: str, plan: dict, med: dict | None = None) -> str:
     tpl = rules()["safety"]["scripts"][script].get(lang) or rules()["safety"]["scripts"][script]["en"]
-    hypo = (plan.get("glucose") or {}).get("hypo_action") or {
+    hypo = loc(plan.get("glucose") or {}, "hypo_action", lang) or {
         "fr": "suivez les consignes d'hypoglycémie données par votre médecin",
         "ar": "اتّبع التعليمات متاع السكر الطايح اللي عطاهملك الطبيب متاعك"}.get(
         lang, "follow the low-sugar instructions your doctor gave you")
     missed = None
     if med:
-        missed = med.get("missed_dose_instruction")
+        missed = loc(med, "missed_dose_instruction", lang)
     if not missed:
         insulin = next((m for m in plan.get("medications", []) if m.get("is_insulin")), None)
-        missed = (insulin or {}).get("missed_dose_instruction") or {
+        missed = loc(insulin or {}, "missed_dose_instruction", lang) or {
             "fr": "appelez votre médecin avant de prendre quoi que ce soit",
             "ar": "عيّط للطبيب متاعك قبل ما تاخذ أي حاجة"}.get(lang, "call your doctor before taking anything")
     return tpl.format(hypo_action=hypo.rstrip("."), missed_dose_instruction=missed.rstrip("."))

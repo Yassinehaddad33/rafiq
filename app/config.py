@@ -33,7 +33,7 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5-5")
 # Google Gemini works too: used when there is no Claude key (GEMINI_API_KEY or GOOGLE_API_KEY).
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")  # lite writes weak Derja
 LLM_PROVIDER = "anthropic" if ANTHROPIC_API_KEY else "gemini" if GEMINI_API_KEY else None
 RAFIK_OFFLINE = os.environ.get("RAFIK_OFFLINE", "").lower() in ("1", "true", "yes") or not LLM_PROVIDER
 

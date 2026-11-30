@@ -34,6 +34,21 @@ def pronunciation() -> dict:
 
 
 @lru_cache
+def plan_text() -> dict:
+    with open(config.RULES_DIR / "plan_text.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def loc(obj: dict, key: str, lang: str):
+    """Plan text in the call's language: the plan's own key_<lang> field, then the reviewed table, then the original."""
+    own = obj.get(f"{key}_{lang}")
+    if own:
+        return own
+    text = obj.get(key)
+    return (plan_text().get(lang) or {}).get(text.strip(), text) if isinstance(text, str) else text
+
+
+@lru_cache
 def foods() -> dict:
     with open(config.RULES_DIR / "foods.yaml", encoding="utf-8") as f:
         return yaml.safe_load(f)
@@ -186,11 +201,11 @@ def match_site(text: str, sites: list[str]) -> str | None:
             return s
     # loose keyword match on first distinctive word ("left belly" -> "abdomen left")
     synonyms = {
-        "abdomen": ["belly", "stomach", "tummy", "ventre", "abdomen", "kerch"],
-        "thigh": ["thigh", "leg", "cuisse", "jambe", "fakhdh"],
-        "arm": ["arm", "bras", "dhra3"],
-        "left": ["left", "gauche", "isar", "lisar"],
-        "right": ["right", "droite", "droit", "imin", "limin"],
+        "abdomen": ["belly", "stomach", "tummy", "ventre", "abdomen", "kerch", "كرش", "الكرش", "بطن", "البطن"],
+        "thigh": ["thigh", "leg", "cuisse", "jambe", "fakhdh", "فخذ", "الفخذ", "ساق", "الساق", "كراع"],
+        "arm": ["arm", "bras", "dhra3", "ذراع", "الذراع", "يد"],
+        "left": ["left", "gauche", "isar", "lisar", "يسار", "اليسار", "ليسار", "شمال", "الشمال"],
+        "right": ["right", "droite", "droit", "imin", "limin", "يمين", "اليمين", "ليمين"],
     }
     def tokens(s: str) -> set[str]:
         found = set()
@@ -216,11 +231,20 @@ GLU_RE = re.compile(r"(\d+(?:[.,]\d+)?)\s*(mg ?/ ?dl|mg|g ?/ ?l|grammes?|mmol(?:
 AR_UNITS = [("ميليمول", "mmol"), ("ملمول", "mmol"), ("ميليغرام", "mg"), ("ملغ", "mg"), ("غرام", "g/l")]
 
 
+def mask_arabizi(n: str, keep: str | None = None) -> str:
+    """Blank out words like "ma3malt" or "3la", where digits stand for Arabic letters, so they are not read as numbers."""
+    def blank(m):
+        w = m.group(0)
+        return w if keep and re.fullmatch(keep, w) else " "
+    return re.sub(r"\b(?=\w*[a-z])(?=\w*\d)\w+\b", blank, n)
+
+
 def parse_glucose(text: str) -> dict:
     """Find a glucose reading and its unit. Values are converted to mg/dL."""
     n = normalize(text).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩٫", "0123456789."))
     for ar, lat in AR_UNITS:  # Derja unit words, millis first since they contain the shorter ones
         n = n.replace(ar, lat)
+    n = mask_arabizi(n, keep=r"\d+(?:[.,]\d+)?(?:mg|mmol|g|gr|gramme)\w*")
     m = GLU_RE.search(n)
     if not m:
         return {"found": False}
@@ -365,11 +389,25 @@ def match_foods_in_text(text: str) -> list[dict]:
         "lentils": ["lentils", "lentilles", "3dess"], "chickpeas": ["chickpeas", "pois chiches", "hommos"],
         "olives": ["olives", "zitoun"], "harissa": ["harissa"], "makroud": ["makroud"], "water": ["water", "eau"],
     }
+    for fid, words in {  # Derja in Arabic letters
+        "couscous_dish": ["كسكسي", "كسكس"], "bread_baguette": ["خبز", "طابونة", "باڨات", "باقات"], "rice_white": ["روز", "رز"],
+        "pasta_sauce_dish": ["مقرونة", "معكرونة"], "lablabi": ["لبلابي"], "brik": ["بريك"], "ojja": ["عجة"],
+        "lamb": ["علوش", "لحم"], "chicken": ["دجاج", "جاج"], "fish": ["حوت"], "salad_mechouia": ["مشوية"],
+        "salad_fresh": ["سلاطة"], "vegetables_cooked": ["خضرة", "خضرة طايبة"], "soda": ["قازوز", "كوكا", "بوقا"],
+        "juice": ["عصير", "جوس"], "dates": ["تمر", "دڨلة"], "orange": ["برتقال", "تشينة"], "apple": ["تفاح"],
+        "yogurt_plain": ["ياغورت", "ياورت"], "egg": ["عظم", "بيض"], "lentils": ["عدس"], "chickpeas": ["حمص"],
+        "olives": ["زيتون"], "harissa": ["هريسة"], "makroud": ["مقروض"], "water": ["ماء"],
+    }.items():
+        keywords[fid] = keywords[fid] + words
+    def said(w):  # Arabic words take prefixes: و ف ب ل ك + ال
+        if re.search(r"[\u0600-\u06FF]", w):
+            return re.search(rf"(?<!\w)[وفبلك]?(?:ال)?{re.escape(w)}(?!\w)", n)
+        return re.search(rf"\b{re.escape(w)}\b", n)
     found = []
     for fid, words in keywords.items():
-        if fid == "salad_fresh" and "mechouia" in n:
+        if fid == "salad_fresh" and ("mechouia" in n or "مشوية" in n):
             continue
-        if any(re.search(rf"\b{re.escape(w)}\b", n) for w in words):
+        if any(said(w) for w in words):
             found.append({"food_id": fid, "label": foods()["foods"][fid]["name"], "confidence": 0.7,
                           "grams": foods()["foods"][fid]["typical_g"]})
     return found
