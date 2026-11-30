@@ -4,7 +4,7 @@
 // The layers are made by scripts/build_rafik_look.py. Face shaping is a smooth image warp applied
 // in the same way to the picture and every overlay, so eyes, mouth and lids stay aligned.
 const RafikLook = (() => {
-  const IMG = "/static/img/", LK = IMG + "look/", W = 1035, H = 1024;
+  const IMG = "/static/img/", LK = IMG + "look/", V = "?v=2", W = 1035, H = 1024;
   const DEFAULT = { outfit: "sweater", color: null, hat: false, hat_color: "#8f1d24", glasses: "none", beard: "full", hair: "natural", eyes: 0, nose: 0, face: 0, head: 0 };
   const OUTFITS = { sweater: "#5d6a55", jebba: "#f3eee3", suit: "#33363d" };
   const OVERLAYS = ["listen-blink", "listen-brows", "listen-look-left", "listen-look-right", "listen-look-up",
@@ -116,7 +116,7 @@ const RafikLook = (() => {
   // ---------- beard: the same hairs for every mouth shape, each with its own opening for the lips ----------
   const BOX = [270, 430, 470, 420];
   async function beard(look, v, s) {
-    const img = await load(LK + `beard-${look.beard}-${v}.webp`);
+    const img = await load(LK + `beard-${look.beard}-${v}.webp${V}`);
     const c = canvas(Math.round(BOX[2] * s), Math.round(BOX[3] * s)), x = c.getContext("2d");
     x.drawImage(img, 0, 0, c.width, c.height);
     if (look.hair !== "natural") { const d = x.getImageData(0, 0, c.width, c.height); hairTone(d, null, look.hair); x.putImageData(d, 0, 0); }
@@ -147,7 +147,7 @@ const RafikLook = (() => {
     let top = null;
     if (look.hat || look.glasses !== "none") {
       top = canvas(w, h); const tx = top.getContext("2d");
-      if (look.hat) tx.drawImage(put(tint(await pixels(LK + "chechia.webp", w, h), await pixels(LK + "chechia-tint.png", w, h), look.hat_color)), 0, 0);
+      if (look.hat) tx.drawImage(put(tint(await pixels(LK + "chechia.webp" + V, w, h), await pixels(LK + "chechia-tint.png" + V, w, h), look.hat_color)), 0, 0);
       if (look.glasses !== "none") tx.drawImage(await load(LK + `glasses-${look.glasses}.webp`), 0, 0, w, h);
     }
     const f = field(look, s);
