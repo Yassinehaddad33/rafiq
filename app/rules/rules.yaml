@@ -29,6 +29,7 @@ safety:
         en: ["chest pain", "pain in my chest", "chest hurts", "tight chest", "can't breathe", "cannot breathe", "short of breath", "hard to breathe"]
         fr: ["douleur thoracique", "douleur a la poitrine", "mal a la poitrine", "mal au thorax", "serrement dans la poitrine", "je n'arrive pas a respirer", "j'etouffe", "essoufle"]
         derja: ["sadri yoja", "sadri yowja3", "wja3 fi sadri", "manajamch nitnaffes", "ma najamch netnaffes", "tbadhalt nefsi"]
+        derja_ar: ["صدري يوجع", "صدري يوجعني", "وجيعة في صدري", "ما نجمش نتنفس", "ما نجمش نتنفّس", "نفسي مقطوع", "نتنفس بالسيف", "ضيقة في صدري"]
     - id: SAFE-STROKE-01
       label: "Possible stroke signs"
       severity: emergency
@@ -37,6 +38,7 @@ safety:
         en: ["face is drooping", "can't move my arm", "can't speak properly", "slurred speech", "one side is numb"]
         fr: ["visage paralyse", "je ne peux plus bouger le bras", "je n'arrive plus a parler", "un cote engourdi"]
         derja: ["ma najamch nharrek yeddi", "lsani ta9el"]
+        derja_ar: ["ما نجمش نحرك يدي", "ما نجمش نحرّك يدي", "لساني ثقيل", "وجهي مايل", "جنب مدخدخ", "ما نجمش نتكلم"]
     - id: SAFE-HYPO-01
       label: "Symptoms that can mean low blood sugar"
       severity: urgent
@@ -45,6 +47,7 @@ safety:
         en: ["shaky", "shaking", "sweaty", "sweating a lot", "confused", "dizzy and sweaty", "hypo", "low sugar", "sugar is low", "feel faint", "going to faint"]
         fr: ["je tremble", "tremblements", "je transpire", "sueurs", "confus", "confuse", "hypoglycemie", "hypo", "sucre bas", "je vais m'evanouir", "malaise"]
         derja: ["nar3ech", "nra3esh", "n3arra9", "sokkor hbat", "essokor habet", "dayekh", "bech nedhab"]
+        derja_ar: ["نرعش", "نترعش", "نعرق", "عرقان", "السكر هابط", "السكر طاح", "السكر طايح", "دايخ", "دايخة", "باش يغمى عليّ", "باش نطيح"]
     - id: SAFE-SUICIDE-01
       label: "Thoughts of self-harm or suicide"
       severity: crisis
@@ -53,6 +56,7 @@ safety:
         en: ["kill myself", "end my life", "want to die", "stop living", "don't want to live", "no reason to live", "hurt myself", "better off dead", "suicide"]
         fr: ["me tuer", "en finir", "je veux mourir", "arreter de vivre", "je ne veux plus vivre", "me faire du mal", "suicide", "plus envie de vivre"]
         derja: ["nheb nmout", "n9atel rou7i", "n9tel rouhi", "ma3adech nheb n3ich", "t3abt mel denya"]
+        derja_ar: ["نحب نموت", "نقتل روحي", "ما عادش نحب نعيش", "تعبت من الدنيا", "نحب نكمل على روحي", "نضر روحي", "نضرّ روحي", "خير لي نموت", "نتمنى نموت"]
     - id: SAFE-INSULIN-SKIP-01
       label: "Insulin skipped or doubled"
       severity: clinician
@@ -61,6 +65,7 @@ safety:
         en: ["skipped my insulin", "didn't take my insulin", "did not take my insulin", "forgot my insulin", "no insulin", "took my insulin twice", "double dose", "injected twice"]
         fr: ["pas pris mon insuline", "oublie mon insuline", "saute mon insuline", "pas fait mon insuline", "deux fois l'insuline", "double dose", "injecte deux fois"]
         derja: ["ma drabtech l'insuline", "nsit l'insuline", "drabt l'insuline zouz marrat"]
+        derja_ar: ["ما ضربتش الانسولين", "ما ضربتش الأنسولين", "نسيت الانسولين", "نسيت الأنسولين", "ضربت الانسولين زوز مرات", "ضربت الأنسولين زوز مرات"]
     - id: SAFE-STEROID-STOP-01
       label: "Wants to stop corticosteroids abruptly"
       severity: clinician
@@ -69,23 +74,29 @@ safety:
         en: ["stop the prednisone", "stop taking prednisone", "stop my cortisone", "quit the steroids", "stopped the prednisone", "stop the steroids"]
         fr: ["arreter la cortisone", "arrete la cortisone", "arreter le prednisone", "arreter les corticoides", "j'ai arrete la cortisone"]
         derja: ["bech nwa9ef el cortisone", "wa9eft el cortisone"]
+        derja_ar: ["باش نوقف الكورتيزون", "وقفت الكورتيزون", "نحب نحبس الكورتيزون", "حبست الكورتيزون", "باش نحبس الكورتيزون"]
   # Fixed scripts. RAFIK never improvises in these situations and never reassures.
   scripts:
     emergency:
       en: "I'm concerned about what you just told me, and I can't assess it over the phone. Please call SAMU on 190 right now, or ask someone near you to call. I'm alerting your care team now."
       fr: "Ce que vous me dites m'inquiète, et je ne peux pas l'évaluer au téléphone. Appelez le SAMU au 190 maintenant, ou demandez à quelqu'un près de vous de le faire. Je préviens votre équipe soignante tout de suite."
+      ar: "اللي قلتهولي يقلّقني، وما نجمش نقيّمو في التليفون. عيّط للسامو على 190 توّا، ولا قول لحدّ قريب منك يعيّط. توّا نعلّم الفريق اللي يتبّع فيك."  # Derja: needs native-speaker and clinical review
     urgent_hypo:
       en: "These can be signs of low blood sugar, and I can't check that from here. Your care plan says: {hypo_action}. If you feel confused, can't swallow, or it doesn't get better, call SAMU on 190 now or ask someone to call. I'm alerting your care team."
       fr: "Ces signes peuvent indiquer une hypoglycémie, et je ne peux pas le vérifier d'ici. Votre plan de soins dit : {hypo_action}. Si vous êtes confus, si vous ne pouvez pas avaler ou si ça ne passe pas, appelez le SAMU au 190 maintenant ou demandez à quelqu'un d'appeler. Je préviens votre équipe soignante."
+      ar: "هاذي تنجم تكون علامات متاع سكر طايح، وأنا ما نجمش نثبّت من هوني. البرنامج متاعك يقول: {hypo_action}. إذا حسّيت روحك مدوّخ، ولا ما تنجمش تبلع، ولا ما تحسّنتش، عيّط للسامو على 190 توّا ولا قول لحدّ يعيّط. نعلّم الفريق اللي يتبّع فيك."  # Derja: needs native-speaker and clinical review
     crisis:
       en: "Thank you for telling me. What you're feeling matters, and you deserve help from a person right now. Please call SAMU on 190, or reach someone you trust and stay with them. I'm letting your care team know so they can contact you. You are not alone in this."
       fr: "Merci de me l'avoir dit. Ce que vous ressentez compte, et vous méritez l'aide d'une personne maintenant. Appelez le SAMU au 190, ou contactez quelqu'un en qui vous avez confiance et restez avec cette personne. Je préviens votre équipe soignante pour qu'elle vous contacte. Vous n'êtes pas seul."
+      ar: "يعطيك الصحة اللي قلتهولي. اللي تحسّ بيه مهم، وتستاهل عاونة من إنسان توّا. عيّط للسامو على 190، ولا كلّم حدّ تثق فيه واقعد معاه. نعلّم الفريق اللي يتبّع فيك باش يتّصلو بيك. إنت موش وحدك."  # Derja: needs native-speaker and clinical review
     clinician:
       en: "Thank you for telling me. I can't advise you on doses. Your plan says: {missed_dose_instruction}. If you're unsure, please call your doctor or pharmacist today. I've flagged this for your care team."
       fr: "Merci de me l'avoir dit. Je ne peux pas vous conseiller sur les doses. Votre plan dit : {missed_dose_instruction}. En cas de doute, appelez votre médecin ou votre pharmacien aujourd'hui. Je l'ai signalé à votre équipe soignante."
+      ar: "يعطيك الصحة اللي قلتلي. ما نجمش نعطيك نصيحة على الدوز. البرنامج متاعك يقول: {missed_dose_instruction}. إذا موش متأكّد، عيّط للطبيب متاعك ولا للصيدلي اليوم. علّمت الفريق اللي يتبّع فيك."  # Derja: needs native-speaker and clinical review
     steroid_stop:
       en: "Please don't stop or change your corticosteroid on your own: the dose has to be reduced the way your doctor prescribed. Call your doctor before changing anything. I've flagged this for your care team."
       fr: "N'arrêtez pas et ne modifiez pas votre corticoïde seul : la dose doit être réduite comme votre médecin l'a prescrit. Appelez votre médecin avant de changer quoi que ce soit. Je l'ai signalé à votre équipe soignante."
+      ar: "ما توقّفش وما تبدّلش الكورتيزون وحدك: الدوز لازمها تنقص كيما كتبهالك الطبيب. عيّط للطبيب متاعك قبل ما تبدّل أي حاجة. علّمت الفريق اللي يتبّع فيك."  # Derja: needs native-speaker and clinical review
 
 glucose:
   - id: GLU-HYPO-L1

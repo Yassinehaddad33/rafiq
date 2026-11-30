@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5eee2">
@@ -60,6 +60,7 @@
   <section class="panel">
     <div class="card">
       <a class="logo" href="/about"><img src="/static/icons/icon-192.png" alt="">Rafik</a>
+      <div class="langsw" style="margin:-6px 0 12px;font-size:15px"><button type="button" data-l="ar" style="padding:6px 10px">تونسي</button> · <button type="button" data-l="en" style="padding:6px 10px">English</button></div>
       <div class="tabs" role="group" aria-label="Sign in or create an account">
         <button type="button" id="tabIn" aria-pressed="true">Sign in</button>
         <button type="button" id="tabUp" aria-pressed="false">Create account</button>
@@ -79,7 +80,7 @@
               <div><label for="city">City</label><input id="city" autocomplete="address-level2" maxlength="80" placeholder="Tunis"></div>
             </div>
             <label for="lang">Rafik speaks</label>
-            <select id="lang"><option value="en">English</option><option value="fr">Français</option></select>
+            <select id="lang"><option value="ar" selected>تونسي</option><option value="fr">Français</option><option value="en">English</option></select>
             <label for="code">Doctor's code <small>(optional, you can add it later)</small></label>
             <input id="code" maxlength="12" autocapitalize="characters" placeholder="ABC123">
           </div>
@@ -103,9 +104,13 @@
     </div>
   </section>
 </div>
+<script src="/static/i18n.js"></script>
 <script>
 (async () => {
   const $ = s => document.querySelector(s);
+  translatePage();
+  document.querySelectorAll(".langsw button").forEach(b => b.onclick = () => { setUiLang(b.dataset.l); translatePage(); $("#lang").value = UI; setMode(mode); });
+  $("#lang").value = UI;
   const home = role => location.replace(role === "clinician" ? "/dashboard" : "/patient");
   // already signed in on this device: go straight in
   sessionStorage.removeItem("rafik_token");
@@ -121,7 +126,7 @@
     $("#tabIn").setAttribute("aria-pressed", m === "in"); $("#tabUp").setAttribute("aria-pressed", m === "up");
     $("#upOnly").classList.toggle("hidden", m === "in"); $("#pwHint").classList.toggle("hidden", m === "in");
     $("#pw").autocomplete = m === "in" ? "current-password" : "new-password";
-    $("#go").textContent = m === "in" ? "Sign in" : "Create my account";
+    $("#go").textContent = tr(m === "in" ? "Sign in" : "Create my account");
     $("#err").classList.remove("show");
   };
   $("#tabIn").onclick = () => setMode("in");
@@ -142,10 +147,10 @@
     try {
       const r = await fetch(mode === "in" ? "/api/auth/signin" : "/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
-      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "Please check the fields and try again.");
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : tr("Please check the fields and try again."));
       localStorage.setItem("rafik_token", d.token);
       home(d.role);
-    } catch (ex) { err.textContent = ex.message === "Failed to fetch" ? "No connection. Please try again." : ex.message; err.classList.add("show"); }
+    } catch (ex) { err.textContent = ex.message === "Failed to fetch" ? tr("No connection. Please try again.") : ex.message; err.classList.add("show"); }
     finally { $("#go").disabled = false; }
   };
 })();

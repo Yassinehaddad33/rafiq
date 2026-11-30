@@ -321,81 +321,22 @@ input, textarea, select { font: inherit; color: var(--ink); }
 .callwhy { color: rgba(255,255,255,.82); font-size: 17px; margin-top: 6px; text-align: center; }
 .dockrow .typebox { min-width: 0; }
 
-.logo .face { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+.logo .face { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; position: static; animation: none; }
 
-/* RTL overrides for Arabic-speaking patients */
-html[dir="rtl"] .brand-panel { max-width: initial; text-align: right; }
-html[dir="rtl"] .statusbar { justify-content: flex-start; padding: 6px 6px 0 30px; }
-html[dir="rtl"] .statusbar .sys { gap: 4px; }
-html[dir="rtl"] .device { padding: 0; }
-html[dir="rtl"] .screen { border-radius: 0; }
-html[dir="rtl"] .hero .brandrow { left: auto; right: 20px; justify-content: flex-end; }
-html[dir="rtl"] .greet { left: auto; right: 20px; }
-html[dir="rtl"] .mic { transform: scaleX(-1); }
-html[dir="rtl"] .listening.med { transform: scaleX(-1); }
-html[dir="rtl"] .listening.med.off { transform: scaleX(-1) translateY(8px); }
-html[dir="rtl"] .nav button { justify-content: flex-end; }
-html[dir="rtl"] .nav button:last-child { margin-left: 0; margin-right: initial; }
-html[dir="rtl"] .dock { justify-content: flex-end; }
-html[dir="rtl"] .dock .chips { justify-content: flex-end; }
-html[dir="rtl"] .incoming .inner { padding: 20px; }
-html[dir="rtl"] .incoming .who { text-align: right; }
-html[dir="rtl"] .incoming .callwhy { text-align: right; }
-html[dir="rtl"] .sheet { transform: scaleX(-1); }
-html[dir="rtl"] .sheet .grab { transform: scaleX(-1); }
-html[dir="rtl"] .chat { bottom: 160px; }
-html[dir="rtl"] .badge-ic { transform: scaleX(-1); }
-html[dir="rtl"] .msg { text-align: right; }
-html[dir="rtl"] .badge-ic[data-icon="pill"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="calendar"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="camera"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="report"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="family"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="plate"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="mic"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="back"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="speaker"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="send"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="phone"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="mic"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="gear"] { transform: none; }
-html[dir="rtl"] .badge-ic[data-icon="chevron"] { transform: scaleX(-1); }
-html[dir="rtl"] .spacer { display: none; }
-html[dir="rtl"] .pills .pill.on { float: right; }
-html[dir="rtl"] .footer-wrap { direction: rtl; }
-html[dir="rtl"] .script { direction: rtl; }
-
-/* Additional RTL component overrides */
-@media (min-width: 0px) {
-  [dir="rtl"] .brand-panel { direction: rtl; text-align: right; }
-  [dir="rtl"] .brand-panel .links a { justify-content: flex-end; }
-  [dir="rtl"] .greet { left: auto; right: 20px; }
-  [dir="rtl"] .nav button { justify-content: flex-start; }
-  [dir="rtl"] .nav button .ic { transform: scaleX(-1); }
-  [dir="rtl"] .chat { direction: rtl; }
-  [dir="rtl"] .msg { border-radius: 20px; }
-  [dir="rtl"] .msg.me { align-self: flex-start; direction: ltr; }
-  [dir="rtl"] .msg.me .ic { margin-right: 9px; margin-left: 0; }
-  [dir="rtl"] .typebox { direction: rtl; padding: 4px 16px 4px 4px; }
-  [dir="rtl"] .typebox input { padding: 8px 4px 8px 0; }
-  [dir="rtl"] .dock { direction: rtl; }
-  [dir="rtl"] .dockrow { flex-direction: row-reverse; }
-  [dir="rtl"] .chips { justify-content: flex-end; }
-  [dir="rtl"] .chip { direction: rtl; text-align: right; }
-  [dir="rtl"] .statgrid { direction: rtl; }
-  [dir="rtl"] .field { direction: rtl; padding-right: 14px; padding-left: 13px; }
-  [dir="rtl"] .inline { flex-direction: row-reverse; }
-  [dir="rtl"] .inline .btn { margin-right: 0; margin-left: auto; }
-  [dir="rtl"] .result { direction: rtl; text-align: right; }
-  [dir="rtl"] .med-hero { direction: rtl; }
-  [dir="rtl"] .pillorb { direction: rtl; }
-  [dir="rtl"] .med-title { text-align: right; }
-  [dir="rtl"] .med-sub { text-align: right; }
-  [dir="rtl"] .med-dose { justify-content: flex-end; }
-  [dir="rtl"] .leaf-deco { left: auto; right: -30px; }
-  [dir="rtl"] .call190 { flex-direction: row-reverse; }
-  [dir="rtl"] .brand-panel .tag { direction: rtl; text-align: right; }
-}
+/* Right to left, for Derja in Arabic script. dir="rtl" already flips flex rows and text alignment;
+   only what is placed or drawn by hand is fixed here. Rafik's pictures are never mirrored. */
+html[dir="rtl"] body { font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, system-ui, sans-serif; }
+html[dir="rtl"] .brand-panel .script, html[dir="rtl"] .brand-panel .tag { font-family: inherit; }
+html[dir="rtl"] .tile, html[dir="rtl"] .row-card { text-align: right; }
+html[dir="rtl"] .online { right: auto; left: 16px; }
+html[dir="rtl"] .msg.me { border-bottom-right-radius: 20px; border-bottom-left-radius: 6px; }
+html[dir="rtl"] .msg.rafik { border-bottom-left-radius: 20px; border-bottom-right-radius: 6px; }
+html[dir="rtl"] .ic-back svg, html[dir="rtl"] .ic-chevron svg, html[dir="rtl"] .ic-send svg { transform: scaleX(-1); }
+html[dir="rtl"] .switch::after { left: auto; right: 3px; }
+html[dir="rtl"] .switch.on::after { transform: translateX(-20px); }
+html[dir="rtl"] .leaf-deco { right: auto; left: -30px; }
+html[dir="rtl"] .paper .ok { right: auto; left: -10px; }
+html[dir="rtl"] .why, html[dir="rtl"] input[type="number"] { direction: ltr; unicode-bidi: isolate; }
 
 /* listening pill on the medication screen: just above the bottom edge */
 .listening.med { position: sticky; top: auto; bottom: 18px; left: auto; transform: none; margin: 14px auto 6px; width: max-content; }

@@ -22,6 +22,9 @@ def client(tmp_path, monkeypatch):
     from app.main import app
     with TestClient(app) as c:
         seed.seed(force=True)
+        # The demo people speak Derja; most tests check the English wording, Derja has its own tests.
+        for pid in ("pat_amira", "pat_karim"):
+            db.update_patient(pid, language="en")
         yield c
     db.reset_connection()
 

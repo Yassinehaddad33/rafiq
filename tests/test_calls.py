@@ -179,7 +179,7 @@ def test_derja_3failed_moves_to_next(client):
     cid, _ = call(client, "pat_amira", AMIRA, "pill", slot="08:00")
     # Say unclear 3 times
     for i in range(3):
-        r = say(client, cid, AMIRA, "لا أفهم")
+        r = say(client, cid, AMIRA, "ما فهمتش شنوّة تحكي")  # "لا" alone now means "no"
     # Should move past this medicine
     assert len(r["say"]) > 0
 

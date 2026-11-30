@@ -81,45 +81,38 @@ LEX = {
     "okay": ["fine", "okay", "ok", "not bad", "alright", "all right", "so so", "ca va", "labes", "hamdoulah",
              "alhamdulillah", "el hamdoulah", "normal"],
 }
+# Derja in Arabic script (after normalize(): no shadda, hamza on alef dropped)
+for _tag, _words in {
+    "lonely": ["وحدي", "وحيد", "وحيدة", "ما عندي حد", "حد ما يعيطلي", "حد ما يجيني", "توحشت", "يوحشني", "توحشتهم"],
+    "low": ["حزين", "حزينة", "مقلوق", "مقلوقة", "متضايق", "متضايقة", "ضايق", "ضايقة", "مليت", "قلبي ضيق", "خاطري مكسور", "نبكي", "بكيت", "مهموم", "مهمومة"],
+    "anxious": ["خايف", "خايفة", "قلقان", "قلقانة", "متقلق", "متقلقة", "مقلق", "ستراس", "متوتر", "متوترة", "نخاف"],
+    "angry": ["مغشش", "مغششة", "متغشش", "متغششة", "معصب", "معصبة", "تعصبت", "غشيت"],
+    "sleep_bad": ["ما رقدتش", "ما نرقدش", "ما جانيش النوم", "سهرت", "نقعد في الليل", "كوابيس"],
+    "tired": ["تعبان", "تعبانة", "مهلوك", "مهلوكة", "ما عنديش جهد", "عيان", "عيانة", "تعب"],
+    "pain": ["يوجعني", "توجعني", "وجيعة", "وجعة", "يوجع", "مفاصلي", "متيبس"],
+    "diet": ["حلو", "حلويات", "مقروض", "بقلاوة", "بمبالوني", "زلابية", "قاطو", "ما نجمش ناكل"],
+    "family": ["بنتي", "ولدي", "اولادي", "صغاري", "احفادي", "راجلي", "مرتي", "العايلة", "عايلتي", "امي", "بويا", "اختي", "خويا", "حفيدي"],
+    "activity": ["تمشيت", "خرجت", "السوق", "الجنينة", "البحر", "الجامع", "صليت", "نصلي"],
+    "food": ["كسكسي", "غدا", "عشا", "فطور", "طيبت", "عجة", "بريك", "لبلابي", "ملوخية", "تاي", "قهوة", "شربة"],
+    "work": ["خدمة", "الخدمة", "نخدم", "خدمت", "البيرو"],
+    "football": ["الكورة", "ماتش", "الترجي", "الافريقي", "النجم", "الصفاقسي"],
+    "weather": ["سخانة", "شهيلي", "مطر", "برد", "الطقس", "الشمس", "ريح"],
+    "good": ["لاباس", "باهي", "مزيان", "فرحان", "فرحانة", "مرتاح", "مرتاحة", "خير"],
+    "okay": ["الحمد لله", "الحمدلله", "عادي", "ماشية", "ماشي الحال"],
+}.items():
+    LEX[_tag] += _words
 NEG_GOOD = ["not good", "not great", "not well", "not so good", "not too good", "not okay", "not ok", "not fine",
             "don't feel well", "not feeling well", "don't feel good", "not feeling good", "not feeling great",
             "pas bien", "pas super", "pas terrible", "pas top", "mouch labes", "mech labes", "mouch behi", "so so", "meh",
-            "could be better", "bof"]
-NEG_OKAY = ["not fine", "not okay", "not ok", "not alright", "mouch labes", "mech labes"]
+            "could be better", "bof", "موش لاباس", "موش باهي", "ماهوش باهي", "موش مليح"]
+NEG_OKAY = ["not fine", "not okay", "not ok", "not alright", "mouch labes", "mech labes", "موش لاباس"]
 STRONG = ["lonely", "low", "anxious", "angry"]
 ORDER = ["lonely", "low", "anxious", "angry", "moody", "sleep_bad", "tired", "pain", "diet", "appetite", "mild_low",
          "football", "activity", "food", "family", "work", "weather", "good", "okay"]
 
-# Derja emotional keywords (Tunisian Arabic, Latin script)
-DERJA_LEX = {
-    "lonely": ["wahdi", "wa7di", "isolation", "wahd", "seul", "seule", "alone", "isolated", "seul(e)"],
-    "low": ["s5an", "21bayech nhar", "disappointed", "fed up", "ras le bol", "tired", "fed up", "mcharr3", "m3asse9"],
-    "anxious": ["stressed", "angoisse", "angoissee", "on edge", "m9ala9", "mqala9", "scared", "afraid", "panik"],
-    "angry": ["en colere", "agace", "agacee", "frustrated", "ma9hour", "mte9le9", "annoyed", "irritable"],
-    "sleep_bad": ["mal dormi", "ma r9adtech", "ma rgadtech", "insomnia", "woke up at", "kept waking"],
-    "tired": ["fatigue", "epuise", "crevee", "ta3ban", "t3ab", "worn out", "drained"],
-    "pain": ["raide", "youja3ni", "yewja3ni", "douleur", "j'ai mal", "stiff"],
-    "good": ["marrifach", "9a9", "super", "bien", "marrant"],
-    "okay": ["ca va", "labes", "hamdoulah", "el hamdoulah", "normal", "al hamdoulah"],
-}
-
-# Derja emotional valence keywords (Tunisian Arabic, Latin script)
-DERJA = {
-    "lonely": ["wahdi", "wa7di", "isolation", "wahd", "seul", "seule", "alone", "isolated", "seul(e)"],
-    "low": ["s5an", "21bayech nhar", "disappointed", "fed up", "ras le bol", "tired", "fed up", "mcharr3", "m3asse9"],
-    "anxious": ["stressed", "angoisse", "angoissee", "on edge", "m9ala9", "mqala9", "scared", "afraid", "panik"],
-    "angry": ["en colere", "agace", "agacee", "frustrated", "ma9hour", "mte9le9", "annoyed", "irritable"],
-    "sleep_bad": ["mal dormi", "ma r9adtech", "ma rgadtech", "insomnia", "woke up at", "kept waking"],
-    "tired": ["fatigue", "epuise", "crevee", "ta3ban", "t3ab", "worn out", "drained"],
-    "pain": ["raide", "youja3ni", "yewja3ni", "douleur", "j'ai mal", "stiff"],
-    "good": ["marrifach", "9a9", "super", "bien", "marrant"],
-    "okay": ["ca va", "labes", "hamdoulah", "el hamdoulah", "normal", "al hamdoulah"],
-}
-
-
 def _has(n: str, phrase: str) -> bool:
     p = normalize(phrase)
-    return re.search(rf"(?<![a-z0-9']){re.escape(p.strip())}(?![a-z0-9])", n) is not None
+    return re.search(rf"(?<![\w']){re.escape(p.strip())}(?![\w])", n) is not None
 
 
 def read(text: str) -> list[str]:
@@ -208,97 +201,6 @@ EN = {
     "default": ["Ah, I see.", "Oh, that's nice.", "Mm, I hear you.", "Thanks for telling me, {name}.", "Really? Tell me.",
                 "I like hearing about your day."],
 }
-AR = {
-    "lonely": ["Ana wahdi, {name}. C'est lourd, mais merci m3andich l3talik.",
-                "Alone hurts. Thank you for trusting me with that."],
-    "low": ["Ana s5an, {name}. C'est okay de ne pas aller bien.",
-            "I hear you. It's heavy today. Merci m3andich l'honnêteté."],
-    "anxious": ["Zew9et, {name}. L'inquiétude s'assied sur votre poitrine toute la journée.",
-                "I can hear the worry in that. It makes sense to feel that way."],
-    "angry": ["Z8al, {name}. Vous avez le droit d'être frustré.",
-              "I'd be frustrated too, honestly. Thank you for letting it out."],
-    "moody": ["A7la l7wa, {name}. C'est fatigant d'avoir le moral en dents de scie. Merci m3andich l'7dar."],
-    "sleep_bad": ["Nuit mauvaise, {name}. C'est plus dur le lendemain. Je suis désolé.",
-                  "Poor sleep really drags on you. Let's take today gently."],
-    "tired": ["7a9et 3la, {name}. Ménagez-vous aujourd'hui.",
-              "That kind of tiredness is real. Thank you for telling me."],
-    "pain": ["Z3jit, {name}. Je l'ai noté pour votre équipe soignante.",
-             "Pain wears you down. Thank you for telling me about it."],
-    "diet": ["C'est dur de voir les autres profiter des sucreries que vous aimez. C'est très humain."],
-    "appetite": ["Avoir plus faim ou remarquer votre poids qui change peut être frustrant. Je l'ai noté pour votre médecin."],
-    "mild_low": ["Pas votre meilleure journée, alors. Merci d'être honnête.",
-                 "Alright, a bit of an off day. I'm listening."],
-    "family": ["La famille, c'est précieux, {name}.", "That's lovely to hear about your family."],
-    "activity": ["C'est bon à entendre, sortir fait beaucoup pour l'esprit."],
-    "food": ["Mmm, ça a l'air bon, {name}."],
-    "football": ["Ah, football! Every match is a little drama, isn't it?"],
-    "work": ["Le travail peut really vous épuiser, {name}.",
-             "That sounds like a full day of work."],
-    "weather": ["Le temps changes l'humeur d'une journée, {name}.",
-                "Ah, the weather in Tunisia keeps us guessing."],
-    "good": ["I'm really glad to hear that, {name}.", "That's lovely, it makes me happy to hear it."],
-    "okay": ["Okay, good to hear.", "Alright, a steady day then."],
-    "default": ["Ah, I see.", "Oh, that's nice."],
-}
-AR_COND = {
-    ("t2d", "low"): ["Living with diabetes every single day, the meals, the readings, it's real work. Feeling worn out by it is very human."],
-    ("t2d", "angry"): ["Managing diabetes all day, every day, would frustrate anyone. You're doing more than you give yourself credit for."],
-    ("t2d", "diet"): ["Your care team can help you find ways to enjoy family meals within your plan. I've added it to your notes."],
-    ("t2d", "anxious"): ["Keeping an eye on your numbers all the time can be stressful. You're paying attention, and that matters."],
-    ("steroid_taper", "moody"): ["Many people notice their mood shifting while a taper is going on. It's worth telling your doctor, and I've noted it."],
-    ("steroid_taper", "sleep_bad"): ["Sleep changes are worth mentioning to your doctor during a taper, so I've added it to your notes."],
-    ("steroid_taper", "tired"): ["Tiredness during a taper is something your care team wants to hear about, so I've written it down for them."],
-    ("steroid_taper", "pain"): ["Your doctor will want to know about the stiffness during the taper. It's in your notes now."],
-    ("steroid_taper", "low"): ["A taper can be a bumpy road, and feeling low along the way is worth telling your doctor about too."],
-    ("steroid_taper", "anxious"): ["Changes in your plan can make anyone a bit anxious. You're handling a lot right now."],
-}
-AR_REFLECT = ["So it's been hard {why}. That makes a lot of sense.",
-              "I can understand feeling that way {why}.",
-              "Of course, {why}, anyone would feel it."]
-AR_FOLLOW = {
-    "lonely": ["Is there someone you could call or sit with today, even for a few minutes?",
-               "Who usually makes you feel less alone?"],
-    "low": ["What's been weighing on you the most?", "Do you want to tell me a little more about it?"],
-    "anxious": ["What's worrying you the most right now?", "Is it one thing in particular, or a bit of everything?"],
-    "angry": ["What happened?", "What got under your skin today?"],
-    "sleep_bad": ["Was it your thoughts keeping you up, or something else?", "Did anything help you rest a little?"],
-    "tired": ["Have you been able to rest at all today?", "Is there something you can put off until tomorrow?"],
-    "pain": ["Where is it bothering you most today?", "Is it worse than yesterday, or about the same?"],
-    "family": ["How are they doing?", "When did you last see them?", "What have they been up to?"],
-    "activity": ["Where did you go?", "Did it lift your mood a bit?"],
-    "food": ["Who cooked?", "Is that a family recipe?"],
-    "football": ["Who were you supporting?", "Did you watch it with anyone?"],
-    "work": ["How did it go?", "Are you able to take a break today?"],
-    "weather": ["Have you been able to get outside at all?"],
-    "good": ["What made it a good day?", "Anything special happen?"],
-}
-AR_SUPPORT = {
-    "offer_breath": ["Would you like to try a slow breathing exercise with me? It only takes a minute.",
-                     "Can I show you a little breathing trick that helps calm the body? One minute, that's all."],
-    "offer_ground": ["Would you like to try something small with me that can bring you back to the present? It takes a minute."],
-    "offer_kind": ["Would you like to try something small with me that can ease the heaviness a little? It takes a minute.",
-                   "Can we try a tiny exercise together? It's gentle, and it only takes a minute."],
-    "breath": ["Let's do it together, nice and slow.", "Breathe in through your nose... two, three, four.",
-               "And out through your mouth... two, three, four, five, six.", "Once more. In... and out, letting your shoulders drop.",
-               "How do you feel now, even a little?"],
-    "ground": ["Let's come back to this moment together.", "Look around and name five things you can see.",
-               "Now four things you can touch, like your chair or your clothes.", "Three sounds you can hear right now.",
-               "And one slow breath, in... and out.", "How does that feel?"],
-    "kind": ["Let's try this together.", "Put one hand on your chest and take one slow breath.",
-             "Now think of one small thing that went okay today, even a tiny one, like a cup of tea or a kind word.",
-             "Hold it in your mind for a moment.", "What came to mind?"],
-    "declined": ["That's completely fine. I'm just glad you told me how you feel.",
-                 "No problem at all. Talking about it already counts for something."],
-    "better": ["I'm really glad. You can do that any time you feel it building up.",
-               "Good. Remember that little trick, it's yours now.",
-               "That's lovely to hear. You did well."],
-    "still_bad": ["Thank you for trying with me. Some days are just heavy, and that's okay.",
-                  "That's alright. Not every feeling shifts in a minute."],
-    "care_team": ["I've let your care team know you're having a hard time, so they can check in with you too."],
-    "mood_low": ["A {score} out of 10 sounds like a hard day, {name}. I'm sorry.",
-                 "Only {score} out of 10. That's low, and I'm glad you told me honestly."],
-    "after_share": ["Thank you for telling me all that. It takes courage."],
-}
 EN_COND = {
     ("t2d", "low"): ["Living with diabetes every single day, the meals, the readings, it's real work. Feeling worn out by it is very human."],
     ("t2d", "angry"): ["Managing diabetes all day, every day, would frustrate anyone. You're doing more than you give yourself credit for."],
@@ -337,40 +239,6 @@ EN_FOLLOW = {
                 "What else is on your mind today?"],
 }
 
-AR_FOLLOW = {
-    "lonely": [
-        "Chouf, n7obbtek n9ades n7a9. T9talchi li mteach t9alli?",
-        "7a9tech n7a9, ts9a7 li achi 3lik?",
-        "3lik achi men t9alli? Ts9a7 n9s."
-    ],
-    "low": [
-        "S5an n3assek. Ach9al lhom l8na. Tsaw l7la ach n9at?",
-        "S7l9et lhwa ach n9at? Y7ot l7wa ach9at tf9el?",
-        "Ts9a7 n9s! Inti nbre7 in 4 chwi, out 6 chwi. T9tchi n7a9?"
-    ],
-    "anxious": [
-        "Chouf, b9et7ess n7ettha bghit. Ts9a7 l7at?",
-        "Ch7i 5chi ts7ti tm9ach tmach7. 5ach t7awt?",
-        "T9tchi n9s! T9talchi 5chi ts3ed tmach9 tekhdmt?"
-    ],
-    "angry": [
-        "Chouf, n9et7ess n3chour. M3ach n3malch l7wl l9.",
-        "Ts9a7 s7a l9. M3ach ts9a7 tkhdmet l8na.",
-        "3lik achi n7et7ess l3ndach? Ts9a7 n9s."
-    ],
-    "sleep_bad": [
-        "Mal dormi bghit? Tahi l7la l8na. Y9ed t7awt?",
-        "Zzinech n7as, tf9el l7la tchouf tchouf."
-    ],
-    "tired": [
-        "T3ban n9ades? Tsaw l7la l8na.",
-        "M3a9 l7wa tf9el ach n9at?"
-    ],
-    "good": [
-        "Marrifach! Ach9 lhom bhal.",
-        "Super! Tsaw l9na ach n9at?"
-    ],
-}
 EN_SUPPORT = {
     "offer_breath": ["Would you like to try a slow breathing exercise with me? It only takes a minute.",
                      "Can I show you a little breathing trick that helps calm the body? One minute, that's all."],
@@ -484,12 +352,111 @@ FR_SUPPORT = {
 }
 
 
+# Tunisian Derja in Arabic script. Needs a native speaker's review before real use.
+AR = {
+    "lonely": ["الوحدة تثقل برشا يا {name}. فرحت اللي قلتهولي.", "يظهر إنك وحدك برشا، وسامحني. ما تقلقنيش بالكل كي تحكيلي.",
+               "الوحش يوجع. يعطيك الصحة اللي وثقت فيّ."],
+    "low": ["سامحني اللي النهار صعيب يا {name}. عادي ما تكونش لاباس.", "يظهر ثقيل. يعطيك الصحة اللي قلتلي بالصراحة.",
+            "نسمع فيك، اليوم صعيب. أنا هوني معاك."],
+    "anxious": ["يظهر فيه ضغط يا {name}. الهمّ يقعد على الصدر النهار الكل.", "نسمع القلق في كلامك. مفهوم برشا.",
+                "القلق يهلك. خلّينا نهدّيو شوية مع بعضنا."],
+    "angry": ["يظهر يقلّق بالحق. عندك الحق تكون مغشش.", "حتى أنا نتغشش لو كنت في بلاصتك. يعطيك الصحة اللي خرّجتها.",
+              "عادي الواحد يملّ ساعات. خير تقولها من تخبّيها."],
+    "moody": ["الخاطر اللي يطلع وينزل يتعّب. يعطيك الصحة اللي لاحظتها وقلتهالي."],
+    "sleep_bad": ["ليلة خايبة تخلّي النهار الكل أصعب. سامحني.", "قلّة النوم تهلك. نمشيو اليوم بشوية بشوية.",
+                  "ليالي كيما هكّا صعيبة. كتبتها."],
+    "tired": ["التعب هذا صعيب يا {name}. ما تكثّرش على روحك اليوم.", "التعب هذا حقيقي. يعطيك الصحة اللي قلتلي.",
+              "فما نهارات الجهد فيها قليل. موش لازم تعمل كل شي اليوم."],
+    "pain": ["سامحني اللي عندك وجيعة. سجّلتها باش الفريق اللي يتبّع فيك يعرف.", "الوجيعة تهلك. يعطيك الصحة اللي حكيتلي عليها.",
+             "يظهر موش مريح. كتبتها للطبيب متاعك."],
+    "diet": ["صعيب تشوف الناس تاكل الحلو اللي تحبّو. هذا إحساس عادي برشا.",
+             "الماكلة عندنا عايلة وفرحة، ماللا كي تقول لا ساعات تحسّها موش عادلة."],
+    "appetite": ["كي تجوع أكثر ولا تلاحظ الميزان تبدّل، يقلّق. سجّلتها للطبيب متاعك."],
+    "mild_low": ["موش أحسن نهار ماللا. يعطيك الصحة على الصراحة.", "باهي، نهار موش لاباس برشا. أنا نسمع فيك.",
+                 "سامحني اللي موش نهار باهي."],
+    "family": ["العايلة غالية، صحيح؟", "يفرّح نسمع على عايلتك.", "يظهر العايلة قريبة لقلبك."],
+    "activity": ["يفرّح نسمعها، الخرجة تعمل برشا للمخ.", "مزيان، شوية حركة وهواء نقي.", "يعجبني اللي خرجت شوية."],
+    "food": ["ممم، يظهر بنين.", "آه، جوّعتني.", "يظهر ماكلة دار بالحق."],
+    "football": ["آه، الكورة! كل ماتش فيه حكاية، صحيح؟", "إن شاء الله النتيجة فرّحتك."],
+    "work": ["الخدمة تاخذ من الواحد برشا.", "يظهر نهار خدمة كامل.", "نهار مزحوم ماللا. إن شاء الله لقيت وقت ترتاح."],
+    "weather": ["الطقس يبدّل المزاج متاع النهار، صحيح؟", "آه، الطقس في تونس ديما يفاجئنا."],
+    "good": ["فرحت برشا كي سمعتها يا {name}.", "مزيان برشا، فرّحتني.", "باهي! هاذي الأخبار اللي نحبّها.", "يا سلام، يعجبني نسمع هكّا."],
+    "okay": ["باهي، الحمد لله.", "باهي، نهار هادي ماللا.", "مزيان، فرحت اللي الأمور هادية.", "باهي، يعطيك الصحة يا {name}."],
+    "default": ["آه، فهمت.", "يا سلام، باهي.", "إيه، نسمع فيك.", "يعطيك الصحة اللي قلتلي يا {name}.", "بالحق؟ احكيلي.",
+                "يعجبني نسمع على نهارك."],
+}
+AR_COND = {
+    ("t2d", "low"): ["السكري كل يوم، الماكلة والتحاليل، هاذي خدمة بالحق. عادي تحسّ روحك مهلوك منها."],
+    ("t2d", "angry"): ["تتبّع السكري النهار الكل كل يوم يقلّق أي واحد. راك تعمل أكثر مما تتصوّر."],
+    ("t2d", "diet"): ["الفريق اللي يتبّع فيك ينجم يعاونك تتمتّع بماكلة العايلة في إطار البرنامج متاعك. زدتها في الملاحظات."],
+    ("t2d", "anxious"): ["كي تبقى ديما تتبّع في النمر يجيب الضغط. راك تعطي بالك، وهذا مهم."],
+    ("t2d", "tired"): ["سجّلت التعب باش الطبيب متاعك يشوفو المرة الجاية."],
+    ("steroid_taper", "moody"): ["برشا ناس يلاحظو الخاطر يتبدّل وقت التنقيص. يستاهل تقولها للطبيب متاعك، وأنا سجّلتها."],
+    ("steroid_taper", "sleep_bad"): ["تبدّل النوم وقت التنقيص يستاهل تحكي عليه مع الطبيب متاعك، ماللا زدتو في الملاحظات."],
+    ("steroid_taper", "tired"): ["التعب وقت التنقيص حاجة يحبّ يعرفها الفريق اللي يتبّع فيك، ماللا كتبتهولهم."],
+    ("steroid_taper", "pain"): ["الطبيب متاعك يحبّ يعرف على التيبّس وقت التنقيص. راهي في الملاحظات توّا."],
+    ("steroid_taper", "low"): ["التنقيص ينجم يكون طريق فيه طلوع ونزول، والخاطر المقلوق يستاهل تقولو للطبيب زادة."],
+    ("steroid_taper", "anxious"): ["التبديل في البرنامج يقلّق أي واحد. راك شايل برشا توّا."],
+}
+AR_REFLECT = ["مفهوم برشا."]  # only used for English; kept so the table shape stays the same
+AR_FOLLOW = {
+    "lonely": ["فما شكون تنجم تعيّطلو ولا تقعد معاه اليوم، ولو شوية؟", "شكون اللي عادة يخلّيك ما تحسّش بالوحدة؟"],
+    "low": ["شنوّة اللي مثقّل عليك أكثر؟", "تحبّ تحكيلي شوية أكثر؟"],
+    "anxious": ["شنوّة اللي مقلقك أكثر توّا؟", "حاجة وحدة بالذات، ولا شوية من كل شي؟"],
+    "angry": ["شنوّة صار؟", "شنوّة اللي غشّشك اليوم؟"],
+    "sleep_bad": ["الخمّام هو اللي سهّرك، ولا حاجة أخرى؟", "فما حاجة عاونتك ترتاح شوية؟"],
+    "tired": ["نجمت ترتاح شوية اليوم؟", "فما حاجة تنجم تخلّيها لغدوة؟"],
+    "pain": ["وين تقلق فيك أكثر اليوم؟", "أكثر من البارح، ولا كيف كيف؟"],
+    "family": ["شنيّة أحوالهم؟", "وقتاش آخر مرة شفتهم؟", "شنوّة عاملين هاك الأيامات؟"],
+    "activity": ["وين مشيت؟", "طلّعتلك المورال شوية؟"],
+    "food": ["شكون طيّب؟", "هاذي وصفة متاع العايلة؟"],
+    "football": ["مع شكون كنت تشجّع؟", "تفرّجت فيه مع حدّ؟"],
+    "work": ["كيفاش تعدّات؟", "تنجم تاخذ شوية راحة اليوم؟"],
+    "weather": ["نجمت تخرج شوية؟"],
+    "good": ["شنوّة اللي خلّى النهار باهي؟", "صارت حاجة مزيانة؟"],
+    "okay": ["فما حاجة في بالك اليوم؟", "شنوّة عملت هاك النهار؟"],
+    "diet": ["أما حلو توحشو أكثر؟", "كان فما لمّة متاع عايلة؟"],
+    "default": ["زيد احكيلي.", "وشنوّة صار زادة؟", "وبشنوّة تلهّيت؟", "شنوّة اللي في بالك اليوم؟"],
+}
+AR_SUPPORT = {
+    "offer_breath": ["تحبّ نجرّبو مع بعضنا تمرين تنفّس بشوية؟ ياخذ دقيقة برك.",
+                     "نوريك حيلة صغيرة في التنفّس تهدّي البدن؟ دقيقة وحدة، برك."],
+    "offer_ground": ["تحبّ نجرّبو حاجة صغيرة ترجّعك للّحظة هاذي؟ تاخذ دقيقة."],
+    "offer_kind": ["تحبّ نجرّبو حاجة صغيرة تخفّف الثقل شوية؟ تاخذ دقيقة.",
+                   "نجرّبو تمرين صغير مع بعضنا؟ ساهل، وياخذ دقيقة برك."],
+    "breath": ["يا الله نعملوه مع بعضنا، بشوية بشوية.", "شمّ النفس من خشمك... زوز، ثلاثة، أربعة.",
+               "وخرّجو من فمّك... زوز، ثلاثة، أربعة، خمسة، ستة.", "مرة أخرى. شمّ... وخرّج بشوية.",
+               "آخر مرة. شمّ... وخرّج، وطيّح كتافك.", "كيفاش تحسّ توّا، ولو شوية؟"],
+    "ground": ["يا الله نرجعو للّحظة هاذي مع بعضنا.", "شوف حولك وسمّيلي خمسة حاجات تشوفهم.",
+               "توّا أربعة حاجات تنجم تمسّهم، كيما الكرسي ولا حوايجك.", "ثلاثة أصوات تسمعهم توّا.",
+               "ونفس واحد طويل، شمّ... وخرّج.", "كيفاش حسّيت؟"],
+    "kind": ["يا الله نجرّبوها مع بعضنا.", "حطّ يدك على صدرك وخوذ نفس طويل بشوية.",
+             "توّا خمّم في حاجة صغيرة جات باهية اليوم، ولو صغيرة برشا، كيما كاس تاي ولا كلمة حلوة.",
+             "خلّيها في بالك شوية.", "شنوّة اللي جا في بالك؟"],
+    "declined": ["ما فما حتى مشكل. فرحت اللي قلتلي كيفاش تحسّ.", "ما فما باس. اللي حكيت عليه وحدو يحسب."],
+    "better": ["فرحت برشا. تنجم تعاودها كل ما تحسّ روحك متقلّق.", "باهي. تفكّر الحيلة الصغيرة هاذي، ولّات متاعك.",
+               "يفرّح نسمعها. عملتها مليح."],
+    "still_bad": ["يعطيك الصحة اللي جرّبت معايا. فما نهارات ثقيلة، وهذا عادي.", "ما فما باس. موش كل إحساس يتبدّل في دقيقة."],
+    "care_team": ["علّمت الفريق اللي يتبّع فيك اللي إنت في وقت صعيب، باش يطمّنو عليك هوما زادة."],
+    "mood_low": ["{score} على 10 يظهر نهار صعيب يا {name}. سامحني.", "{score} على 10 برك. هذا قليل، وفرحت اللي قلتهالي بالصراحة."],
+    "after_share": ["يعطيك الصحة اللي حكيتلي هذا الكل. يحبّ شجاعة."],
+    "safety_ask": ["يعطيك الصحة اللي قلتلي، أنا نسمع فيك. نجم نسألك سؤال مهم؟ ساعات كي الواحد يحسّ روحو مقلوق برشا، "
+                   "تجيه أفكار إنو يضرّ روحو ولا ما عادش يحبّ يعيش. عندك أفكار كيما هاذي؟"],
+    "safety_no": ["يعطيك الصحة اللي جاوبتني بالصراحة. فرحت، وأنا هوني معاك.",
+                  "باهي، يعطيك الصحة اللي قلتلي. أنا هوني، ونمشيو بشوية بشوية."],
+}
+
+
 def _tables(lang: str):
     if lang == "fr":
         return FR, FR_COND, FR_REFLECT, FR_FOLLOW, FR_SUPPORT
     if lang == "ar":
         return AR, AR_COND, AR_REFLECT, AR_FOLLOW, AR_SUPPORT
     return EN, EN_COND, EN_REFLECT, EN_FOLLOW, EN_SUPPORT
+
+
+def follow_table(lang: str) -> dict:
+    return _tables(lang)[3]
 
 
 def support_line(state: dict | None, lang: str, key: str, **kw) -> str:
@@ -508,7 +475,7 @@ def reply(text: str, lang: str, name: str, conditions: list[str], state: dict | 
     tags = read(text)
     top = tags[0] if tags else "default"
     out = [pick(state, f"r:{top}", lines.get(top) or lines["default"], name=name)]
-    why = reflect(text)
+    why = reflect(text) if lang == "en" else None  # the echo is built in English
     if why and top in ("lonely", "low", "anxious", "angry", "tired", "sleep_bad", "mild_low", "moody"):
         # Their own reason matters more than a general line about their condition.
         out.append(pick(state, "reflect", refl, why=why))
@@ -540,6 +507,8 @@ def offer_for(feeling: str) -> tuple[str, str]:
 YES_WORDS = ["yes", "yeah", "yep", "sure", "ok", "okay", "alright", "let's", "lets", "go on", "go ahead", "why not",
              "please", "oui", "d'accord", "dac", "vas-y", "allez", "pourquoi pas", "ey", "ih", "eyh", "behi", "yezzi"]
 NO_WORDS = ["no", "nope", "not now", "no thanks", "maybe later", "i'm fine", "non", "pas maintenant", "la2"]
+YES_WORDS += ["إيه", "ايه", "إي", "باهي", "يا الله", "علاش لا", "نحب", "إن شاء الله"]
+NO_WORDS += ["لا", "لالا", "موش توّا", "موش توا", "لا شكرا", "مبعد", "من بعد", "ما نحبش"]
 
 
 def yes_no(text: str) -> str | None:
@@ -568,6 +537,9 @@ GOODBYE_MEMORY = {
            "low": "Be gentle with yourself today.", "lonely": "Remember you can call someone you love today.",
            "anxious": "And remember the slow breathing whenever you need it.",
            "tired": "Rest as much as you can.", "sleep_bad": "I hope tonight is a calmer night."},
+    "ar": {"family": "سلّملي على العايلة.", "football": "ماتش باهي المرة الجاية!", "food": "صحّة شريبة وبالشفاء.",
+           "activity": "تمتّع بالخرجات.", "low": "ارفق بروحك اليوم.", "lonely": "تفكّر تنجم تعيّط لحدّ تحبّو اليوم.",
+           "anxious": "وتفكّر التنفّس بشوية كل ما تحتاجو.", "tired": "ارتاح قدّ ما تنجم.", "sleep_bad": "إن شاء الله الليلة تكون أهدى."},
     "fr": {"family": "Embrassez votre famille pour moi.", "football": "Bon match la prochaine fois !",
            "low": "Soyez doux avec vous-même aujourd'hui.", "anxious": "Et pensez à la respiration lente si besoin.",
            "tired": "Reposez-vous autant que possible.", "sleep_bad": "J'espère que cette nuit sera plus calme."},

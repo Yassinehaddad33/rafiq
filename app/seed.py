@@ -15,7 +15,7 @@ from . import config, db, rules
 TZ = ZoneInfo(config.TIMEZONE)
 
 # Bump when the demo personas change: an older demo database is then re-seeded on start.
-SEED_VERSION = "3-mobile"
+SEED_VERSION = "4-derja"
 
 CLINICIAN = {"id": "clin_demo", "name": "Dr. Hela Gharbi (fictional)", "token": "demo-clinician"}
 
@@ -199,10 +199,10 @@ def seed(force: bool = False) -> None:
     today = datetime.now(TZ).date()
     db.upsert_clinician(CLINICIAN["id"], CLINICIAN["name"], CLINICIAN["token"], DEMO_INVITE_CODE)
     consent = db.now_iso()
-    db.upsert_patient({"id": "pat_amira", "display_name": "Amira", "age": 58, "city": "Sfax", "language": "en",
+    db.upsert_patient({"id": "pat_amira", "display_name": "Amira", "age": 58, "city": "Sfax", "language": "ar",
                        "token": "demo-amira", "plan": amira_plan(), "plan_status": "confirmed", "plan_entered_by": CLINICIAN["name"],
                        "confirmed_by": CLINICIAN["name"], "confirmed_at": consent, "consent_at": consent, "fictional": 1})
-    db.upsert_patient({"id": "pat_karim", "display_name": "Karim", "age": 34, "city": "Tunis", "language": "en",
+    db.upsert_patient({"id": "pat_karim", "display_name": "Karim", "age": 34, "city": "Tunis", "language": "ar",
                        "token": "demo-karim", "plan": karim_plan(today), "plan_status": "confirmed", "plan_entered_by": CLINICIAN["name"],
                        "confirmed_by": CLINICIAN["name"], "confirmed_at": consent, "consent_at": consent, "fictional": 1})
     for pid in DEMO_PATIENTS:
