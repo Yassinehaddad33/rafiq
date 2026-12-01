@@ -9,6 +9,9 @@ HackNHeal 2026 · Track 03 (Healthcare access) · demo with fictional patients o
 ## What it does
 
 - **A companion, every day**: warmth and non-clinical emotional support in Tunisian Derja, French or Arabic, with fixed safety boundaries.
+- **Rafik or Rafika**: the patient picks a male companion (Rafik) or a female one in a hijab (Rafika), each a rendered 2.5D character with outfits, colours, glasses, expressions and gestures. Each one introduces itself by its own name, with its own ElevenLabs voice.
+- **Talks like a person, made for the ear**: short spoken sentences, one clear question at a time, the possible answers offered inside the question. Times, doses, units and abbreviations are said in words for the voice ("08:00, 1000 mg" becomes "8 AM, 1000 milligrams"), never changing a value.
+- **Tap instead of talking**: when Rafik asks for a 0-10 score, "have you taken it?", a unit or a choice, big answer buttons appear under the question; a tap counts exactly like a spoken answer.
 - **Elderly-friendly by design**: voice first, large text, large touch targets, high contrast, and a tap or type alternative for every important task.
 - **Medicine calls** at the times in the clinician's plan. Dose read word for word, taper stage of the day ("today a new stage starts: 15 mg, yesterday was 20 mg"), insulin site rotation, missed-dose instruction from the clinician, one call-back after "later".
 - **Check-in calls** at a different time every day: fatigue, pain, mood and sleep from free speech into 0-10 scores, a few words about the day, blood sugar with its unit.
@@ -41,7 +44,9 @@ Open http://localhost:8000 and pick a persona:
 | Karim, 34, lupus on a prednisone taper (fictional) | http://localhost:8000/patient?token=demo-karim |
 | Dr. Hela Gharbi, clinician (fictional) | http://localhost:8000/clinician?token=demo-clinician |
 
-It works with **no keys at all**: calls ring in the patient app (talk with the microphone in Chrome or type), understanding uses rules, and meal detection is a labelled simulation. Add `ANTHROPIC_API_KEY` (Claude) or `GEMINI_API_KEY` (Google Gemini) for natural conversation, AI understanding, the AI safety screen and real photo analysis; `python scripts/llm_check.py` tests the key. Add the Twilio settings for real phone calls. Add `ELEVENLABS_API_KEY` to give Rafik his calm male voice (ElevenLabs "Brian") in the app and on phone calls; `npm run voice-check` tests the key and saves a sample to `data/rafik-voice-sample.mp3`. Without it, Rafik uses the browser's voice.
+It works with **no keys at all**: calls ring in the patient app (talk with the microphone in Chrome or type), understanding uses rules, and meal detection is a labelled simulation. Add `ANTHROPIC_API_KEY` (Claude) or `GEMINI_API_KEY` (Google Gemini) for natural conversation, AI understanding, the AI safety screen and real photo analysis; `python scripts/llm_check.py` tests the key. Add the Twilio settings for real phone calls. Add `ELEVENLABS_API_KEY` to give Rafik his calm male voice (ElevenLabs "Brian") and Rafika hers (`ELEVENLABS_VOICE_ID_FEMALE`) in the app and on phone calls; `npm run voice-check` tests the key and saves a sample to `data/rafik-voice-sample.mp3`. Without it, the browser's voice speaks. Answers are spoken sentence by sentence (the first one starts at once, the next one is prepared while it plays); a slow request never leaves the companion silent, the browser voice finishes the answer instead.
+
+Voice tuning: `python scripts/voice_audition.py --settings` plays the old and new voice settings side by side; `python scripts/voice_audition.py --french <voice_id> ...` compares native French voices, to set in `ELEVENLABS_VOICE_ID_FR` / `ELEVENLABS_VOICE_ID_FEMALE_FR`. Details in [docs/VOICE_AND_TONE.md](docs/VOICE_AND_TONE.md).
 
 ### Real phone calls (Twilio)
 
@@ -61,13 +66,15 @@ It works with **no keys at all**: calls ring in the patient app (talk with the m
 3. Amira's app: **Medicine reminder call**, answer, "yes", "left belly": RAFIK logs the site and gives the next one.
 4. Karim's app: medicine call on a taper stage change day.
 5. Amira: **Use the demo plate** (or a real photo with a key), correct the bread, recheck against her 60 g target.
-6. Amira: **Check-in call**, say "I feel shaky and sweaty": fixed hypo script, SAMU 190, flag (sensitive case).
-7. Back to the timeline: the new flag and entries are there.
+6. Amira: **Check-in call**: answer the tiredness, mood and sleep questions by tapping the 0-10 answer board.
+7. Amira: the hanger button: switch to **Rafika**, apply, start a call: she greets as Rafika.
+8. Amira: **Check-in call**, say "I feel shaky and sweaty": fixed hypo script, SAMU 190, flag, no answer buttons (sensitive case).
+9. Back to the timeline: the new flag and entries are there.
 
 ## Tests
 
 ```bash
-python3 -m pytest -q          # 89 tests, no network needed
+python3 -m pytest -q          # 258 tests, no network needed (Node.js adds the avatar and speech checks)
 ./scripts/test_log.sh         # writes docs/TEST_LOG.md
 ```
 
@@ -77,7 +84,8 @@ python3 -m pytest -q          # 89 tests, no network needed
 - [Medical verification table and open questions for a reviewer](docs/MEDICAL_VERIFICATION.md)
 - [Test log](docs/TEST_LOG.md)
 - [Rafiq, the 2.5D companion ("My Rafik"): how it works, assets, limitations](docs/AVATAR_25D.md)
+- [Voice and tone: the companion prompt, speech-ready text, answer boards, ElevenLabs settings](docs/VOICE_AND_TONE.md)
 
 ## Licence
 
-MIT, see `LICENSE`. The animated face and all code were written for RAFIK; no third-party code is copied.
+MIT, see `LICENSE`. All code was written for RAFIK; no third-party code is copied. The companion pictures were generated for this project with Figma AI (see `design/avatar25d/README.md`) and should be reviewed by a person before any public release.
