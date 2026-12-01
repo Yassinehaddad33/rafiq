@@ -172,7 +172,7 @@ function showIncoming(c) {
   $("#incoming").classList.add("show"); ring(true);
 }
 $("#declineBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); CALL = null; toast("Call declined"); refresh(); };
-$("#acceptBtn").onclick = async () => { PREVIEW_AS = null; ring(false); $("#incoming").classList.remove("show"); micPaused = false; await micOpen(); await answer(); };
+$("#acceptBtn").onclick = async () => { PREVIEW_AS = null; ring(false); $("#incoming").classList.remove("show"); micPaused = false; if (STT_OK) await micOpen(); await answer(); };
 
 function demoSlot() {
   // the dose slot nearest to now, so a "medicine call now" asks about the right dose
@@ -187,8 +187,10 @@ function callHeaders() { return CALL && CALL.snap ? { "X-Rafik-Call": CALL.snap 
 async function startCall(kind) {
   PREVIEW_AS = null;
   if (!P.consent_at) return consentSheet();
-  micPaused = false; await micOpen();
-  const json = { kind, channel: "web", companion: persona() }; if (kind === "pill") json.slot = demoSlot();
+micPaused = false;
+if (STT_OK) await micOpen();
+const json = { kind, channel: "web", companion: persona() };
+if (kind === "pill") json.slot = demoSlot();
   try { CALL = await api(`/api/patients/${ME.id}/calls`, { method: "POST", json }); CALL.snap = CALL.snapshot; await answer(); }
   catch (e) { toast(e.message); CALL = null; }
 }
@@ -479,9 +481,16 @@ function browserParts(parts, from, gen, revealTo) {
 }
 function browserSay(text, next) {
   // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"
-  if (LANG !== "fr") text = text.replace(/\bR(AFIKA|afika|AFIQA|afiqa)\b/g, "Rafeeka").replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
-  const u = new SpeechSynthesisUtterance(text); u.lang = SPEECH_LANG[LANG] || "en-US";
-  const v = pickVoice(); if (v) u.voice = v; else u.pitch = persona() === "female" ? 1.1 : .8;   // no matching voice installed: shift the pitch
+if (LANG !== "fr") {
+  text = text
+    .replace(/\bR(AFIKA|afika|AFIQA|afiqa)\b/g, "Rafeeka")
+    .replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
+}
+const u = new SpeechSynthesisUtterance(text);
+const v = pickVoice();
+u.lang = v ? v.lang : (SPEECH_LANG[LANG] || "en-US");
+if (v) u.voice = v;
+else u.pitch = persona() === "female" ? 1.1 : .8;
   u.rate = .92;
   // the browser voice gives no timings: the face estimates them, re-synced at each word
   const sp = window.RAFIK_SPEECH = { text, est: true, at: 0, from: 0 };
@@ -521,17 +530,30 @@ $("#talkGestures").onclick = () => { const grid = window.RafikStudio && window.R
 // reply. While Rafik speaks the mic is muted so he never hears himself. If the server
 // can't transcribe, the browser's own speech recognition takes over, in a loop.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const ANDROID = /Android/i.test(navigator.userAgent);
+// Android speech services commonly lack the Tunisia-specific ar-TN recognition
+// pack. The closest widely installed Arabic recognition locale is Saudi Arabic.
+const RECOGNITION_LANG = { ar: "ar-SA", fr: "fr-FR", en: "en-US" };
 const MIC = { stream: null, src: null, an: null, buf: null, rec: null, timer: null, mime: "", finish: null };
-let STT_OK = true, STT_FAILS = 0, micPaused = false, rec = null, listening = false, BUSY = false, UPLOADING = false, TURN = 0;
+// Android's native recognizer avoids MediaRecorder container/codec mismatches
+// and prevents simultaneous capture through SpeechRecognition and getUserMedia.
+let STT_OK = !(ANDROID && SR), STT_FAILS = 0, BROWSER_EMPTY = 0, micPaused = false, rec = null, listening = false, BUSY = false, UPLOADING = false, TURN = 0;
 // a phone that suspended the audio (screen lock, app switch) gets it back on the next tap
 document.addEventListener("pointerdown", () => { if (actx && actx.state === "suspended") actx.resume().catch(() => { }); }, true);
 
 async function micOpen() {
   if (MIC.stream) return true;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return false;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast("This page cannot access the microphone. Open Rafik over HTTPS and check browser permissions.");
+    return false;
+  }
+  // SpeechRecognition can still capture speech in browsers without MediaRecorder.
+  if (!window.MediaRecorder) return false;
   try {
     MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error("Audio analysis is not supported by this browser");
+    actx = actx || new AudioContextClass();
     if (actx.state === "suspended") { try { await actx.resume(); } catch (e) { } }
     MIC.src = actx.createMediaStreamSource(MIC.stream);
     MIC.an = actx.createAnalyser(); MIC.an.fftSize = 2048; MIC.buf = new Float32Array(MIC.an.fftSize);
@@ -540,8 +562,12 @@ async function micOpen() {
     setTrack(false);
     return true;
   } catch (e) {
+    if (MIC.stream) MIC.stream.getTracks().forEach(t => t.stop());
     MIC.stream = null;
-    if (e && e.name === "NotAllowedError") toast("Allow the microphone to talk with Rafik, or type below");
+    if (e && e.name === "NotAllowedError") toast("Allow microphone access in your browser settings, then tap the mic again");
+    else if (e && e.name === "NotFoundError") toast("No microphone was found. You can type your answer below.");
+    else if (e && e.name === "NotReadableError") toast("The microphone is busy in another app. Close it and tap the mic again.");
+    else { console.warn("[rafik] microphone setup failed:", e); toast("The microphone could not start. Tap the mic to retry, or type below."); }
     return false;
   }
 }
@@ -586,9 +612,13 @@ function vadTurn() {
   const t0 = performance.now(); let noise = 0, samples = 0, start = 0, last = 0, heard = false;
   const finish = keep => {
     clearInterval(MIC.timer); MIC.timer = null; MIC.finish = null;
-    setTrack(false);
+    // Keep the source track enabled until MediaRecorder has flushed its final
+    // dataavailable chunk. Android browsers can otherwise finalize a silent or
+    // truncated recording when the track is disabled before stop() completes.
+    if (!keep) setTrack(false);
     r.onstop = keep ? async () => {
       MIC.rec = null;
+      setTrack(false);
       const blob = new Blob(chunks, { type: r.mimeType || MIC.mime || "audio/webm" });
       showListening(true, "Got it...");
       UPLOADING = true; const text = await sttUpload(blob); UPLOADING = false;
@@ -598,11 +628,15 @@ function vadTurn() {
       // answers and noisy clips). Retrying the same recorder/STT path forever made
       // the patient hear the same prompt again and again. Treat an empty result as
       // an STT failure too, then hand this turn to the browser recognizer.
-      if (text === "off" || text === "" || (text === null && ++STT_FAILS >= 2)) {
+      if (SR && (text === "off" || text === "" || (text === null && ++STT_FAILS >= 2))) {
         STT_OK = false;
         toast("Sorry, I didn't catch that. Please say it again.");
+        // Android can keep the getUserMedia device reserved even after its track
+        // is disabled. Release it before handing capture to SpeechRecognition,
+        // which otherwise opens and closes its own microphone in a retry loop.
+        micClose();
         return startListening();
-      }   // server can't transcribe: browser recognition
+      }   // server can't transcribe: release its device before browser recognition
       if (text) { STT_FAILS = 0; return send(text); }
       toast("Sorry, I didn't catch that. Please say it again.");
       listenTurn();                                                       // keep listening
@@ -630,6 +664,7 @@ function vadTurn() {
 }
 
 async function sttUpload(blob) {
+  if (!blob || blob.size < 800) return "";
   const ext = (blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm");
   const fd = new FormData(); fd.append("audio", blob, "turn." + ext); fd.append("lang", LANG);
   try {
@@ -638,22 +673,32 @@ async function sttUpload(blob) {
     if (r.status >= 500) return null;
     if (!r.ok) return "";
     return ((await r.json()).text || "").trim();
-  } catch (e) { return ""; }
+  } catch (e) { return null; }
 }
 
 // Backup: the browser's own speech recognition (Chrome, Edge, Safari), restarted in a loop.
 function startListening() {
   if (!SR) { micHint(); return; }
   if (listening || !CALL || CALL.ended || micPaused || speaking) return;
-  rec = new SR(); rec.lang = SPEECH_LANG[LANG] || "en-US"; rec.interimResults = true;
+  rec = new SR(); rec.lang = RECOGNITION_LANG[LANG] || "en-US"; rec.interimResults = true;
   let fin = "", blocked = false;
   rec.onresult = ev => { let inter = ""; for (const x of ev.results) { if (x.isFinal) fin = x[0].transcript; else inter += x[0].transcript; } $("#typeIn").value = fin || inter; };
-  rec.onerror = ev => { if (ev && /not-allowed|service-not-allowed/.test(ev.error)) { blocked = true; micHint(); } };
+  rec.onerror = ev => {
+    const error = ev && ev.error || "";
+    if (/not-allowed|service-not-allowed/.test(error)) { blocked = true; micHint(); }
+    else if (/language-not-supported|network|audio-capture/.test(error)) {
+      blocked = true;
+      toast(error === "language-not-supported"
+        ? "Arabic speech recognition is unavailable in this browser. Please type your answer or switch to French or English."
+        : "Speech recognition stopped. Tap the mic to try again, or type your answer.");
+    }
+  };
   rec.onend = () => {
     listening = false; showListening(false);
     const t = fin.trim();
-    if (t) { $("#typeIn").value = ""; send(t); }
-    else if (!blocked) setTimeout(listenTurn, 250);                     // nothing heard: listen again
+    if (t) { BROWSER_EMPTY = 0; $("#typeIn").value = ""; send(t); }
+    else if (!blocked && ++BROWSER_EMPTY <= 1) setTimeout(listenTurn, 300);
+    else if (!blocked) { micPaused = true; toast("I couldn't hear words. Tap the mic to try again, or type your answer."); }
   };
   try { rec.start(); listening = true; showListening(true, "Listening..."); } catch (e) { micHint(); }
 }
