@@ -136,3 +136,14 @@ def test_pronunciation_respells_units_for_the_voice_only():
 def test_speech_to_text_is_not_forced_to_arabic_for_derja():
     from app import voice
     assert "ar" not in voice.STT_LANG
+
+
+def test_grief_in_derja_stops_the_checkin(client):
+    _derja(client)
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "امي توفات الله يرحمها")
+    assert r["step"] == "grief" and "البقاء لله" in r["say"][0]
+    r = say(client, cid, AMIRA, "كانت تطيبلنا الكسكسي كل جمعة")
+    assert r["step"] == "grief" and ARABIC.search(r["say"][-1])
+    r = say(client, cid, AMIRA, "لا، يعطيك الصحة")
+    assert r["ended"] and "الفراق" in r["say"][0]
