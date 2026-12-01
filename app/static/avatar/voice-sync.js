@@ -22,10 +22,16 @@
     ensureCtx(); if (!ctx) return;
     ctx.state !== "running" && ctx.resume().catch(() => { });
     try {
-      stream = cap.call(p);
-      if (!stream.getAudioTracks().length) return;
+      // ONE capture for the player's whole life. Capturing again on every "playing" (each sentence, and again
+      // after every buffering hiccup) left one more live audio copy running each time, more work for the
+      // audio thread the longer a call went on.
+      if (!stream) stream = cap.call(p);
+      const track = stream.getAudioTracks().find(t => t.readyState === "live");
+      if (!track) return;
+      if (srcNode && srcNode._track === track) return;       // same sound as before: nothing to rewire
       if (srcNode) srcNode.disconnect();
-      srcNode = ctx.createMediaStreamSource(stream);        // analysed only, never connected to the speakers
+      srcNode = ctx.createMediaStreamSource(new MediaStream([track]));   // analysed only, never connected to the speakers
+      srcNode._track = track;
       if (!analyser) {
         analyser = Object.assign(ctx.createAnalyser(), { fftSize: 1024, smoothingTimeConstant: 0.2 });
         const mute = ctx.createGain(); mute.gain.value = 0;              // keeps the graph running; adds no sound

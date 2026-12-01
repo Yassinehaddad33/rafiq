@@ -148,7 +148,7 @@ def _system(lang):
 
 def test_prompt_is_voice_first_and_keeps_the_hard_rules():
     s = _system("fr")
-    assert "spoken aloud" in s and "No lists" in s and "one open question" in s
+    assert "spoken aloud" in s and "No lists" in s and "At most one question per reply" in s
     for rule in ("Never give medical advice, never mention medicines, doses, diagnoses or treatments",
                  "say it's a good question for their doctor and that you've noted it",
                  "You are not a therapist"):

@@ -41,6 +41,21 @@ _slots = threading.BoundedSemaphore(2)
 _lock = threading.Lock()
 _state = {"ok": None, "detail": "not checked", "checked_at": 0.0}
 MAX_CACHE = 300
+# One /api/tts answer must fit well inside the server's 30 s limit (vercel.json maxDuration), retries and the
+# female-to-male fallback included. Before, 4 tries of up to 30 s each could outlive the function: the browser
+# then waited ~30 s for a 504, retried, and Rafik sat silent mid-call.
+TTS_DEADLINE = 20.0
+REQUEST_TIMEOUT = 12.0
+CONTEXT_CHARS = 300   # how much of the neighbouring sentences ElevenLabs gets for intonation (not billed, not spoken)
+
+
+def deadline() -> float:
+    return time.monotonic() + TTS_DEADLINE
+
+
+def over_budget() -> bool:
+    return bool(config.TTS_DAILY_CHARS) and _budget["day"] == time.strftime("%Y-%m-%d") \
+        and _budget["used"] >= config.TTS_DAILY_CHARS
 
 
 def enabled() -> bool:
@@ -125,9 +140,14 @@ def _parse_alignment(a) -> dict | None:
     return None
 
 
-def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male") -> tuple[str, bytes] | None:
-    """Return (key, mp3 bytes), or None if ElevenLabs is off or failed.
-    timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key)."""
+def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male",
+          previous_text: str = "", next_text: str = "", until: float | None = None) -> tuple[str, bytes] | None:
+    """Return (key, mp3 bytes), or None if ElevenLabs is off, failed, or could not answer before `until`
+    (a time.monotonic() deadline, default TTS_DEADLINE from now).
+    timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key).
+    previous_text / next_text: the sentences around this one, so a reply spoken in several short requests
+    keeps one natural intonation (ElevenLabs request stitching)."""
+    until = until or deadline()
     text = spoken((text or "").strip(), lang)
     if not text or not enabled():
         return None
@@ -146,17 +166,36 @@ def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male
     body = {"text": text, "model_id": config.ELEVENLABS_MODEL, "voice_settings": SETTINGS_AR if lang == "ar" else SETTINGS}
     if lang in LANG_CODES and config.ELEVENLABS_MODEL.startswith(("eleven_turbo_v2_5", "eleven_flash_v2_5")):
         body["language_code"] = LANG_CODES[lang]
+    context = {}
+    if (previous_text or "").strip():
+        context["previous_text"] = spoken(previous_text.strip(), lang)[-CONTEXT_CHARS:]
+    if (next_text or "").strip():
+        context["next_text"] = spoken(next_text.strip(), lang)[:CONTEXT_CHARS]
+    body.update(context)
     r = None
     for attempt in range(4):
+        left = until - time.monotonic()
+        if left < 1:
+            break   # out of time: the browser voice says this part, ElevenLabs stays on for the next one
         path = "/with-timestamps" if timed else ""
         try:
-            with _slots:
+            if not _slots.acquire(timeout=left):
+                break
+            try:
                 r = httpx.post(f"{API}/text-to-speech/{voice_for(lang, persona)}{path}?output_format={FORMATS[_fmt['i']]}",
                                headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
-                               json=body, timeout=30)
+                               json=body, timeout=min(REQUEST_TIMEOUT, left))
+            finally:
+                _slots.release()
         except httpx.HTTPError as e:
             _mark(None, f"network: {type(e).__name__}")  # a network blip does not disable the voice
             r = None
+        # the neighbouring sentences were refused: the same request without them
+        if context and r is not None and r.status_code in (400, 422) and "format" not in r.text.lower():
+            for k in context:
+                body.pop(k, None)
+            context = {}
+            continue
         # timings not available here: carry on with plain audio
         if timed and r is not None and r.status_code in (404, 405, 422):
             timed = False
@@ -168,7 +207,9 @@ def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male
         # busy (429) or a server hiccup: wait a moment and try again, same voice
         if r is not None and r.status_code not in (429, 500, 502, 503, 504):
             break
-        time.sleep(0.5 * (2 ** attempt))
+        pause = min(0.5 * (2 ** attempt), until - time.monotonic() - 1)
+        if pause > 0:
+            time.sleep(pause)
     if r is None:
         return None
     if r.status_code != 200:

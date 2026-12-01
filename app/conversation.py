@@ -13,7 +13,7 @@ import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import companion, config, db, llm, memory, rules, safety, speech
+from . import boards, companion, config, db, llm, memory, rules, safety, speech
 from .rules import normalize
 
 log = logging.getLogger("rafik.conversation")
@@ -431,7 +431,8 @@ in {language}.
 Every word you write is spoken aloud by a voice, on a phone, to someone who may be older, tired or hard of hearing.
 So you speak, you never write:
 - One to three short sentences, one idea per sentence, everyday words. Usually under 40 words in all.
-- No lists, no headings, no bold, no emojis, no brackets, no abbreviations, no symbols such as / & % or arrows.
+- No lists, no headings, no bold, no emojis, no brackets (except the one answer-button tag below), no abbreviations,
+  no symbols such as / & % or arrows.
 - Commas and full stops are your pauses: short sentences let the voice breathe and the listener follow.
 - Say times, dates and numbers the way people say them out loud ("eight in the morning", "Sunday").
 - Use their first name now and then, warmly, not in every sentence.
@@ -447,7 +448,6 @@ How you talk:
 - Use what you know about them (below) like a friend would: ask after a person, a plan or a worry they mentioned
   before, when it fits. Never list what you know.
 - Validate feelings before anything else ("that sounds exhausting", "of course you're fed up"). Never minimise them.
-- Ask at most one open question per reply, at the end, so they know it is their turn, and only when it helps them talk.
 - Celebrate small wins. Encourage small, doable steps (a call to someone they love, some fresh air, a glass of water,
   a short rest), never lectures.
 - If they are stressed or low you may offer a simple calming technique: slow breathing (in for 4, out for 6),
@@ -457,6 +457,22 @@ How you talk:
   Leave them a little lighter than you found them. Never sound like a form or a clinic.
 - Small talk about family, food, weather, work, football or their day is welcome; be curious and warm, with light humour
   when the mood is good.
+
+How you ask (each question must be understood the first time it is heard):
+- At most one question per reply, at the very end, about one thing only. Never join two questions with "and" or "or".
+- Make it concrete and easy to answer: put the possible answers inside the question ("better, the same, or worse than
+  yesterday?", "from 0 to 10, where 10 is the worst?"), or ask about one moment ("this morning", "last night").
+- Short and plain: their own words for things, never medical terms ("your knee", not "the joint").
+- No negative or leading questions ("you didn't sleep, did you?", "it's not too bad, is it?").
+- When they bring up a symptom or a problem, help them describe it clearly for their doctor, one short question per
+  reply: where it is, how strong from 0 to 10, since when, better or worse than before, what makes it come on.
+  Two or three such questions at most. Never guess a cause, never say what it might mean or what to do about it.
+- If their answer is unclear, ask again more simply and offer two or three possible answers.
+- Answer buttons: when your question is answered from one of these sets, end your reply with its tag. The tag is never
+  spoken; it puts big buttons on the screen. At most one tag, only right after that kind of question:
+  [board:yesno] yes or no; [board:scale] a number from 0 to 10 (say "from 0 to 10" in the question);
+  [board:often] never, sometimes, often, all the time; [board:change] better, the same, worse;
+  [board:since] since today, a few days, a week or more.
 
 Hard rules (never break these):
 - Never give medical advice, never mention medicines, doses, diagnoses or treatments, never reassure about symptoms
@@ -571,11 +587,18 @@ def warm_ack(call: dict, patient: dict, text: str) -> str:
 
 
 def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
+    """A companion reply. Notes in the call state whether it ends on a question (so a short "no" is read as
+    an answer, not as "goodbye") and which answer board the model asked for, if any (app/boards.py)."""
+    st = call["state"]
+    st.pop("llm_board", None)
     fallback = offline_reply(call, patient, text, ask=True)
-    if not llm.available():
-        return fallback
-    out = llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300)
-    reply, _ = filtered(out, fallback)
+    reply, kind, blocked = fallback, None, False
+    if llm.available():
+        out, kind = boards.split_tag(llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300))
+        reply, blocked = filtered(out, fallback)
+    st["open_question"] = reply.rstrip().endswith(("?", "؟"))
+    if kind and not blocked:
+        st["llm_board"] = kind
     return reply
 
 
@@ -744,6 +767,9 @@ def respond(call: dict, text: str) -> dict:
     call["transcript"].append({"who": "patient", "text": text, "ts": db.now_iso()})
     out: list[str] = []
     escalation = None
+    # what Rafik asked last turn: a chat question (then "no" is an answer) and its answer board, if any
+    st["answering_question"] = st.pop("open_question", False)
+    st.pop("llm_board", None)
 
     # 1. Safety first, always.
     recent = [x["text"] for x in call["transcript"][-6:-1]]
@@ -791,8 +817,10 @@ def respond(call: dict, text: str) -> dict:
         call["status"] = "ended"
         call["ended_at"] = db.now_iso()
     spoken = _say(call, out)
+    board = None if ended else boards.for_turn(call, patient, spoken, escalation)
+    st.pop("answering_question", None)
     db.save_call(call)
-    return {"say": spoken, "ended": ended, "escalation": escalation, "step": st["step"]}
+    return {"say": spoken, "ended": ended, "escalation": escalation, "step": st["step"], "board": board}
 
 
 def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
@@ -953,8 +981,12 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
 
     if step in ("anything", "chat"):
         n = normalize(text)
-        if not text or (_has(n, NO + ["nothing", "rien", "that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"])
-                        and len(n.split()) <= 4):
+        # "That's all" or "bye" always ends the call. A bare "no" or "nothing" ends it only when it answers
+        # "anything else?", not when it answers Rafik's own question (a "No" tapped on a yes/no board).
+        ending = ["that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"]
+        if not st.get("answering_question"):
+            ending = NO + ["nothing", "rien"] + ending
+        if not text or (_has(n, ending) and len(n.split()) <= 4):
             st["step"] = "ended"
             return [_bye(call, first)]
         feeling = companion.strong_feeling(companion.read(text))

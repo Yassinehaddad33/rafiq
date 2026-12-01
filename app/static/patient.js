@@ -195,7 +195,7 @@ async function answer() {
   const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", headers: callHeaders() });
   CALL.snap = r.snapshot || CALL.snap;
   LANG = r.lang || LANG; CALL.step = r.step; CALL.kind = r.kind; CALL.med_id = r.med_id; CALL.ended = r.ended; CALL.slot = r.context && r.context.slot;
-  $("#chat").innerHTML = ""; $("#chips").innerHTML = "";
+  $("#chat").innerHTML = ""; $("#chips").innerHTML = ""; hideBoard();
   AV("setMood", "warm");
   if (r.kind === "pill") { go("med"); renderMed(r); }
   else { go("talk"); rafikSays(r.say, r); if (!r.escalation) setTimeout(() => AV("play", "greet"), 250); }
@@ -204,7 +204,7 @@ async function send(text) {
   if (!CALL || CALL.ended) return;
   stopListening(); stopSpeech();
   if (CURRENT === "talk") { addMe(text); showTyping(); }
-  setChips(null);
+  setChips(null); hideBoard();
   let r; BUSY = true; avatarState();   // no listening while we wait for Rafik's answer
   try { r = await api(`/api/calls/${CALL.id}/say`, { method: "POST", json: { text }, headers: callHeaders() }); CALL.snap = r.snapshot || CALL.snap; }
   catch (e) { BUSY = false; avatarState(); hideTyping(); toast("Connection problem, please say it again"); listenTurn(); return; }
@@ -216,7 +216,7 @@ async function send(text) {
   else rafikSays(r.say, r);
 }
 async function hangup() {
-  stopSpeech(); micClose();
+  stopSpeech(); micClose(); hideBoard();
   if (CALL && !CALL.ended) { try { await api(`/api/calls/${CALL.id}/hangup`, { method: "POST", headers: callHeaders() }); } catch (e) { } }
   CALL = null; AV("setMood", "warm"); avatarState(); await refresh(); go("home");
 }
@@ -241,15 +241,43 @@ function rafikSays(sentences, r) {
       h("div", { class: "msg rafik alert" }, h("b", {}, icon("alert", 18), r.escalation.label || "Safety alert"), h("div", {}, sentences.join(" ")),
         urgent ? h("a", { class: "call190", href: "tel:190" }, icon("phone", 20), "Call SAMU 190") : null,
         h("div", { style: "margin-top:8px;font-size:12px;opacity:.85" }, "Your care team has been alerted · ", whyChip(r.escalation.id)))));
-    scrollChat(); speak(sentences, r.ended); setChips(r); return;
+    hideBoard(); scrollChat(); speak(sentences, r.ended); setChips(r); return;
   }
   const row = h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), h("div", { class: "msg rafik" }));
   $("#chat").append(row); scrollChat();
   const bubble = row.lastChild; let i = 0;
-  const reveal = () => { if (i < sentences.length) { bubble.textContent = sentences.slice(0, ++i).join(" "); scrollChat(); } };
+  const reveal = () => {
+    if (i < sentences.length) { bubble.textContent = sentences.slice(0, ++i).join(" "); scrollChat(); }
+    if (i >= sentences.length && r.board) showBoard(r.board);   // the question is being asked now: its answers appear
+  };
+  hideBoard();
   reveal();
   speak(sentences, r.ended, reveal);
   setChips(r);
+}
+// Answer board: big tappable answers for a rating or a choice question (built by app/boards.py on the
+// server, from the call's own step or a checked tag from the model). A tap goes through send(), exactly
+// like a spoken or typed answer, so the call logic and the safety checks see the same thing.
+function hideBoard() { const el = $("#board"); if (!el) return; el.hidden = true; el.innerHTML = ""; $("#v-talk").classList.remove("board-on"); }
+function showBoard(b) {
+  const el = $("#board"); if (!el) return;
+  hideBoard(); if (!b || !b.options || !b.options.length || !CALL || CALL.ended) return;
+  el.setAttribute("aria-label", b.title || "");
+  const pick = (opt, btn) => {
+    el.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    btn.classList.add("picked");
+    setTimeout(() => { hideBoard(); send(opt.value); }, 160);   // a short flash so the choice is seen
+  };
+  const btn = (cls, o, aria) => h("button", { type: "button", class: cls, "aria-label": aria || o.label, onclick: e => pick(o, e.currentTarget) }, o.label);
+  el.append(h("div", { class: "board-title" }, b.title || ""));
+  if (b.kind === "scale") {
+    el.append(h("div", { class: "board-scale" }, ...b.options.map(o => btn("board-num", o, `${o.label} / 10`))),
+      h("div", { class: "board-ends", "aria-hidden": "true" }, h("span", {}, b.low || ""), h("span", {}, b.high || "")));
+  } else {
+    el.append(h("div", { class: "board-choices" + (b.options.length === 2 || b.options.length === 4 ? " two" : "") }, ...b.options.map(o => btn("board-choice", o))));
+  }
+  el.hidden = false; $("#v-talk").classList.add("board-on");
+  requestAnimationFrame(scrollChat);   // after the chat area has shrunk, so the question stays in view
 }
 function setChips(r) {
   const box = $("#chips"); box.innerHTML = "";
@@ -257,11 +285,12 @@ function setChips(r) {
   const add = (label, text, cls = "") => box.append(h("button", { class: "chip " + cls, type: "button", onclick: () => send(text || label) }, label));
   if (r.ended) { box.append(h("button", { class: "chip solid", onclick: hangup }, icon("homeLine", 18), "Back to home")); return; }
   const st = r.step;
-  if (st === "ask_taken") { add("Yes", "yes", "solid"); add("Not yet", "not yet"); add("Later", "later"); }
+  if (r.board) { /* the answer board shows these answers */ }
+  else if (st === "ask_taken") { add("Yes", "yes", "solid"); add("Not yet", "not yet"); add("Later", "later"); }
   else if (st.startsWith("score:")) { for (let n = 0; n <= 10; n++) add(String(n)); }
   else if (st === "glucose_unit") { add("mg/dL"); add("g/L"); add("mmol/L"); }
-  else if (st === "glucose") { add("I didn't measure", "no"); }
   else if (st === "ask_site") { const m = P.plan.medications.find(x => x.id === CALL.med_id); (m?.injection_sites || []).forEach(s => add(s)); }
+  if (st === "glucose") { add("I didn't measure", "no"); }
   else if (st === "anything" || st === "chat") { add("No, that's all", "no that's all", "solid"); }
   if (CALL && CALL.kind === "lunch") box.append(h("button", { class: "chip", onclick: () => go("meal") }, icon("camera", 18), "Scan my plate"));
 }
@@ -298,10 +327,8 @@ function renderMed(r) {
 
 // ---------- voice ----------
 // Rafik always speaks with his ElevenLabs voice ("Brian"), served by our backend so the
-// key never reaches the browser. Each turn is ONE request (same voice and tone for the
-// whole answer, no parallel requests that ElevenLabs would refuse). The text appears
-// sentence by sentence in step with the audio. Only if ElevenLabs really fails do we use
-// a male browser voice.
+// key never reaches the browser. The text appears sentence by sentence in step with the
+// audio. Only if ElevenLabs fails or is too slow does a browser voice take over.
 let speaking = false, onDone = null, onSentence = null, GEN = 0, AUDIO = null, EL_VOICE = true;
 const PLAYER = new Audio(); PLAYER.preload = "auto"; PLAYER.setAttribute("playsinline", "");
 window.RAFIK_PLAYER = PLAYER;   // avatar-motion.js reads its loudness for lip-sync (it never reroutes the sound)
@@ -309,17 +336,56 @@ const SILENT = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AA
 let unlocked = false;
 function unlockAudio() {
   if (unlocked) return; unlocked = true;
-  try { PLAYER.src = SILENT; const p = PLAYER.play(); p && p.catch(() => { unlocked = false; }); } catch (e) { unlocked = false; }
+  // Only an idle player is unlocked. Before, a tap while Rafik was talking could swap his voice for this
+  // silent clip (cutting him off mid-answer), and an interrupted unlock (AbortError) re-armed that trap.
+  if (!speaking && PLAYER.paused) {
+    try { PLAYER.src = SILENT; const p = PLAYER.play(); p && p.catch(e => { if (e && e.name === "NotAllowedError") unlocked = false; }); } catch (e) { unlocked = false; }
+  }
   try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) { }
   try { actx = actx || new AudioContext(); actx.resume && actx.resume(); } catch (e) { }
 }
 document.addEventListener("pointerdown", unlockAudio, true);
 document.addEventListener("touchend", unlockAudio, true);
-async function fetchVoice(text) {
+// An answer is spoken in short parts cut at sentence ends (tiny ones merged, long ones split at a comma):
+// the first part is asked for at once so Rafik starts talking quickly, the next one is fetched while the
+// current one plays, and each request carries the sentences around it so the intonation flows as one answer.
+// Before, the whole answer was ONE request: nothing played until all of it was made, and a slow or failed
+// request left Rafik silent for up to a minute.
+const PART_MIN = 40, PART_MAX = 180, VOICE_WAIT_MS = 12000;
+function sentencesOf(line) {
+  const out = []; let start = 0, m; const re = /[.!?…؟]+["»”')]?(?=\s)/g;
+  while ((m = re.exec(line))) {
+    // "Dr. Karim", "1. ...": a dot after an abbreviation or a number is not the end of a sentence
+    if (m[0] === "." && /(?:^|\s)(?:Dr|Pr|Mr|Mrs|Ms|Mme|M|St|etc|ex|vs|e\.g|i\.e|\d+)$/i.test(line.slice(start, m.index))) continue;
+    out.push(line.slice(start, m.index + m[0].length).trim()); start = m.index + m[0].length;
+  }
+  const rest = line.slice(start).trim(); if (rest) out.push(rest);
+  return out;
+}
+function speechParts(lines) {
+  const parts = [];
+  lines.forEach((line, li) => {
+    for (let s of sentencesOf(String(line || ""))) {
+      while (s.length > PART_MAX) {   // too long for one breath (and for Chrome's own voice, which stops after ~15 s)
+        const cut = Math.max(s.lastIndexOf(", ", PART_MAX), s.lastIndexOf("; ", PART_MAX), s.lastIndexOf("، ", PART_MAX));
+        if (cut < PART_MIN) break;
+        parts.push({ text: s.slice(0, cut + 1), upto: li }); s = s.slice(cut + 2).trim();
+      }
+      const last = parts[parts.length - 1];
+      if (last && (last.text.length < PART_MIN || s.length < PART_MIN) && last.text.length + s.length < PART_MAX) { last.text += " " + s; last.upto = li; }
+      else if (s) parts.push({ text: s, upto: li });
+    }
+  });
+  return parts;
+}
+window.RafikSpeechParts = speechParts;   // for tests
+async function fetchVoice(text, before, after) {
   if (!EL_VOICE) return null;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
     try {
-      const r = await fetch("/api/tts", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: LANG, timing: true, voice: persona() }) });
+      const r = await fetch("/api/tts", { method: "POST", signal: ctl.signal, headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, lang: LANG, timing: true, voice: persona(), previous_text: before || "", next_text: after || "" }) });
       if (r.ok) {
         // audio plus when each character is spoken, so the face can mouth the sounds
         const j = await r.json(), bin = atob(j.audio), bytes = new Uint8Array(bin.length);
@@ -327,8 +393,12 @@ async function fetchVoice(text) {
         const blob = new Blob([bytes], { type: "audio/mpeg" }); blob.align = j.alignment || null;
         return blob;
       }
+      // 503: ElevenLabs is off for good (no key, no credits): the browser voice from now on.
+      // 502: too slow this once: the browser says this part, the next part tries ElevenLabs again.
       if (r.status === 503 || r.status === 404) { EL_VOICE = false; console.warn("[rafik] ElevenLabs voice unavailable:", await r.text()); return null; }
-    } catch (e) { }
+      if (r.status === 502) return null;
+    } catch (e) { if (e && e.name === "AbortError") return null; }   // no answer in time: never leave Rafik frozen
+    finally { clearTimeout(timer); }
     await new Promise(ok => setTimeout(ok, 600));
   }
   return null;
@@ -340,30 +410,40 @@ function speak(sentences, ended, perSentence) {
     let k = 1; const step = () => { if (gen !== GEN) return; if (k++ < sentences.length) { perSentence && perSentence(); setTimeout(step, 700); } else onDone(); }; setTimeout(step, 700); return;
   }
   speaking = true; $("#stage").classList.add("speaking"); avatarState();
-  fetchVoice(sentences.join(" ")).then(blob => {
+  const parts = speechParts(sentences);
+  let shown = 1;   // the first line is already on screen
+  const revealTo = upto => { while (shown < sentences.length && shown <= upto) { shown++; onSentence && onSentence(); } };
+  if (!parts.length) { revealTo(Infinity); return finishSpeech(gen); }
+  const audio = [];
+  const get = k => audio[k] || (audio[k] = fetchVoice(parts[k].text, parts[k - 1] && parts[k - 1].text, parts[k + 1] && parts[k + 1].text));
+  const play = async k => {
     if (gen !== GEN) return;
-    if (blob) playVoice(blob, sentences, gen); else browserQueue(sentences, 0, gen);
-  });
+    if (k >= parts.length) { revealTo(Infinity); return finishSpeech(gen); }
+    const blob = await get(k);
+    if (gen !== GEN) return;
+    if (!blob) return browserParts(parts, k, gen, revealTo);   // ElevenLabs off or too slow: the browser says the rest
+    revealTo(parts[k].upto);
+    if (k + 1 < parts.length) get(k + 1);                       // fetch the next part while this one plays
+    playPart(blob, parts[k].text, gen, () => play(k + 1), () => browserParts(parts, k, gen, revealTo));
+  };
+  play(0);
 }
 function finishSpeech(gen) {
   if (gen !== GEN) return;
   speaking = false; window.RAFIK_SPEECH = null; $("#stage").classList.remove("speaking"); avatarState(); onDone && onDone();
 }
-function playVoice(blob, sentences, gen) {
-  // where each sentence starts, as a share of the whole text, to reveal it on time
-  const total = sentences.join(" ").length || 1; let acc = 0;
-  const starts = sentences.map(t => { const s = acc / total; acc += t.length + 1; return s; });
-  let shown = 1;
-  const reveal = upto => { while (shown < sentences.length && starts[shown] <= upto) { shown++; onSentence && onSentence(); } };
+function playPart(blob, text, gen, next, fail) {
   if (PLAYER._url) URL.revokeObjectURL(PLAYER._url);
   AUDIO = PLAYER; PLAYER._url = URL.createObjectURL(blob); PLAYER.src = PLAYER._url;
-  window.RAFIK_SPEECH = { align: blob.align, text: sentences.join(" "), player: true };   // for the face's lip-sync
-  AUDIO.ontimeupdate = () => { if (gen === GEN && AUDIO && AUDIO.duration) reveal(AUDIO.currentTime / AUDIO.duration + .02); };
-  AUDIO.onended = () => { reveal(1); finishSpeech(gen); };
+  window.RAFIK_SPEECH = { align: blob.align, text, player: true };   // for the face's lip-sync
+  let done = false, guard = null;
+  const once = f => { if (done || gen !== GEN) return; done = true; clearTimeout(guard); f(); };
+  AUDIO.ontimeupdate = null;
+  AUDIO.onended = () => once(next);
   // some phones never fire "ended": don't let the call get stuck waiting for it
-  AUDIO.onloadedmetadata = () => { const d = AUDIO && AUDIO.duration; if (d && isFinite(d)) setTimeout(() => { if (gen === GEN && speaking) { reveal(1); finishSpeech(gen); } }, (d + 2.5) * 1000); };
-  AUDIO.onerror = () => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); };
-  AUDIO.play().catch(() => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); });
+  AUDIO.onloadedmetadata = () => { const d = AUDIO && AUDIO.duration; if (d && isFinite(d)) guard = setTimeout(() => once(next), (d + 2.5) * 1000); };
+  AUDIO.onerror = () => once(fail);
+  const p = AUDIO.play(); p && p.catch(() => once(fail));
 }
 // Fallback only: a calm browser voice of the same gender as the chosen companion.
 const MALE = /\b(Andrew|Brian|Guy|Christopher|Eric|Roger|Davis|Steffan|Ryan|Thomas|David|Mark|Daniel|Henri|Paul|Remy|Rémy|Claude|Alain|Jean|Hamed|Hedi|Naayf|Shakir|Male)\b/i;
@@ -383,16 +463,16 @@ function pickVoice() {
   return (LANG === "ar" && (tn.find(v => MALE.test(v.name)) || tn[0])) ||
     vs.find(v => MALE.test(v.name) && /natural|online|neural/i.test(v.name)) || vs.find(v => MALE.test(v.name)) || null;
 }
-function browserQueue(sentences, from, gen, alreadyShownFirst) {
-  if (!("speechSynthesis" in window)) { sentences.slice(from + 1).forEach(() => onSentence && onSentence()); return finishSpeech(gen); }
+function browserParts(parts, from, gen, revealTo) {
+  if (gen !== GEN) return;
+  if (!("speechSynthesis" in window)) { revealTo(Infinity); return finishSpeech(gen); }
   let i = from;
   const next = () => {
     if (gen !== GEN) return;
-    if (i > from || (i > 0 && !alreadyShownFirst)) onSentence && onSentence();
-    if (i >= sentences.length) return finishSpeech(gen);
-    browserSay(sentences[i++], next);
+    if (i >= parts.length) { revealTo(Infinity); return finishSpeech(gen); }
+    const part = parts[i++]; revealTo(part.upto); browserSay(part.text, next);
   };
-  browserSay(sentences[i++], next);
+  next();
 }
 function browserSay(text, next) {
   // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"

@@ -72,9 +72,52 @@ python scripts/voice_audition.py --settings                 # old vs new setting
 python scripts/voice_audition.py --french <voice_id> ...    # French lines with Brian, Matilda and your candidates
 ```
 
+## 5. How Rafik asks (`PERSONA`, "How you ask")
+
+One question per reply, at the end, about one thing; the possible answers inside the question ("better, the same,
+or worse than yesterday?"); plain words; no negative or leading questions. When the patient raises a symptom, at most
+two or three short questions to describe it for their doctor (where, how strong 0 to 10, since when, better or
+worse, what brings it on), never a cause, a meaning or advice. The deterministic safety check still runs on every
+patient sentence before the model sees it. The scripted check-in questions are unchanged (their wording feeds the
+scores the doctor sees, so changing them needs clinical review).
+
+## 6. Answer boards (`app/boards.py`, `#board` in `patient.html`)
+
+Big tappable answers appear under Rafik's bubble when he reaches a rating or choice question. A tap sends the
+option's value through `/api/calls/{id}/say`, exactly like a spoken answer.
+
+| When | Board | Value sent |
+|---|---|---|
+| Check-in scores (`score:fatigue/pain/mood/sleep`) | 0 to 10 with labelled ends | `0`…`10` |
+| "Have you taken it?" (talk screen) | Yes / Not yet / Later | `yes`, `not yet`, `later` |
+| Glucose unit | mg/dL, g/L, mmol/L | the unit |
+| Injection site | the plan's sites | the site |
+| Model chat question + tag | yes/no, 0 to 10, how often, better/same/worse, since when | the label, in the call's language |
+
+The model asks for a board with a tag such as `[board:change]` at the end of its reply. The server keeps only
+known tags, only when the reply really ends on a question (and says "0 to 10" for a scale), and strips every tag
+before the text is shown or spoken. No board appears during a safety question or an escalation script.
+A "No" tapped (or said) in answer to Rafik's own question no longer ends the call; "that's all" or "bye" still do.
+
+## 7. Audio pipeline and the freezes
+
+| Cause | Fix |
+|---|---|
+| The whole answer was one TTS request: nothing played until all of it was generated | `patient.js` cuts it into sentence parts (tiny ones merged, long ones split at a comma, never inside a number or after "Dr."), plays the first part as soon as it arrives and fetches the next while the current one plays |
+| A slow request could outlive the 30 s server limit (4 tries x 30 s), then the browser retried: up to a minute of silence | `voice.synth` has one 20 s deadline (12 s per try, back-off inside it); the browser gives each part 12 s, then its own voice says the rest of that answer |
+| Any failure answered 503, which switched ElevenLabs off for the rest of the session | 503 only when ElevenLabs is really off (no key, bad key, no credits, daily cap); a passing failure is 502 and the next part tries again |
+| A tap while Rafik spoke could replace his audio with the silent "unlock" clip, cutting him off | The player is only unlocked while idle; an interrupted unlock no longer re-arms it |
+| Lip-sync captured a new copy of the audio stream on every playback and never released it | One capture for the player's life; rewired only when the sound source changes |
+| Chrome's own voice stops long utterances after about 15 s | Parts are at most 180 characters |
+
+Each part carries `previous_text`/`next_text` so ElevenLabs keeps one intonation across parts (request stitching);
+if a plan refuses those fields, the request is retried without them. There is no WebSocket or streaming endpoint
+in this app; streaming (`/stream/with-timestamps`) would cut the first-word delay further but needs a streaming
+player in the browser.
+
 ## Not done yet
 
-- Nobody has listened to the new settings or the normalized French yet; do that before deploying.
+- Nobody has listened to the new settings, the normalized French or the part-by-part playback yet; do that
+  with a key before deploying.
 - The browser fallback voice (`patient.js`) still reads the raw text.
-- Streaming audio and `previous_text`/`next_text` stitching would cut latency and smooth multi-sentence turns,
-  but need changes to `/api/tts` and the player.
+- Derja labels on the answer boards need a native speaker's review.

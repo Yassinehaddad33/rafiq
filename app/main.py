@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import accounts, config, conversation, db, labs, llm, meal, memory, rules, scheduler, seed, summary, telephony, voice
+from . import accounts, boards, config, conversation, db, labs, llm, meal, memory, rules, scheduler, seed, summary, telephony, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
@@ -436,8 +436,10 @@ def answer(cid: str, who: dict = Depends(actor), x_rafik_call: str | None = Head
         raise HTTPException(409, f"call is {c['status']}")
     say = conversation.start(c)
     c = db.get_call(cid)
+    board = boards.for_turn(c, db.get_patient(c["patient_id"]) or {}, say, None)
     return {"say": say, "ended": False, "lang": c["context"]["lang"], "kind": c["kind"], "step": c["state"].get("step"),
-            "context": c["context"], "med_id": (c["state"].get("queue") or [None])[0], "snapshot": snapshot(c)}
+            "context": c["context"], "med_id": (c["state"].get("queue") or [None])[0], "snapshot": snapshot(c),
+            "board": board}
 
 
 class SayBody(BaseModel):
@@ -520,19 +522,26 @@ class TtsBody(BaseModel):
     lang: str = "en"
     timing: bool = False     # also return when each character is spoken (for the face's lip-sync)
     voice: str = "male"      # which companion is speaking ("male" | "female"), chosen in "My Rafik"
+    previous_text: str = ""  # the sentences around this one, so an answer spoken in parts keeps one intonation
+    next_text: str = ""
 
 
 @app.post("/api/tts")
 async def tts(body: TtsBody, who: dict = Depends(actor)):
-    """Rafik's ElevenLabs voice for one sentence. 503 means: use the browser voice."""
-    if len(body.text) > 2000:
+    """Rafik's ElevenLabs voice for one part of an answer.
+    503: ElevenLabs is off (no key, bad key, no credits, today's cap): use the browser voice from now on.
+    502: it did not answer in time this once: the browser says this part, the next part tries ElevenLabs again."""
+    if max(len(body.text), len(body.previous_text), len(body.next_text)) > 2000:
         raise HTTPException(400, "text too long")
     persona = body.voice if body.voice in voice.PERSONAS else "male"
-    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, persona)
+    until = voice.deadline()   # one time limit for both tries below, well inside the server's 30 s
+    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, persona,
+                                  body.previous_text, body.next_text, until)
     if not out and persona == "female":   # the female voice failed (not on this account?): the default voice still speaks
-        out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, "male")
+        out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, "male",
+                                      body.previous_text, body.next_text, until)
     if not out:
-        raise HTTPException(503, voice.status())
+        raise HTTPException(503 if not voice.enabled() or voice.over_budget() else 502, voice.status())
     if body.timing:
         return {"audio": base64.b64encode(out[1]).decode(), "alignment": voice.alignment(out[0])}
     return Response(out[1], media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})

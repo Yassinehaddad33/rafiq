@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 
+from .boards import TAG_RE
+
 # ---------------------------------------------------------------------------
 # 1) Clean a model-written reply
 # ---------------------------------------------------------------------------
@@ -41,7 +43,8 @@ def clean_reply(text: str | None) -> str:
     """Spoken-style text: no markup, no emojis, no brackets; one paragraph. Never drops a word."""
     if not text:
         return ""
-    s = _EMOJI.sub("", text)
+    s = TAG_RE.sub(" ", text)          # an answer-board tag is never shown or spoken (app/boards.py)
+    s = _EMOJI.sub("", s)
     s = _HEADER.sub("", s)
     s = _BULLET.sub("", s)
     s = _EMPH.sub("", s)

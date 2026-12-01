@@ -332,3 +332,27 @@ html[lang="ar"] .brand-panel .script, html[lang="ar"] .brand-panel .tag { font-f
 .listening.med.off { transform: translateY(8px); }
 a.row-card { text-decoration: none; color: inherit; }
 #v-home .pad { position: relative; z-index: 6; }  /* keep the tiles above the talk-zone arc */
+
+/* Answer board: big tappable answers while Rafik asks a rating or a choice question (app/boards.py).
+   Numbers and words carry the meaning, never colour alone; every button is at least 48px tall. */
+.board { width: min(100%, 460px); background: var(--paper); border: 1px solid var(--line); border-radius: var(--r);
+  box-shadow: var(--shadow-m); padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+.board[hidden] { display: none; }
+.board-title { font-size: 16px; font-weight: 650; color: var(--sage-dd); text-align: center; line-height: 1.3; }
+.board-scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.board-num, .board-choice { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card);
+  color: var(--ink); font: inherit; font-size: 20px; font-weight: 650; cursor: pointer; padding: 6px 10px;
+  transition: transform .12s var(--ease), background .15s, border-color .15s; }
+.board-choice { font-size: 17px; font-weight: 600; }
+.board-choices { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.board-choices.two { grid-template-columns: 1fr 1fr; }
+.board-num:hover, .board-choice:hover { border-color: var(--sage); }
+.board-num:focus-visible, .board-choice:focus-visible { outline: 3px solid var(--sage-d); outline-offset: 2px; }
+.board-num:active, .board-choice:active { transform: scale(.96); }
+.board .picked { background: var(--sage-d); border-color: var(--sage-d); color: #fff; }
+.board button:disabled:not(.picked) { opacity: .45; }
+.board-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--ink-2); font-weight: 550; }
+@media (min-width: 520px) { .board-scale { grid-template-columns: repeat(11, 1fr); } .board-num { font-size: 18px; padding: 6px 0; } }
+@media (prefers-reduced-motion: no-preference) { .board:not([hidden]) { animation: board-in .28s var(--ease); } }
+@keyframes board-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#v-talk.board-on .chat { bottom: 330px; }
