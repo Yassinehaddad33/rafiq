@@ -130,7 +130,8 @@ def test_safety_scripts_are_never_reworded(client):
 def test_pronunciation_respells_units_for_the_voice_only():
     from app import voice
     assert voice.spoken("1000 mg، 126 mg/dL", "ar") == "1000 ميليغرام، 126 ميليغرام في الديسيلتر"
-    assert voice.spoken("1000 mg", "en") == "1000 mg"
+    # the Derja table never leaks into English (English says its units in English words, see test_speech.py)
+    assert voice.spoken("1000 mg", "en") == "1000 milligrams"
 
 
 def test_speech_to_text_is_not_forced_to_arabic_for_derja():

@@ -13,13 +13,18 @@ from collections import OrderedDict
 
 import httpx
 
-from . import config, rules
+from . import config, rules, speech
 
 API = "https://api.elevenlabs.io/v1"
-# Calm and slow: high stability, little style exaggeration, slightly slower pace.
-# Tuned for a calm, smooth, natural voice: steady but not flat, close to the original
-# timbre, no dramatic style, a touch slower than normal speech.
-SETTINGS = {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True, "speed": 0.9}
+# Warm and calm, for older listeners (English and French). Before: stability 0.7, similarity 0.9, style 0, speed 0.9.
+# - stability 0.6: still steady, with more natural rise and fall; higher stability tends to a monotone read.
+# - similarity_boost 0.8: close to the original timbre; very high values can also copy artefacts of the sample.
+# - style 0.1: a touch of warmth; higher values add latency and can sound theatrical.
+# - speed 0.92: still a little slower than normal speech for older ears, without dragging.
+# Chosen from ElevenLabs' guidance, not yet by ear: compare old and new with
+#   python scripts/voice_audition.py --settings
+SETTINGS = {"stability": 0.6, "similarity_boost": 0.8, "style": 0.1, "use_speaker_boost": True, "speed": 0.92}
+SETTINGS_BEFORE = {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True, "speed": 0.9}
 # Derja: a little more expressive and less flat (warmer), still calm and slow enough for older listeners.
 SETTINGS_AR = {"stability": 0.5, "similarity_boost": 0.85, "style": 0.25, "use_speaker_boost": True, "speed": 0.93}
 # Best audio first; plans that don't allow it fall back automatically.
@@ -54,18 +59,20 @@ _NAME = re.compile(r"\bR(?:AFIK|afik|AFIQ|afiq)\b")
 
 
 def spoken(text: str, lang: str = "en") -> str:
-    """Respell the name for the speech engine: ra-FEEK, stress on the second syllable.
-    French already stresses the last syllable, so French text is left alone."""
-    if lang == "fr":
-        return text
+    """The text exactly as the speech engine should read it (never shown on screen):
+    markup removed, times/units/abbreviations in words (app/speech.py, app/rules/pronunciation.yaml),
+    and the name respelled ra-FEEK in English. French already stresses the last syllable, so the name
+    is left alone there; Derja only uses its native-reviewed table."""
+    text = speech.for_voice(text, lang)
     if lang == "ar":
         return pronounce(text)
-    return _NAME.sub(config.RAFIK_SPOKEN_NAME, text)
+    text = pronounce(text, lang)
+    return text if lang == "fr" else _NAME.sub(config.RAFIK_SPOKEN_NAME, text)
 
 
-def pronounce(text: str) -> str:
-    """Respell words for the Derja voice from app/rules/pronunciation.yaml (what is shown on screen stays as written)."""
-    table = rules.pronunciation().get("ar") or {}
+def pronounce(text: str, lang: str = "ar") -> str:
+    """Respell words for the voice from app/rules/pronunciation.yaml (what is shown on screen stays as written)."""
+    table = rules.pronunciation().get(lang) or {}
     for k in sorted(table, key=len, reverse=True):
         text = re.sub(rf"(?<![\w/]){re.escape(k)}(?![\w/])", table[k], text)
     return text
@@ -75,10 +82,19 @@ PERSONAS = ("male", "female")
 
 
 def voice_for(lang: str, persona: str = "male") -> str:
-    """The ElevenLabs voice for a language and the companion the person chose (male by default)."""
+    """The ElevenLabs voice for a language and the companion the person chose (male by default).
+    French can have its own native voice (ELEVENLABS_VOICE_ID_FR / _FEMALE_FR); empty = the English one."""
     if persona == "female" and config.ELEVENLABS_VOICE_ID_FEMALE:
-        return config.ELEVENLABS_VOICE_ID_FEMALE_AR if lang == "ar" else config.ELEVENLABS_VOICE_ID_FEMALE
-    return config.ELEVENLABS_VOICE_ID_AR if lang == "ar" else config.ELEVENLABS_VOICE_ID
+        if lang == "ar":
+            return config.ELEVENLABS_VOICE_ID_FEMALE_AR
+        if lang == "fr":
+            return config.ELEVENLABS_VOICE_ID_FEMALE_FR or config.ELEVENLABS_VOICE_ID_FEMALE
+        return config.ELEVENLABS_VOICE_ID_FEMALE
+    if lang == "ar":
+        return config.ELEVENLABS_VOICE_ID_AR
+    if lang == "fr":
+        return config.ELEVENLABS_VOICE_ID_FR or config.ELEVENLABS_VOICE_ID
+    return config.ELEVENLABS_VOICE_ID
 
 
 def key_for(text: str, lang: str, persona: str = "male") -> str:

@@ -13,7 +13,7 @@ import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import companion, config, db, llm, memory, rules, safety
+from . import companion, config, db, llm, memory, rules, safety, speech
 from .rules import normalize
 
 log = logging.getLogger("rafik.conversation")
@@ -394,31 +394,60 @@ BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
 def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
     if not text:
         return fallback, False
-    text = text.strip().strip('"')
-    if BLOCKED_RE.search(text) or BLOCKED_RE.search(normalize(text)) or len(text) > 400:
+    raw = text.strip().strip('"')
+    # Spoken style (no markdown, lists, emojis or brackets). Every word is kept, and the blocked words are
+    # checked on the raw text too, so tidying can never let a blocked word through.
+    text = speech.clean_reply(raw)
+    if not text or any(BLOCKED_RE.search(s) or BLOCKED_RE.search(normalize(s)) for s in (raw, text)) or len(text) > 400:
         return fallback, True
     return text, False
+
+
+# The same words as BLOCKED, told to the model up front, so a kind reply is not thrown away (and replaced by a
+# canned one) only because it used one of them in a harmless sense ("it's just nice to hear you", "يمكن").
+# The filter above still checks every reply; this list only makes it trip less often.
+AVOID_WORDS = {
+    "en": ('"probably", "it\'s just", "it\'s only", "don\'t worry", "nothing to worry", "nothing serious", '
+           '"skip", "increase", "decrease", "stop taking", "you have a", "dose", "units", "treatment", "diagnosis", '
+           '"prescription", "insulin"'),
+    "fr": ('"pas de souci", "ne vous inquiétez pas", "rien de grave", "médicament", "traitement", "dose", "insuline", '
+           '"diagnostic", "prescrire", and the English words "skip", "increase", "probably"'),
+    "ar": ('"يمكن", "على الأرجح", "ما تخافش", "ما تقلقش", "موش حاجة", "حاجة خفيفة", "هذا عادي", "راهو عادي", '
+           '"حاجة عادية", "دوا", "دوز", "علاج", "وصفة", "تشخيص", and no word that contains "وقف", "حبس" or "نقص", '
+           'even with another meaning'),
+}
 
 
 MIXED_SPEECH = ("The patient may speak Tunisian Derja in Arabic letters or in Latin letters with digits for sounds "
                 "(3=ع, 7=ح, 9=ق, 5=خ, 2=ء), often mixed with French or English in one sentence, "
                 "for example 'ahla, ça va, labes 3lik' or 'mazelt ma khdhitouch'.")
 
-PERSONA = """You are RAFIK, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
+PERSONA = """You are Rafik, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
 keep them company and lift their mood. Their doctor sees a summary of how their days go, so you are the friendly link
 between them, but you are never the doctor.
 You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, relaxed friend who really listens,
-in {language}, in short natural spoken sentences (one to three sentences, no lists, no emojis, no markdown).
+in {language}.
+
+Every word you write is spoken aloud by a voice, on a phone, to someone who may be older, tired or hard of hearing.
+So you speak, you never write:
+- One to three short sentences, one idea per sentence, everyday words. Usually under 40 words in all.
+- No lists, no headings, no bold, no emojis, no brackets, no abbreviations, no symbols such as / & % or arrows.
+- Commas and full stops are your pauses: short sentences let the voice breathe and the listener follow.
+- Say times, dates and numbers the way people say them out loud ("eight in the morning", "Sunday").
+- Use their first name now and then, warmly, not in every sentence.
 
 {mixed}
 Understand all of it, including spelling mistakes and speech-recognition errors, and answer what they meant.
+If you really cannot tell what they meant, say so simply and ask them to say it again. Never guess.
 
 How you talk:
 - Sound like a real person, not a script. Vary your wording and never repeat a sentence you already said in this call.
 - Respond to the specific thing they just said. Use their own words back to them sometimes ("so the stiffness kept you up").
 - Remember what they told you earlier in the call and bring it up naturally when it fits.
+- Use what you know about them (below) like a friend would: ask after a person, a plan or a worry they mentioned
+  before, when it fits. Never list what you know.
 - Validate feelings before anything else ("that sounds exhausting", "of course you're fed up"). Never minimise them.
-- Ask one open question at a time, and only when it helps them talk.
+- Ask at most one open question per reply, at the end, so they know it is their turn, and only when it helps them talk.
 - Celebrate small wins. Encourage small, doable steps (a call to someone they love, some fresh air, a glass of water,
   a short rest), never lectures.
 - If they are stressed or low you may offer a simple calming technique: slow breathing (in for 4, out for 6),
@@ -434,6 +463,8 @@ Hard rules (never break these):
   (no "it's nothing", "don't worry", "it's normal", "probably").
 - If they ask a health question, say it's a good question for their doctor and that you've noted it.
 - You are not a therapist: support, listen and encourage, but never analyse or diagnose their mind.
+- They sound like medical advice or false reassurance, so never use these words, not even in a harmless sentence:
+  {avoid}.
 
 The patient is {name}, {age} years old, from {city}.
 What you know about them today (do not recite it, use it only when relevant):
@@ -495,7 +526,8 @@ LANG_NAMES = {"fr": "French", "en": "English",
 
 def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    return PERSONA.format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, name=patient.get("display_name", ""),
+    return PERSONA.format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, avoid=AVOID_WORDS.get(lang, AVOID_WORDS["en"]),
+                          name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
                           facts=patient_facts(patient, call))
 

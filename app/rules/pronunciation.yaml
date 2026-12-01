@@ -1,7 +1,9 @@
-# How Rafik's voice should say words in Derja (applied just before text-to-speech, never to what is shown).
+# How Rafik's voice should say words (applied just before text-to-speech, never to what is shown).
 # Add a line whenever a word sounds wrong: "as written": "as it should be read".
-# Longest entries are applied first. Needs a native speaker's ear.
-version: "2026.11.30-1"
+# Longest entries are applied first, whole words only, case-sensitive.
+# Times, dates, numbers and units (mg, mg/dL, %, 08:00...) are said in words by app/speech.py for English
+# and French; Derja keeps its own entries below. Every language needs a native speaker's ear.
+version: "2026.12.01-1"
 ar:
   "RAFIK": "رفيق"
   "Rafik": "رفيق"
@@ -13,3 +15,24 @@ ar:
   "units": "وحدات"
   "unit": "وحدة"
   "IU": "وحدة"
+fr:
+  "HbA1c": "hémoglobine glyquée"
+  "HbA1C": "hémoglobine glyquée"
+  "Dr.": "docteur"
+  "Dr": "docteur"
+  "Pr.": "professeur"
+  "Pr": "professeur"
+  "Mme": "madame"
+  "Mlle": "mademoiselle"
+  "RDV": "rendez-vous"
+  "rdv": "rendez-vous"
+  "etc.": "et cetera"
+en:
+  "HbA1c": "A one C"
+  "HbA1C": "A one C"
+  "Dr.": "Doctor"
+  "Dr": "Doctor"
+  "appt": "appointment"
+  "e.g.": "for example"
+  "i.e.": "that is"
+  "etc.": "et cetera"

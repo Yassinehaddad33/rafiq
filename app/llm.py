@@ -56,7 +56,9 @@ def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool 
     import httpx
     contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": _gemini_parts(m["content"])}
                 for m in messages]
-    gen = {"maxOutputTokens": max(max_tokens, 256) * 4, "temperature": 0.3 if json_mode else 0.9,
+    # Chat 0.8 (was 0.9): still varied and warm, with fewer odd word choices that the safety filter
+    # throws away (the patient then hears a canned reply instead).
+    gen = {"maxOutputTokens": max(max_tokens, 256) * 4, "temperature": 0.3 if json_mode else 0.8,
            "thinkingConfig": {"thinkingLevel": "minimal"}}  # Gemini 3 rejects thinkingBudget 0
     if json_mode:
         gen["responseMimeType"] = "application/json"

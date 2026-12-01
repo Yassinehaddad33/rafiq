@@ -60,6 +60,10 @@ ELEVENLABS_VOICE_ID_AR = os.environ.get("ELEVENLABS_VOICE_ID_AR", "").strip() or
 # warm female voice. If it fails, the app falls back to the default voice above.
 ELEVENLABS_VOICE_ID_FEMALE = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE", "XrExE9yKIg1WjnnlVkGX").strip()
 ELEVENLABS_VOICE_ID_FEMALE_AR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_AR", "").strip() or ELEVENLABS_VOICE_ID_FEMALE
+# Optional: native French voices. Brian and Matilda are English voices and keep an English accent in French.
+# Pick ones with scripts/voice_audition.py --french <voice ids>. Empty = the voices above.
+ELEVENLABS_VOICE_ID_FR = os.environ.get("ELEVENLABS_VOICE_ID_FR", "").strip()
+ELEVENLABS_VOICE_ID_FEMALE_FR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_FR", "").strip()
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 # How text-to-speech should spell Rafik's name so it is said "ra-FEEK" (stress on the
 # second syllable) and not "RAA-fik". Only the spoken audio changes, never the text shown.

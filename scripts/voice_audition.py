@@ -3,6 +3,10 @@
 Run from the rafik folder:  .venv\\Scripts\\python scripts\\voice_audition.py
 Derja samples (same voices, a Tunisian line in Arabic script):  ... voice_audition.py --derja
 Put the ID of the voice you like best in .env as ELEVENLABS_VOICE_ID_AR.
+French samples (current voices plus any voice ids you add, e.g. native French voices from your
+ElevenLabs Voice Library):  ... voice_audition.py --french <voice_id> <voice_id> ...
+Put the best one in .env as ELEVENLABS_VOICE_ID_FR (or ELEVENLABS_VOICE_ID_FEMALE_FR).
+Old vs new voice settings on the same lines (English and French):  ... voice_audition.py --settings
 Writes data/voices/*.mp3 and data/voices/playlist.m3u (plays them all in order).
 Never prints the API key.
 """
@@ -13,7 +17,7 @@ import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from app import config  # noqa: E402
+from app import config, voice  # noqa: E402
 
 OUT = ROOT / "data" / "voices"
 API = "https://api.elevenlabs.io/v1/text-to-speech/{vid}?output_format=mp3_44100_192"
@@ -36,9 +40,9 @@ NAMES = {  # spellings that push the stress onto the second syllable: ra-FEEK
 }
 
 
-def say(vid, text, model="eleven_multilingual_v2"):
+def say(vid, text, model="eleven_multilingual_v2", settings=None):
     r = httpx.post(API.format(vid=vid), headers={"xi-api-key": config.ELEVENLABS_API_KEY},
-                   json={"text": text, "model_id": model, "voice_settings": CALM}, timeout=60)
+                   json={"text": text, "model_id": model, "voice_settings": settings or CALM}, timeout=60)
     if r.status_code != 200:
         try:
             d = r.json().get("detail")
@@ -50,6 +54,13 @@ def say(vid, text, model="eleven_multilingual_v2"):
 
 
 DERJA = "عسلامة أميرة، أنا رفيق. شنيّة أحوالك اليوم؟ خذيت الدوا متاع الصباح؟ ردّ بالك على روحك، نعيّطلك من بعد."
+# Real lines Rafik says, run through the same text-to-speech preparation as the app (voice.spoken)
+SAMPLES = {
+    "en": ["It's 08:00, time for your Metformin: 1000 mg, as Dr. Karim prescribed.",
+           "Oh, that sounds like a lovely afternoon with your grandchildren. You must be proud of them, Amira."],
+    "fr": ["Il est 08:00, c'est l'heure de votre Metformine : 2.5 mg, comme l'a prescrit Dr Karim.",
+           "Ah, ça a l'air d'être un bel après-midi avec vos petits-enfants. Vous devez être fière d'eux, Amira."],
+}
 
 
 def main():
@@ -57,6 +68,23 @@ def main():
         sys.exit("No ELEVENLABS_API_KEY in .env")
     OUT.mkdir(parents=True, exist_ok=True)
     made = []
+    extra = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if "--settings" in sys.argv:
+        for lang, lines in SAMPLES.items():
+            vid = voice.voice_for(lang)
+            for n, line in enumerate(lines, 1):
+                for label, st in (("before", voice.SETTINGS_BEFORE), ("now", voice.SETTINGS)):
+                    audio, err = say(vid, voice.spoken(line, lang), settings=st)
+                    made.append((f"settings-{lang}{n}-{label}.mp3", audio, err))
+        return _save(made)
+    if "--french" in sys.argv:
+        ids = {"Brian": VOICES["1-Brian"], "Matilda": config.ELEVENLABS_VOICE_ID_FEMALE}
+        ids.update({f"extra{n}": vid for n, vid in enumerate(extra, 1)})
+        for label, vid in ids.items():
+            for n, line in enumerate(SAMPLES["fr"], 1):
+                audio, err = say(vid, voice.spoken(line, "fr"), settings=voice.SETTINGS)
+                made.append((f"french-{label}-{vid}-{n}.mp3", audio, err))
+        return _save(made)
     if "--derja" in sys.argv:
         for label, vid in VOICES.items():
             audio, err = say(vid, DERJA)
