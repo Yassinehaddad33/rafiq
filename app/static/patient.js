@@ -369,8 +369,12 @@ function browserQueue(sentences, from, gen, alreadyShownFirst) {
 function browserSay(text, next) {
   // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"
   if (LANG !== "fr") text = text.replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
-  const u = new SpeechSynthesisUtterance(text); u.lang = SPEECH_LANG[LANG] || "en-US";
-  const v = pickVoice(); if (v) u.voice = v; else u.pitch = .8;   // no male voice installed: lower the pitch
+  const u = new SpeechSynthesisUtterance(text);
+  const v = pickVoice();
+  // Android often has Arabic voices for ar-SA/ar-EG but no ar-TN voice. Asking
+  // that installed voice to speak with ar-TN can make speechSynthesis fail silently.
+  u.lang = v ? v.lang : (SPEECH_LANG[LANG] || "en-US");
+  if (v) u.voice = v; else u.pitch = .8;   // no male voice installed: lower the pitch
   u.rate = .92;
   // the browser voice gives no timings: the face estimates them, re-synced at each word
   const sp = window.RAFIK_SPEECH = { text, est: true, at: 0, from: 0 };
@@ -406,10 +410,17 @@ document.addEventListener("pointerdown", () => { if (actx && actx.state === "sus
 
 async function micOpen() {
   if (MIC.stream) return true;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) return false;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    toast("This page cannot access the microphone. Open Rafik over HTTPS and check browser permissions.");
+    return false;
+  }
+  // SpeechRecognition can still capture speech in browsers without MediaRecorder.
+  if (!window.MediaRecorder) return false;
   try {
     MIC.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error("Audio analysis is not supported by this browser");
+    actx = actx || new AudioContextClass();
     if (actx.state === "suspended") { try { await actx.resume(); } catch (e) { } }
     MIC.src = actx.createMediaStreamSource(MIC.stream);
     MIC.an = actx.createAnalyser(); MIC.an.fftSize = 2048; MIC.buf = new Float32Array(MIC.an.fftSize);
@@ -418,8 +429,12 @@ async function micOpen() {
     setTrack(false);
     return true;
   } catch (e) {
+    if (MIC.stream) MIC.stream.getTracks().forEach(t => t.stop());
     MIC.stream = null;
-    if (e && e.name === "NotAllowedError") toast("Allow the microphone to talk with Rafik, or type below");
+    if (e && e.name === "NotAllowedError") toast("Allow microphone access in your browser settings, then tap the mic again");
+    else if (e && e.name === "NotFoundError") toast("No microphone was found. You can type your answer below.");
+    else if (e && e.name === "NotReadableError") toast("The microphone is busy in another app. Close it and tap the mic again.");
+    else { console.warn("[rafik] microphone setup failed:", e); toast("The microphone could not start. Tap the mic to retry, or type below."); }
     return false;
   }
 }
@@ -463,9 +478,13 @@ function vadTurn() {
   const t0 = performance.now(); let noise = 0, samples = 0, start = 0, last = 0, heard = false;
   const finish = keep => {
     clearInterval(MIC.timer); MIC.timer = null; MIC.finish = null;
-    setTrack(false);
+    // Keep the source track enabled until MediaRecorder has flushed its final
+    // dataavailable chunk. Android browsers can otherwise finalize a silent or
+    // truncated recording when the track is disabled before stop() completes.
+    if (!keep) setTrack(false);
     r.onstop = keep ? async () => {
       MIC.rec = null;
+      setTrack(false);
       const blob = new Blob(chunks, { type: r.mimeType || MIC.mime || "audio/webm" });
       showListening(true, "Got it...");
       UPLOADING = true; const text = await sttUpload(blob); UPLOADING = false;
