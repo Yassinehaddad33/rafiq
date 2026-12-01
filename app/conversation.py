@@ -392,6 +392,10 @@ BLOCKED = [
     r"حاجة عادية", r"يمكن", r"على الأرجح", r"نقص", r"حبس", r"وقف",
 ]
 BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
+RATING_SCALE_RE = re.compile(
+    r"(?:\b0\s*(?:to|[-–—])\s*10\b|\bzero\s+to\s+ten\b|\b10\s*(?:out of|/)\s*10\b|"
+    r"(?:٠|0)\s*(?:إلى|لـ|ل)\s*(?:١٠|10))", re.I)
+RATING_REQUEST_RE = re.compile(r"\b(?:rate|rating|scale|score)\b|(?:قيّمني|قيملي|من عشرة)", re.I)
 
 
 def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
@@ -463,17 +467,19 @@ How you talk:
 
 How you ask (each question must be understood the first time it is heard):
 - At most one question per reply, at the very end, about one thing only. Never join two questions with "and" or "or".
-- Make it concrete and easy to answer: put the possible answers inside the question ("better, the same, or worse than
-  yesterday?", "from 0 to 10, where 10 is the worst?"), or ask about one moment ("this morning", "last night").
+- Make it concrete and easy to answer: put simple choices inside the question ("better, the same, or worse than
+  yesterday?"), or ask about one moment ("this morning", "last night").
 - Short and plain: their own words for things, never medical terms ("your knee", not "the joint").
 - No negative or leading questions ("you didn't sleep, did you?", "it's not too bad, is it?").
-- When they bring up a symptom or a problem, help them describe it clearly for their doctor, one short question per
-  reply: where it is, how strong from 0 to 10, since when, better or worse than before, what makes it come on.
-  Two or three such questions at most. Never guess a cause, never say what it might mean or what to do about it.
+- In ordinary conversation, do not turn a general statement like "I feel good" into a symptom check or a rating.
+  Accept positive answers as they are; do not contradict them or infer that they are tired, in pain, or unwell.
+  Stay with the subject they raised. Ask about a symptom only when they mention one, and ask one relevant, plain
+  follow-up at most. Do not introduce a 0-to-10 scale unless the patient explicitly asks to rate something.
+- Never guess a cause, never say what a symptom might mean, and never tell them what to do about it.
 - If their answer is unclear, ask again more simply and offer two or three possible answers.
-- Answer buttons: when your question is answered from one of these sets, end your reply with its tag. The tag is never
-  spoken; it puts big buttons on the screen. At most one tag, only right after that kind of question:
-  [board:yesno] yes or no; [board:scale] a number from 0 to 10 (say "from 0 to 10" in the question);
+- Answer buttons: when a question genuinely uses one of these choice sets, end with its tag. The tag is never spoken;
+  it puts big buttons on the screen. At most one tag, only right after that kind of question:
+  [board:yesno] yes or no; [board:scale] a number from 0 to 10 (only when the patient explicitly asks to rate);
   [board:often] never, sometimes, often, all the time; [board:change] better, the same, worse;
   [board:since] since today, a few days, a week or more.
 
@@ -577,15 +583,29 @@ def offline_reply(call: dict, patient: dict, text: str, ask: bool) -> str:
     return " ".join(lines[:3])
 
 
+def _contradicts_positive(user_text: str, answer: str | None) -> bool:
+    """Catch clear cases where a reply invents a negative feeling after a positive answer."""
+    if not answer:
+        return False
+    patient_tags = set(companion.read(user_text))
+    answer_tags = set(companion.read(answer))
+    negative = {"lonely", "low", "anxious", "angry", "moody", "sleep_bad", "tired", "pain", "mild_low"}
+    return "good" in patient_tags and bool((answer_tags - patient_tags) & negative)
+
+
 def warm_ack(call: dict, patient: dict, text: str) -> str:
     """React to what the patient said, specifically and kindly, without asking a question
     (the call asks its next question right after)."""
     fallback = offline_reply(call, patient, text, ask=False)
     if not llm.available():
         return fallback
-    sys = _system(call, patient) + ("\nNow reply with one or two short sentences that respond specifically and kindly "
-                                    "to what they just said. Do NOT ask a question: your next question comes right after.")
+    sys = _system(call, patient) + ("\nNow reply in one short sentence that responds only to what they just said. "
+                                    "Do not introduce a symptom, rating, advice, or topic that they did not mention. "
+                                    "Do not ask a question; the app will ask its next question separately.")
     out = llm.chat(sys, _history(call, text), max_tokens=200)
+    # This is only an acknowledgement. If the model starts a new question or rating, use a grounded local line.
+    if out and ("?" in out or "؟" in out or RATING_SCALE_RE.search(out) or _contradicts_positive(text, out)):
+        out = None
     ack, _ = filtered(out, fallback)
     return ack
 
@@ -599,6 +619,8 @@ def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
     reply, kind, blocked = fallback, None, False
     if llm.available():
         out, kind = boards.split_tag(llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300))
+        if (RATING_SCALE_RE.search(out) and not (RATING_SCALE_RE.search(text) or RATING_REQUEST_RE.search(text))) or _contradicts_positive(text, out):
+            out, kind = None, None
         reply, blocked = filtered(out, fallback)
     st["open_question"] = reply.rstrip().endswith(("?", "؟"))
     if kind and not blocked:
