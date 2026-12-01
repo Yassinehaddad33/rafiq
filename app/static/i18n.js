@@ -192,7 +192,7 @@ function setUiLang(l) {
   UI = l || "ar";
   try { localStorage.setItem("rafik_lang", UI); } catch (e) { }
   document.documentElement.lang = UI;
-  document.documentElement.dir = UI === "ar" ? "rtl" : "ltr";
+  document.documentElement.dir = "ltr"; // same layout for every language; only the text changes
 }
 
 // Translate the page's own text and labels; the English original is kept so it can be switched again.
