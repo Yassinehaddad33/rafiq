@@ -5,7 +5,9 @@ from conftest import AMIRA
 def test_twiml_flow(client):
     c = client.post("/api/patients/pat_amira/calls", json={"kind": "pill", "slot": "08:00", "channel": "web"}, headers=AMIRA).json()
     r = client.post(f"/twilio/voice/{c['id']}", data={"CallSid": "CA1"})
-    assert r.status_code == 200 and "<Gather" in r.text and "Metformin: 1000 mg" in r.text and 'language="en-US"' in r.text
+    # the phone voice gets the spoken form (app/speech.py): units and times in words, same values
+    assert r.status_code == 200 and "<Gather" in r.text and "Metformin: 1000 milligrams" in r.text and 'language="en-US"' in r.text
+    assert "8 AM" in r.text
     r = client.post(f"/twilio/gather/{c['id']}", data={"SpeechResult": "yes I took it"})
     assert "noted" in r.text and "<Gather" in r.text
     r = client.post(f"/twilio/gather/{c['id']}", data={"SpeechResult": "no that's all"})

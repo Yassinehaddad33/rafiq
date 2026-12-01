@@ -1,8 +1,27 @@
 // Rafik mobile app (patient). Talks to the same API as before; every medical
 // sentence still comes from the server's rules and fixed safety scripts.
 let ME = null, P = null, FOODS = null, CALL = null, LANG = "ar", MUTED = false;
-const AVATAR = "/static/img/rafik-avatar.jpg";
+let AVATAR = "/static/img/rafik-avatar.jpg";   // replaced by a picture of the 3D companion once it is ready
 const screen = $("#screen");
+
+// ---------- the 3D companion (avatar/index.js) ----------
+// Every call is optional: without WebGL, window.RafikAvatar is null and the photo face is used.
+const AV = (method, ...args) => { const A = window.RafikAvatar; return A && typeof A[method] === "function" ? A[method](...args) : undefined; };
+let PREVIEW_AS = null;   // "Say hello" in the studio speaks as the character shown there, even before it is applied
+const persona = () => PREVIEW_AS || (window.RafikAvatar && window.RafikAvatar.persona()) || "male";
+const companionName = () => persona() === "female" ? "Rafika" : "Rafik";   // she introduces herself as Rafika, he as Rafik
+function avatarState() {   // what the companion's body shows: speaking > thinking > listening > idle
+  AV("setState", speaking ? "speaking" : (BUSY || UPLOADING) ? "thinking" : (listening || MIC.timer) ? "listening" : "idle");
+}
+addEventListener("rafik-avatar", e => {
+  const d = e.detail || {};
+  if (d.type === "ready" || d.type === "restored") { document.body.classList.add("av-3d"); if (ME) AV("setUser", ME.id); if (CURRENT) AV("show", CURRENT); }
+  if (d.type === "unavailable" || d.type === "lost") { document.body.classList.remove("av-3d"); const u = $("#avUnavailable"); if (u) u.hidden = false; }
+  if (d.type === "portrait" && d.url) {
+    AVATAR = d.url;
+    for (const img of $$("img.avatar, #incoming .ringwrap img")) img.src = d.url;
+  }
+});
 
 // ---------- small helpers ----------
 function hydrateIcons(root = document) {
@@ -41,6 +60,7 @@ let CURRENT = "";
 function go(view) {
   for (const v of $$(".view")) v.classList.toggle("active", v.id === "v-" + view);
   CURRENT = view;
+  AV("show", view);
   $("#nav").classList.toggle("hide", !TABS.includes(view));
   for (const b of $$("#nav button")) b.classList.toggle("on", b.dataset.tab === view);
   if (view === "care") renderCare();
@@ -60,6 +80,7 @@ async function init() {
   tick(); setInterval(tick, 5000);
   ME = await api("/api/me");
   if (ME.role !== "patient") { location.href = "/dashboard"; return; }
+  window.RAFIK_ME_ID = ME.id; AV("setUser", ME.id);   // the companion's look is remembered per person
   FOODS = (await api("/api/foods")).foods;
   await refresh();
   for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
@@ -97,7 +118,7 @@ function nextDose() {
 // ---------- consent & settings ----------
 function consentSheet() {
   sheet(h("div", {},
-    h("h2", {}, tr("Hello {name}, I'm Rafik", { name: first(P.display_name) })),
+    h("h2", {}, tr(persona() === "female" ? "Hello {name}, I'm Rafika" : "Hello {name}, I'm Rafik", { name: first(P.display_name) })),
     h("p", {}, "I'll call you at your medicine times and a few times a day to see how you are. What you tell me, your meal photos and your readings are shared only with your care team, so they can see how your days really go."),
     h("p", {}, "I'm not a doctor and I never change your treatment. You can stop the calls at any time. Your data is protected under Tunisian Law No. 2004-63."),
     h("button", { class: "btn primary", onclick: async () => { await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: true } }); closeSheet(); await refresh(); toast("Thank you! Rafik is ready."); } }, icon("check"), "I agree, Rafik can call me")));
@@ -147,11 +168,11 @@ function ring(on) {
   beep(); ringTimer = setInterval(beep, 1800);
 }
 function showIncoming(c) {
-  CALL = c; CALL.snap = c.snapshot; $("#incomingWhy").textContent = tr("is calling you") + " " + tr(KIND_LABEL[c.kind] || "");
+  CALL = c; CALL.snap = c.snapshot; $("#incoming .who").textContent = tr(companionName()); $("#incomingWhy").textContent = tr("is calling you") + " " + tr(KIND_LABEL[c.kind] || "");
   $("#incoming").classList.add("show"); ring(true);
 }
 $("#declineBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); CALL = null; toast("Call declined"); refresh(); };
-$("#acceptBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); micPaused = false; if (STT_OK) await micOpen(); await answer(); };
+$("#acceptBtn").onclick = async () => { PREVIEW_AS = null; ring(false); $("#incoming").classList.remove("show"); micPaused = false; if (STT_OK) await micOpen(); await answer(); };
 
 function demoSlot() {
   // the dose slot nearest to now, so a "medicine call now" asks about the right dose
@@ -164,31 +185,35 @@ function demoSlot() {
 function callHeaders() { return CALL && CALL.snap ? { "X-Rafik-Call": CALL.snap } : {}; }
 
 async function startCall(kind) {
+  PREVIEW_AS = null;
   if (!P.consent_at) return consentSheet();
-  micPaused = false; if (STT_OK) await micOpen();
-  const json = { kind, channel: "web" }; if (kind === "pill") json.slot = demoSlot();
+micPaused = false;
+if (STT_OK) await micOpen();
+const json = { kind, channel: "web", companion: persona() };
+if (kind === "pill") json.slot = demoSlot();
   try { CALL = await api(`/api/patients/${ME.id}/calls`, { method: "POST", json }); CALL.snap = CALL.snapshot; await answer(); }
   catch (e) { toast(e.message); CALL = null; }
 }
 $("#tapTalk").onclick = () => startCall("checkin");
 
 async function answer() {
-  const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", headers: callHeaders() });
+  const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", json: { companion: persona() }, headers: callHeaders() });
   CALL.snap = r.snapshot || CALL.snap;
   LANG = r.lang || LANG; CALL.step = r.step; CALL.kind = r.kind; CALL.med_id = r.med_id; CALL.ended = r.ended; CALL.slot = r.context && r.context.slot;
-  $("#chat").innerHTML = ""; $("#chips").innerHTML = "";
+  $("#chat").innerHTML = ""; $("#chips").innerHTML = ""; hideBoard();
+  AV("setMood", "warm");
   if (r.kind === "pill") { go("med"); renderMed(r); }
-  else { go("talk"); rafikSays(r.say, r); }
+  else { go("talk"); rafikSays(r.say, r); if (!r.escalation) setTimeout(() => AV("play", "greet"), 250); }
 }
 async function send(text) {
   if (!CALL || CALL.ended) return;
   stopListening(); stopSpeech();
   if (CURRENT === "talk") { addMe(text); showTyping(); }
-  setChips(null);
-  let r; BUSY = true;   // no listening while we wait for Rafik's answer
+  setChips(null); hideBoard();
+  let r; BUSY = true; avatarState();   // no listening while we wait for Rafik's answer
   try { r = await api(`/api/calls/${CALL.id}/say`, { method: "POST", json: { text }, headers: callHeaders() }); CALL.snap = r.snapshot || CALL.snap; }
-  catch (e) { BUSY = false; hideTyping(); toast("Connection problem, please say it again"); listenTurn(); return; }
-  BUSY = false; hideTyping();
+  catch (e) { BUSY = false; avatarState(); hideTyping(); toast("Connection problem, please say it again"); listenTurn(); return; }
+  BUSY = false; avatarState(); hideTyping();
   if (!CALL) return;   // hung up while waiting
   CALL.step = r.step; CALL.med_id = r.med_id; CALL.ended = r.ended;
   if (r.escalation && CURRENT !== "talk") go("talk");
@@ -196,9 +221,9 @@ async function send(text) {
   else rafikSays(r.say, r);
 }
 async function hangup() {
-  stopSpeech(); micClose();
+  stopSpeech(); micClose(); hideBoard();
   if (CALL && !CALL.ended) { try { await api(`/api/calls/${CALL.id}/hangup`, { method: "POST", headers: callHeaders() }); } catch (e) { } }
-  CALL = null; await refresh(); go("home");
+  CALL = null; AV("setMood", "warm"); avatarState(); await refresh(); go("home");
 }
 $("#talkBack").onclick = hangup; $("#hangBtn").onclick = hangup; $("#medBack").onclick = hangup;
 $("#muteBtn").onclick = () => { MUTED = !MUTED; $("#muteBtn").innerHTML = ""; $("#muteBtn").append(icon(MUTED ? "mute" : "speaker")); if (MUTED) stopSpeech(); toast(MUTED ? "Rafik's voice off" : "Rafik's voice on"); };
@@ -213,21 +238,51 @@ function showTyping() { typingEl = h("div", { class: "msgrow" }, h("img", { clas
 function hideTyping() { if (typingEl && typingEl.parentNode) typingEl.parentNode.removeChild(typingEl); typingEl = null; }
 function scrollChat() { const c = $("#chat"); requestAnimationFrame(() => c.scrollTo({ top: c.scrollHeight, behavior: "smooth" })); }
 function rafikSays(sentences, r) {
+  AV("setMood", r.escalation ? "concern" : "warm");   // safety messages: calm face, no playful gestures
+  if (r.ended && !r.escalation) setTimeout(() => AV("play", "goodbye"), 400);
   if (r.escalation) {
     const urgent = ["crisis", "emergency", "urgent"].includes(r.escalation.severity);
     $("#chat").append(h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }),
       h("div", { class: "msg rafik alert" }, h("b", {}, icon("alert", 18), r.escalation.label || "Safety alert"), h("div", {}, sentences.join(" ")),
         urgent ? h("a", { class: "call190", href: "tel:190" }, icon("phone", 20), "Call SAMU 190") : null,
         h("div", { style: "margin-top:8px;font-size:12px;opacity:.85" }, "Your care team has been alerted · ", whyChip(r.escalation.id)))));
-    scrollChat(); speak(sentences, r.ended); setChips(r); return;
+    hideBoard(); scrollChat(); speak(sentences, r.ended); setChips(r); return;
   }
   const row = h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), h("div", { class: "msg rafik" }));
   $("#chat").append(row); scrollChat();
   const bubble = row.lastChild; let i = 0;
-  const reveal = () => { if (i < sentences.length) { bubble.textContent = sentences.slice(0, ++i).join(" "); scrollChat(); } };
+  const reveal = () => {
+    if (i < sentences.length) { bubble.textContent = sentences.slice(0, ++i).join(" "); scrollChat(); }
+    if (i >= sentences.length && r.board) showBoard(r.board);   // the question is being asked now: its answers appear
+  };
+  hideBoard();
   reveal();
   speak(sentences, r.ended, reveal);
   setChips(r);
+}
+// Answer board: big tappable answers for a rating or a choice question (built by app/boards.py on the
+// server, from the call's own step or a checked tag from the model). A tap goes through send(), exactly
+// like a spoken or typed answer, so the call logic and the safety checks see the same thing.
+function hideBoard() { const el = $("#board"); if (!el) return; el.hidden = true; el.innerHTML = ""; $("#v-talk").classList.remove("board-on"); }
+function showBoard(b) {
+  const el = $("#board"); if (!el) return;
+  hideBoard(); if (!b || !b.options || !b.options.length || !CALL || CALL.ended) return;
+  el.setAttribute("aria-label", b.title || "");
+  const pick = (opt, btn) => {
+    el.querySelectorAll("button").forEach(x => { x.disabled = true; });
+    btn.classList.add("picked");
+    setTimeout(() => { hideBoard(); send(opt.value); }, 160);   // a short flash so the choice is seen
+  };
+  const btn = (cls, o, aria) => h("button", { type: "button", class: cls, "aria-label": aria || o.label, onclick: e => pick(o, e.currentTarget) }, o.label);
+  el.append(h("div", { class: "board-title" }, b.title || ""));
+  if (b.kind === "scale") {
+    el.append(h("div", { class: "board-scale" }, ...b.options.map(o => btn("board-num", o, `${o.label} / 10`))),
+      h("div", { class: "board-ends", "aria-hidden": "true" }, h("span", {}, b.low || ""), h("span", {}, b.high || "")));
+  } else {
+    el.append(h("div", { class: "board-choices" + (b.options.length === 2 || b.options.length === 4 ? " two" : "") }, ...b.options.map(o => btn("board-choice", o))));
+  }
+  el.hidden = false; $("#v-talk").classList.add("board-on");
+  requestAnimationFrame(scrollChat);   // after the chat area has shrunk, so the question stays in view
 }
 function setChips(r) {
   const box = $("#chips"); box.innerHTML = "";
@@ -235,11 +290,12 @@ function setChips(r) {
   const add = (label, text, cls = "") => box.append(h("button", { class: "chip " + cls, type: "button", onclick: () => send(text || label) }, label));
   if (r.ended) { box.append(h("button", { class: "chip solid", onclick: hangup }, icon("homeLine", 18), "Back to home")); return; }
   const st = r.step;
-  if (st === "ask_taken") { add("Yes", "yes", "solid"); add("Not yet", "not yet"); add("Later", "later"); }
+  if (r.board) { /* the answer board shows these answers */ }
+  else if (st === "ask_taken") { add("Yes", "yes", "solid"); add("Not yet", "not yet"); add("Later", "later"); }
   else if (st.startsWith("score:")) { for (let n = 0; n <= 10; n++) add(String(n)); }
   else if (st === "glucose_unit") { add("mg/dL"); add("g/L"); add("mmol/L"); }
-  else if (st === "glucose") { add("I didn't measure", "no"); }
   else if (st === "ask_site") { const m = P.plan.medications.find(x => x.id === CALL.med_id); (m?.injection_sites || []).forEach(s => add(s)); }
+  if (st === "glucose") { add("I didn't measure", "no"); }
   else if (st === "anything" || st === "chat") { add("No, that's all", "no that's all", "solid"); }
   if (CALL && CALL.kind === "lunch") box.append(h("button", { class: "chip", onclick: () => go("meal") }, icon("camera", 18), "Scan my plate"));
 }
@@ -276,10 +332,8 @@ function renderMed(r) {
 
 // ---------- voice ----------
 // Rafik always speaks with his ElevenLabs voice ("Brian"), served by our backend so the
-// key never reaches the browser. Each turn is ONE request (same voice and tone for the
-// whole answer, no parallel requests that ElevenLabs would refuse). The text appears
-// sentence by sentence in step with the audio. Only if ElevenLabs really fails do we use
-// a male browser voice.
+// key never reaches the browser. The text appears sentence by sentence in step with the
+// audio. Only if ElevenLabs fails or is too slow does a browser voice take over.
 let speaking = false, onDone = null, onSentence = null, GEN = 0, AUDIO = null, EL_VOICE = true;
 const PLAYER = new Audio(); PLAYER.preload = "auto"; PLAYER.setAttribute("playsinline", "");
 window.RAFIK_PLAYER = PLAYER;   // avatar-motion.js reads its loudness for lip-sync (it never reroutes the sound)
@@ -287,17 +341,56 @@ const SILENT = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AA
 let unlocked = false;
 function unlockAudio() {
   if (unlocked) return; unlocked = true;
-  try { PLAYER.src = SILENT; const p = PLAYER.play(); p && p.catch(() => { unlocked = false; }); } catch (e) { unlocked = false; }
+  // Only an idle player is unlocked. Before, a tap while Rafik was talking could swap his voice for this
+  // silent clip (cutting him off mid-answer), and an interrupted unlock (AbortError) re-armed that trap.
+  if (!speaking && PLAYER.paused) {
+    try { PLAYER.src = SILENT; const p = PLAYER.play(); p && p.catch(e => { if (e && e.name === "NotAllowedError") unlocked = false; }); } catch (e) { unlocked = false; }
+  }
   try { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) { }
   try { actx = actx || new AudioContext(); actx.resume && actx.resume(); } catch (e) { }
 }
 document.addEventListener("pointerdown", unlockAudio, true);
 document.addEventListener("touchend", unlockAudio, true);
-async function fetchVoice(text) {
+// An answer is spoken in short parts cut at sentence ends (tiny ones merged, long ones split at a comma):
+// the first part is asked for at once so Rafik starts talking quickly, the next one is fetched while the
+// current one plays, and each request carries the sentences around it so the intonation flows as one answer.
+// Before, the whole answer was ONE request: nothing played until all of it was made, and a slow or failed
+// request left Rafik silent for up to a minute.
+const PART_MIN = 40, PART_MAX = 180, VOICE_WAIT_MS = 12000;
+function sentencesOf(line) {
+  const out = []; let start = 0, m; const re = /[.!?…؟]+["»”')]?(?=\s)/g;
+  while ((m = re.exec(line))) {
+    // "Dr. Karim", "1. ...": a dot after an abbreviation or a number is not the end of a sentence
+    if (m[0] === "." && /(?:^|\s)(?:Dr|Pr|Mr|Mrs|Ms|Mme|M|St|etc|ex|vs|e\.g|i\.e|\d+)$/i.test(line.slice(start, m.index))) continue;
+    out.push(line.slice(start, m.index + m[0].length).trim()); start = m.index + m[0].length;
+  }
+  const rest = line.slice(start).trim(); if (rest) out.push(rest);
+  return out;
+}
+function speechParts(lines) {
+  const parts = [];
+  lines.forEach((line, li) => {
+    for (let s of sentencesOf(String(line || ""))) {
+      while (s.length > PART_MAX) {   // too long for one breath (and for Chrome's own voice, which stops after ~15 s)
+        const cut = Math.max(s.lastIndexOf(", ", PART_MAX), s.lastIndexOf("; ", PART_MAX), s.lastIndexOf("، ", PART_MAX));
+        if (cut < PART_MIN) break;
+        parts.push({ text: s.slice(0, cut + 1), upto: li }); s = s.slice(cut + 2).trim();
+      }
+      const last = parts[parts.length - 1];
+      if (last && (last.text.length < PART_MIN || s.length < PART_MIN) && last.text.length + s.length < PART_MAX) { last.text += " " + s; last.upto = li; }
+      else if (s) parts.push({ text: s, upto: li });
+    }
+  });
+  return parts;
+}
+window.RafikSpeechParts = speechParts;   // for tests
+async function fetchVoice(text, before, after) {
   if (!EL_VOICE) return null;
   for (let attempt = 0; attempt < 2; attempt++) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
     try {
-      const r = await fetch("/api/tts", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: LANG, timing: true }) });
+      const r = await fetch("/api/tts", { method: "POST", signal: ctl.signal, headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
+        body: JSON.stringify({ text, lang: LANG, timing: true, voice: persona(), previous_text: before || "", next_text: after || "" }) });
       if (r.ok) {
         // audio plus when each character is spoken, so the face can mouth the sounds
         const j = await r.json(), bin = atob(j.audio), bytes = new Uint8Array(bin.length);
@@ -305,8 +398,12 @@ async function fetchVoice(text) {
         const blob = new Blob([bytes], { type: "audio/mpeg" }); blob.align = j.alignment || null;
         return blob;
       }
+      // 503: ElevenLabs is off for good (no key, no credits): the browser voice from now on.
+      // 502: too slow this once: the browser says this part, the next part tries ElevenLabs again.
       if (r.status === 503 || r.status === 404) { EL_VOICE = false; console.warn("[rafik] ElevenLabs voice unavailable:", await r.text()); return null; }
-    } catch (e) { }
+      if (r.status === 502) return null;
+    } catch (e) { if (e && e.name === "AbortError") return null; }   // no answer in time: never leave Rafik frozen
+    finally { clearTimeout(timer); }
     await new Promise(ok => setTimeout(ok, 600));
   }
   return null;
@@ -317,64 +414,83 @@ function speak(sentences, ended, perSentence) {
   if (MUTED) {
     let k = 1; const step = () => { if (gen !== GEN) return; if (k++ < sentences.length) { perSentence && perSentence(); setTimeout(step, 700); } else onDone(); }; setTimeout(step, 700); return;
   }
-  speaking = true; $("#stage").classList.add("speaking");
-  fetchVoice(sentences.join(" ")).then(blob => {
+  speaking = true; $("#stage").classList.add("speaking"); avatarState();
+  const parts = speechParts(sentences);
+  let shown = 1;   // the first line is already on screen
+  const revealTo = upto => { while (shown < sentences.length && shown <= upto) { shown++; onSentence && onSentence(); } };
+  if (!parts.length) { revealTo(Infinity); return finishSpeech(gen); }
+  const audio = [];
+  const get = k => audio[k] || (audio[k] = fetchVoice(parts[k].text, parts[k - 1] && parts[k - 1].text, parts[k + 1] && parts[k + 1].text));
+  const play = async k => {
     if (gen !== GEN) return;
-    if (blob) playVoice(blob, sentences, gen); else browserQueue(sentences, 0, gen);
-  });
+    if (k >= parts.length) { revealTo(Infinity); return finishSpeech(gen); }
+    const blob = await get(k);
+    if (gen !== GEN) return;
+    if (!blob) return browserParts(parts, k, gen, revealTo);   // ElevenLabs off or too slow: the browser says the rest
+    revealTo(parts[k].upto);
+    if (k + 1 < parts.length) get(k + 1);                       // fetch the next part while this one plays
+    playPart(blob, parts[k].text, gen, () => play(k + 1), () => browserParts(parts, k, gen, revealTo));
+  };
+  play(0);
 }
 function finishSpeech(gen) {
   if (gen !== GEN) return;
-  speaking = false; window.RAFIK_SPEECH = null; $("#stage").classList.remove("speaking"); onDone && onDone();
+  speaking = false; window.RAFIK_SPEECH = null; $("#stage").classList.remove("speaking"); avatarState(); onDone && onDone();
 }
-function playVoice(blob, sentences, gen) {
-  // where each sentence starts, as a share of the whole text, to reveal it on time
-  const total = sentences.join(" ").length || 1; let acc = 0;
-  const starts = sentences.map(t => { const s = acc / total; acc += t.length + 1; return s; });
-  let shown = 1;
-  const reveal = upto => { while (shown < sentences.length && starts[shown] <= upto) { shown++; onSentence && onSentence(); } };
+function playPart(blob, text, gen, next, fail) {
   if (PLAYER._url) URL.revokeObjectURL(PLAYER._url);
   AUDIO = PLAYER; PLAYER._url = URL.createObjectURL(blob); PLAYER.src = PLAYER._url;
-  window.RAFIK_SPEECH = { align: blob.align, text: sentences.join(" "), player: true };   // for the face's lip-sync
-  AUDIO.ontimeupdate = () => { if (gen === GEN && AUDIO && AUDIO.duration) reveal(AUDIO.currentTime / AUDIO.duration + .02); };
-  AUDIO.onended = () => { reveal(1); finishSpeech(gen); };
+  window.RAFIK_SPEECH = { align: blob.align, text, player: true };   // for the face's lip-sync
+  let done = false, guard = null;
+  const once = f => { if (done || gen !== GEN) return; done = true; clearTimeout(guard); f(); };
+  AUDIO.ontimeupdate = null;
+  AUDIO.onended = () => once(next);
   // some phones never fire "ended": don't let the call get stuck waiting for it
-  AUDIO.onloadedmetadata = () => { const d = AUDIO && AUDIO.duration; if (d && isFinite(d)) setTimeout(() => { if (gen === GEN && speaking) { reveal(1); finishSpeech(gen); } }, (d + 2.5) * 1000); };
-  AUDIO.onerror = () => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); };
-  AUDIO.play().catch(() => { if (gen === GEN) browserQueue(sentences, shown - 1, gen, true); });
+  AUDIO.onloadedmetadata = () => { const d = AUDIO && AUDIO.duration; if (d && isFinite(d)) guard = setTimeout(() => once(next), (d + 2.5) * 1000); };
+  AUDIO.onerror = () => once(fail);
+  const p = AUDIO.play(); p && p.catch(() => once(fail));
 }
-// Fallback only: a calm male browser voice, never a female one.
+// Fallback only: a calm browser voice of the same gender as the chosen companion.
 const MALE = /\b(Andrew|Brian|Guy|Christopher|Eric|Roger|Davis|Steffan|Ryan|Thomas|David|Mark|Daniel|Henri|Paul|Remy|Rémy|Claude|Alain|Jean|Hamed|Hedi|Naayf|Shakir|Male)\b/i;
 const SPEECH_LANG = { ar: "ar-TN", fr: "fr-FR", en: "en-US" };
 const FEMALE = /female|zira|hazel|susan|aria|jenny|michelle|denise|julie|hortense|sonia|libby|emma|ava|samantha|karen|moira|tessa|amelie|amélie|audrey|marie/i;
+const FEMALE_OK = /\b(Reem|Amany|Salma|Zariyah|Layla|Mouna|Denise|Julie|Hortense|Eloise|Vivienne|Aria|Jenny|Michelle|Emma|Ava|Sonia|Libby|Samantha|Zira|Female)\b/i;
 function pickVoice() {
   const want = LANG === "fr" || LANG === "ar" ? LANG : "en";
+  if (persona() === "female") {   // the female companion: a female voice, Tunisian first for Derja
+    const fs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(want) && (FEMALE.test(v.name) || FEMALE_OK.test(v.name)));
+    const ftn = fs.filter(v => /tn/i.test(v.lang));
+    return (LANG === "ar" && ftn[0]) || fs.find(v => /natural|online|neural/i.test(v.name)) || fs[0] || null;
+  }
   const vs = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(want) && !FEMALE.test(v.name));
   // Derja: a Tunisian voice first (Edge has "Hedi, Arabic (Tunisia)"), then any male Arabic one
   const tn = vs.filter(v => /tn/i.test(v.lang));
   return (LANG === "ar" && (tn.find(v => MALE.test(v.name)) || tn[0])) ||
     vs.find(v => MALE.test(v.name) && /natural|online|neural/i.test(v.name)) || vs.find(v => MALE.test(v.name)) || null;
 }
-function browserQueue(sentences, from, gen, alreadyShownFirst) {
-  if (!("speechSynthesis" in window)) { sentences.slice(from + 1).forEach(() => onSentence && onSentence()); return finishSpeech(gen); }
+function browserParts(parts, from, gen, revealTo) {
+  if (gen !== GEN) return;
+  if (!("speechSynthesis" in window)) { revealTo(Infinity); return finishSpeech(gen); }
   let i = from;
   const next = () => {
     if (gen !== GEN) return;
-    if (i > from || (i > 0 && !alreadyShownFirst)) onSentence && onSentence();
-    if (i >= sentences.length) return finishSpeech(gen);
-    browserSay(sentences[i++], next);
+    if (i >= parts.length) { revealTo(Infinity); return finishSpeech(gen); }
+    const part = parts[i++]; revealTo(part.upto); browserSay(part.text, next);
   };
-  browserSay(sentences[i++], next);
+  next();
 }
 function browserSay(text, next) {
   // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"
-  if (LANG !== "fr") text = text.replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
-  const u = new SpeechSynthesisUtterance(text);
-  const v = pickVoice();
-  // Android often has Arabic voices for ar-SA/ar-EG but no ar-TN voice. Asking
-  // that installed voice to speak with ar-TN can make speechSynthesis fail silently.
-  u.lang = v ? v.lang : (SPEECH_LANG[LANG] || "en-US");
-  if (v) u.voice = v; else u.pitch = .8;   // no male voice installed: lower the pitch
+if (LANG !== "fr") {
+  text = text
+    .replace(/\bR(AFIKA|afika|AFIQA|afiqa)\b/g, "Rafeeka")
+    .replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
+}
+const u = new SpeechSynthesisUtterance(text);
+const v = pickVoice();
+u.lang = v ? v.lang : (SPEECH_LANG[LANG] || "en-US");
+if (v) u.voice = v;
+else u.pitch = persona() === "female" ? 1.1 : .8;
   u.rate = .92;
   // the browser voice gives no timings: the face estimates them, re-synced at each word
   const sp = window.RAFIK_SPEECH = { text, est: true, at: 0, from: 0 };
@@ -389,12 +505,23 @@ function stopSpeech() {
   GEN++; speaking = false; window.RAFIK_SPEECH = null;
   if (AUDIO) { try { AUDIO.pause(); AUDIO.ontimeupdate = AUDIO.onended = AUDIO.onerror = AUDIO.onloadedmetadata = null; } catch (e) { } AUDIO = null; }
   try { speechSynthesis.cancel(); } catch (e) { }
-  $("#stage").classList.remove("speaking");
+  $("#stage").classList.remove("speaking"); avatarState();
 }
 function afterSpeech(ended) {
   if (ended) { stopTurn(); if (CURRENT === "talk") setTimeout(() => { if (CALL && CALL.ended && !$("#chat .alert")) hangup(); }, 3500); return; }
   setTimeout(listenTurn, 150);   // a breath after Rafik stops, so the mic doesn't catch his last word
 }
+
+// "Say hello" in the My Rafik studio: one short greeting in the person's language, with lip-sync
+const HELLO_TEXT = { ar: "عسلامة! أنا رفيق، ديما معاك.", fr: "Bonjour ! Je suis Rafik, je suis là avec vous.", en: "Hello! I'm Rafik. I'm here with you." };
+const HELLO_TEXT_F = { ar: "عسلامة! أنا رفيقة، ديما معاك.", fr: "Bonjour ! Je suis Rafika, je suis là avec vous.", en: "Hello! I'm Rafika. I'm here with you." };
+window.rafikPreviewVoice = ch => {
+  if (CALL && !CALL.ended) return false;
+  PREVIEW_AS = ch === "female" || ch === "male" ? ch : null;
+  const hello = persona() === "female" ? HELLO_TEXT_F : HELLO_TEXT;
+  speak([hello[LANG] || hello.en], true); return true;
+};
+$("#talkGestures").onclick = () => { const grid = window.RafikStudio && window.RafikStudio.gestureGrid(closeSheet); if (grid) sheet(h("div", {}, h("h2", {}, "Rafik's gestures"), grid)); };
 
 // ---------- hands-free listening, like a phone call ----------
 // The mic opens once when the call starts and stays open until hang-up. After each of
@@ -458,6 +585,7 @@ function level() {
 }
 function showListening(on, text) {
   for (const id of ["#listenPill", "#medListen"]) { const el = $(id); if (el) el.classList.toggle("off", !on); }
+  if (on) AV("setState", speaking ? "speaking" : "listening"); else avatarState();
   if (text) { text = tr(text); $("#listenTxt").textContent = text; const m = $("#medListenTxt"); if (m) m.textContent = text; }
   $("#talkMic").classList.toggle("live", on);
 }
@@ -674,15 +802,12 @@ async function renderReports() {
   const body = $("#reportBody"); body.innerHTML = "";
   const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
   file.onchange = () => { if (file.files[0]) { const fd = new FormData(); fd.append("photo", file.files[0]); analyzeLab(fd); } };
-  const pdf = h("input", { type: "file", accept: "application/pdf", class: "hidden" });
-  pdf.onchange = () => { if (pdf.files[0]) { const fd = new FormData(); fd.append("photo", pdf.files[0]); analyzeLab(fd); } };
   body.append(h("div", { class: "card" }, h("div", { class: "doc" },
     h("div", { class: "paper" }, h("b", {}, "Lab Report"), h("small", {}, "(Results)"), h("i"), h("i", { style: "width:70%" }), h("i"), h("i", { style: "width:55%" }), h("i"), LAB ? h("span", { class: "ok" }, icon("checkCircle", 30, 2)) : null),
     h("div", {}, h("div", { class: "doc-t" }, LAB ? "Your report has been uploaded." : "Got a lab report?"),
-      h("div", { class: "muted", style: "margin-top:8px;font-size:14.5px" }, LAB ? "Rafik explains it in simple terms." : "Take a photo or choose a PDF, and Rafik explains each value against the targets your doctor set.")))));
+      h("div", { class: "muted", style: "margin-top:8px;font-size:14.5px" }, LAB ? "Rafik explains it in simple terms." : "Take a photo and Rafik explains each value against the targets your doctor set.")))));
   if (!LAB) {
-    body.append(h("button", { class: "btn primary compact", onclick: () => file.click() }, icon("camera", 20), "Photograph my report"), file,
-      h("button", { class: "btn primary compact", onclick: () => pdf.click() }, icon("upload", 20), "Choose a PDF report"), pdf,
+    body.append(h("button", { class: "btn primary", onclick: () => file.click() }, icon("camera", 22), "Photograph my report"), file,
       h("button", { class: "btn quiet", onclick: () => { const fd = new FormData(); fd.append("demo", "1"); analyzeLab(fd); } }, "Try with a sample report"));
   } else {
     if (LAB.simulated) body.append(h("div", { style: "margin:2px 0 10px" }, h("span", { class: "sim" }, "Sample report (simulated reading)")));

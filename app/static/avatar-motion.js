@@ -1,4 +1,6 @@
-// Rafik's face on the talk screen. One loop drives everything so the motions stay in step:
+// Rafik's 2D photo face on the talk screen: the FALLBACK used only when the 3D companion
+// (avatar/*.js) can't run (no WebGL). While the 3D companion is shown, #stage has the class
+// "is-3d" and this loop rests. One loop drives everything so the motions stay in step:
 // - head pose: slow idle sway/float (as in Rayen's 3D avatar), nods and tilts that follow his voice,
 //   with the room behind moving less than he does (depth);
 // - mouth: the shape of the sound being said (M/B/P closed, F/V, A, E/I, O, U, other consonants), timed
@@ -16,88 +18,9 @@
   const MOUTH = {}; face.querySelectorAll(".mouth").forEach(m => { MOUTH[m.className.match(/v-(\w+)/)[1]] = m; });
   const looks = { left: q(".look-left"), right: q(".look-right"), up: q(".look-up") };
 
-  // ---- loudness of the voice that is playing ----
-  let ctx = null, analyser = null, srcNode = null, stream = null, buf = null, peak = 0.08;   // keep the stream referenced, or Chrome garbage-collects it and the level goes flat
-  const ensureCtx = () => {
-    if (ctx) return;
-    try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; }
-  };
-  addEventListener("pointerdown", () => { ensureCtx(); ctx && ctx.state !== "running" && ctx.resume().catch(() => { }); }, { capture: true, passive: true });
-  const hook = () => {
-    const p = window.RAFIK_PLAYER, cap = p && p.captureStream;   // not Firefox's mozCaptureStream: it mutes the element
-    if (!cap) return;
-    ensureCtx(); if (!ctx) return;
-    ctx.state !== "running" && ctx.resume().catch(() => { });
-    try {
-      stream = cap.call(p);
-      if (!stream.getAudioTracks().length) return;
-      if (srcNode) srcNode.disconnect();
-      srcNode = ctx.createMediaStreamSource(stream);        // analysed only, never connected to the speakers
-      if (!analyser) {
-        analyser = Object.assign(ctx.createAnalyser(), { fftSize: 1024, smoothingTimeConstant: 0.2 });
-        const mute = ctx.createGain(); mute.gain.value = 0;              // keeps the graph running; adds no sound
-        analyser.connect(mute); mute.connect(ctx.destination);
-      }
-      srcNode.connect(analyser); buf = new Float32Array(analyser.fftSize);
-    } catch (e) { analyser = null; }
-  };
-  const player = () => window.RAFIK_PLAYER;
-  if (player()) player().addEventListener("playing", () => setTimeout(hook, 30));
-  const realLevel = () => {
-    const p = player();
-    if (!analyser || !ctx || ctx.state !== "running" || !p || p.paused) return null;
-    analyser.getFloatTimeDomainData(buf);
-    let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
-    const rms = Math.sqrt(sum / buf.length);
-    peak = Math.max(rms, peak * 0.995, 0.03);
-    return Math.min(1, Math.max(0, (rms - 0.006) / (peak * 0.85)));
-  };
-  // speech-like stand-in: syllables ~5/s riding on slower phrase swells, with short pauses
-  const fakeLevel = s => {
-    const syl = Math.max(0, Math.sin(s * 31) * 0.6 + Math.sin(s * 17.3) * 0.4);
-    const phrase = 0.55 + 0.45 * Math.sin(s * 1.9) * Math.sin(s * 0.7 + 1);
-    return Math.max(0, syl * phrase * 1.15 - (Math.sin(s * 0.9) > 0.93 ? 1 : 0));
-  };
-
-  // ---- which mouth shape each letter needs (English, French, Derja in Latin or Arabic script) ----
-  const V = {};
-  const put = (chars, v) => { for (const c of chars) V[c] = v; };
-  put("aàâäáã", "a"); put("eéèêëiîïíyÿ", "e"); put("oôöó", "o"); put("uùûüúw", "u");
-  put("mbp", "mbp"); put("fv", "fv");
-  put("اآأإىةعحهء", "a"); put("يئ", "e"); put("وؤ", "u"); put("بم", "mbp"); put("ف", "fv"); put("شج", "u");
-  const visemeAt = (text, i) => {
-    const c = (text[i] || " ").toLowerCase(), n = (text[i + 1] || "").toLowerCase(), p = (text[i - 1] || "").toLowerCase();
-    if (/[\u064B-\u0652\u0640]/.test(c)) return i > 0 ? visemeAt(text, i - 1) : "rest";   // Arabic vowel marks, tatweel: keep the letter's shape
-    if (/[\s.,;:!?¿¡"'«»()\-–—…،؟؛]/.test(c)) return "rest";
-    if (c === "o" && n === "u" || c === "u" && p === "o") return "u";            // ou
-    if ((c === "a" || c === "e") && n === "u" || c === "u" && (p === "a" || p === "e")) return "o";   // au, eau
-    if (c === "h" && /[cs]/.test(p)) return "u";                                     // ch, sh: rounded lips
-    if (c === "p" && n === "h") return "fv";                                         // ph
-    return V[c] || (/[\p{L}\p{N}]/u.test(c) ? "cons" : "rest");
-  };
-  // index of the character being said right now
-  let ptr = 0;
-  const speechIndex = () => {
-    const sp = window.RAFIK_SPEECH, p = player();
-    if (!sp) return null;
-    if (sp.align && p && !p.paused) {
-      const t = p.currentTime * 1000 + 35, a = sp.align;                            // look 35 ms ahead, like real speakers
-      if (ptr >= a.start.length || a.start[ptr] > t) ptr = 0;
-      while (ptr < a.start.length - 1 && a.end[ptr] <= t) ptr++;
-      if (t > a.end[a.end.length - 1] + 80) return { text: a.chars, i: -1 };
-      return { text: a.chars, i: ptr };
-    }
-    if (sp.player && p && !p.paused && p.duration) {                                // audio without timings: spread evenly
-      const i = Math.floor(p.currentTime / p.duration * sp.text.length);
-      return { text: sp.text, i };
-    }
-    if (sp.est && sp.at) {                                                          // browser voice: ~13 letters/s from the last word
-      const i = sp.from + Math.floor((performance.now() - sp.at) / 1000 * 13);
-      const end = sp.text.slice(sp.from).search(/\s|$/) + sp.from;                 // don't run past the current word
-      return { text: sp.text, i: Math.min(i, end) };
-    }
-    return null;
-  };
+  // loudness and mouth shapes come from avatar/voice-sync.js, shared with the 3D companion
+  const VS = window.RafikVoiceSync;
+  if (!VS) return;
 
   // ---- state ----
   let level = 0, prevLevel = 0, nod = 0, nodV = 0, tilt = 0, tiltTarget = 0;
@@ -112,12 +35,12 @@
   let last = 0;
   const frame = ms => {
     requestAnimationFrame(frame);
-    if (reduce.matches || document.hidden || !view.classList.contains("active")) { if (last) { rest(); last = 0; } return; }
+    if (reduce.matches || document.hidden || !view.classList.contains("active") || stage.classList.contains("is-3d")) { if (last) { rest(); last = 0; } return; }
     const dt = Math.min(0.05, last ? (ms - last) / 1000 : 0.016); last = ms;
     const s = ms / 1000, talking = stage.classList.contains("speaking");
 
     // voice level, smoothed: fast attack, slower release, like a jaw
-    const raw = talking ? (realLevel() ?? fakeLevel(s)) : 0;
+    const raw = talking ? VS.level(s) : 0;
     level += (raw - level) * (raw > level ? 0.6 : 0.16);
     stage.dataset.level = level.toFixed(2);
 
@@ -144,13 +67,7 @@
 
     // mouth: the shape of the sound being said; the still picture's smile when he isn't talking
     let want = null;
-    if (talking) {
-      const at = speechIndex();
-      if (at && at.i >= 0) want = visemeAt(at.text, at.i);
-      else if (at) want = "rest";
-      else want = level < 0.07 ? "rest" : level < 0.25 ? "cons" : level < 0.55 ? "e" : "a";   // no text known: follow loudness
-      if (want !== "rest" && want !== "mbp" && level < 0.03 && realLevel() !== null) want = "rest";
-    }
+    if (talking) want = VS.viseme(level);
     // hold each shape at least 55 ms so fast letters don't flicker (closed lips always show: they matter most)
     if (want !== shape && (s - shapeSince > 0.055 || want === "mbp" || want === null)) { shape = want; shapeSince = s; }
     for (const k in MOUTH) set(MOUTH[k], k === shape);

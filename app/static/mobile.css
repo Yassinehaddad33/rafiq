@@ -210,7 +210,6 @@ input, textarea, select { font: inherit; color: var(--ink); }
 .btn.primary { background: linear-gradient(180deg, #5e8562, var(--sage-d)); color: #fff; box-shadow: 0 10px 22px rgba(63,99,69,.3); }
 .btn.ghost { border: 1.8px solid var(--sage-d); color: var(--sage-dd); background: rgba(255,251,244,.6); }
 .btn.quiet { height: 44px; font-size: 15px; color: var(--ink-2); }
-.btn.compact { height: 50px; font-size: 16px; margin-bottom: 12px; }  /* still above the 48px touch target */
 .btn:disabled { opacity: .55; }
 .rafik-says { display: flex; gap: 14px; align-items: center; margin: 22px 20px 0; min-height: 96px; }
 .rafik-says .msg { flex: 1; max-width: none; font-size: 16.5px; }
@@ -324,23 +323,77 @@ input, textarea, select { font: inherit; color: var(--ink); }
 
 .logo .face { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; position: static; animation: none; }
 
-/* Right to left, for Derja in Arabic script. dir="rtl" already flips flex rows and text alignment;
-   only what is placed or drawn by hand is fixed here. Rafik's pictures are never mirrored. */
-html[dir="rtl"] body { font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, system-ui, sans-serif; }
-html[dir="rtl"] .brand-panel .script, html[dir="rtl"] .brand-panel .tag { font-family: inherit; }
-html[dir="rtl"] .tile, html[dir="rtl"] .row-card { text-align: right; }
-html[dir="rtl"] .online { right: auto; left: 16px; }
-html[dir="rtl"] .msg.me { border-bottom-right-radius: 20px; border-bottom-left-radius: 6px; }
-html[dir="rtl"] .msg.rafik { border-bottom-left-radius: 20px; border-bottom-right-radius: 6px; }
-html[dir="rtl"] .ic-back svg, html[dir="rtl"] .ic-chevron svg, html[dir="rtl"] .ic-send svg { transform: scaleX(-1); }
-html[dir="rtl"] .switch::after { left: auto; right: 3px; }
-html[dir="rtl"] .switch.on::after { transform: translateX(-20px); }
-html[dir="rtl"] .leaf-deco { right: auto; left: -30px; }
-html[dir="rtl"] .paper .ok { right: auto; left: -10px; }
-html[dir="rtl"] .why, html[dir="rtl"] input[type="number"] { direction: ltr; unicode-bidi: isolate; }
+/* Derja keeps the same left-to-right layout as French and English; only the font changes. */
+html[lang="ar"] body { font-family: "Segoe UI", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, system-ui, sans-serif; }
+html[lang="ar"] .brand-panel .script, html[lang="ar"] .brand-panel .tag { font-family: inherit; }
 
 /* listening pill on the medication screen: just above the bottom edge */
 .listening.med { position: sticky; top: auto; bottom: 18px; left: auto; transform: none; margin: 14px auto 6px; width: max-content; }
 .listening.med.off { transform: translateY(8px); }
 a.row-card { text-decoration: none; color: inherit; }
 #v-home .pad { position: relative; z-index: 6; }  /* keep the tiles above the talk-zone arc */
+
+/* Answer board: big tappable answers while Rafik asks a rating or a choice question (app/boards.py).
+   Numbers and words carry the meaning, never colour alone; every button is at least 48px tall. */
+.board { width: min(100%, 460px); background: var(--paper); border: 1px solid var(--line); border-radius: var(--r);
+  box-shadow: var(--shadow-m); padding: 12px 12px 10px; display: flex; flex-direction: column; gap: 10px; }
+.board[hidden] { display: none; }
+.board-title { font-size: 16px; font-weight: 650; color: var(--sage-dd); text-align: center; line-height: 1.3; }
+.board-scale { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.board-num, .board-choice { min-height: 52px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card);
+  color: var(--ink); font: inherit; font-size: 20px; font-weight: 650; cursor: pointer; padding: 6px 10px;
+  transition: transform .12s var(--ease), background .15s, border-color .15s; }
+.board-choice { font-size: 17px; font-weight: 600; }
+.board-choices { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.board-choices.two { grid-template-columns: 1fr 1fr; }
+.board-num:hover, .board-choice:hover { border-color: var(--sage); }
+.board-num:focus-visible, .board-choice:focus-visible { outline: 3px solid var(--sage-d); outline-offset: 2px; }
+.board-num:active, .board-choice:active { transform: scale(.96); }
+.board .picked { background: var(--sage-d); border-color: var(--sage-d); color: #fff; }
+.board button:disabled:not(.picked) { opacity: .45; }
+.board-ends { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--ink-2); font-weight: 550; }
+@media (min-width: 520px) { .board-scale { grid-template-columns: repeat(11, 1fr); } .board-num { font-size: 18px; padding: 6px 0; } }
+@media (prefers-reduced-motion: no-preference) { .board:not([hidden]) { animation: board-in .28s var(--ease); } }
+@keyframes board-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+#v-talk.board-on .chat { bottom: 330px; }
+
+/* ---------- Polish (2026-12-01): larger words, calmer layout, nothing cut off or hidden ----------
+   For older eyes and fingers: body text at least 14.5px, titles 17px+, secondary text darker,
+   every target 48px+, and the home cards can no longer push past the edge of a small phone. */
+:root { --ink-2: #5b554b; }   /* secondary text, about 6:1 on the cream background (was about 4.9:1) */
+button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--sage-d); outline-offset: 2px; }
+
+/* home: the companion melts into the page instead of ending on a hard line */
+.hero { height: 418px; }
+.hero::after { z-index: 2; height: 170px; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(245,238,226,0) 0%, rgba(245,238,226,.6) 48%, var(--cream) 92%); }
+.greet { bottom: 24px; padding: 16px 20px; background: rgba(255,251,244,.97); border: 1px solid rgba(233,223,205,.85); }
+.greet b { font-size: 20px; letter-spacing: -.2px; }
+.greet #greet2 { font-size: 17px; color: var(--ink-2); }
+.talkzone .label { font-size: 19px; margin-top: 16px; }
+.talkzone .sub { font-size: 15px; }
+
+/* home cards: the icon sits above the words, so long words ("Appointments") always fit */
+.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.tile { flex-direction: column; align-items: flex-start; gap: 10px; padding: 14px 16px; min-height: 112px; border-radius: 22px; }
+.tile .t { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
+.tile .s { font-size: 14.5px; line-height: 1.3; margin-top: 4px; }
+.row-card { padding: 16px; gap: 14px; min-height: 78px; border-radius: 22px; }
+.row-card .t { font-size: 17px; line-height: 1.25; }
+.row-card .s { font-size: 14.5px; line-height: 1.35; margin-top: 3px; }
+.badge-ic { width: 50px; height: 50px; border-radius: 16px; }
+.tile:hover, .row-card:hover { box-shadow: var(--shadow-m); }
+
+/* bottom bar: easy to read, clear "you are here", and the last card is never hidden under it */
+.nav { height: 80px; background: rgba(255,251,244,.97); border: 1px solid rgba(233,223,205,.85); }
+.nav button { font-size: 13.5px; gap: 5px; }
+.nav button.on { box-shadow: inset 0 0 0 1.5px rgba(85,122,88,.28); }
+.scroll { padding-bottom: 128px; }
+
+/* screens and conversation: bigger words */
+.topbar h1 { font-size: 21px; }
+.card h3 { font-size: 17px; }
+.card .muted, .muted { font-size: 14.5px; }
+.msg { font-size: 17px; line-height: 1.45; padding: 13px 16px; }
+.typebox input { font-size: 16.5px; }
+.chip { font-size: 15.5px; padding: 11px 17px; }

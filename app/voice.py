@@ -13,13 +13,18 @@ from collections import OrderedDict
 
 import httpx
 
-from . import config, rules
+from . import config, rules, speech
 
 API = "https://api.elevenlabs.io/v1"
-# Calm and slow: high stability, little style exaggeration, slightly slower pace.
-# Tuned for a calm, smooth, natural voice: steady but not flat, close to the original
-# timbre, no dramatic style, a touch slower than normal speech.
-SETTINGS = {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True, "speed": 0.9}
+# Warm and calm, for older listeners (English and French). Before: stability 0.7, similarity 0.9, style 0, speed 0.9.
+# - stability 0.6: still steady, with more natural rise and fall; higher stability tends to a monotone read.
+# - similarity_boost 0.8: close to the original timbre; very high values can also copy artefacts of the sample.
+# - style 0.1: a touch of warmth; higher values add latency and can sound theatrical.
+# - speed 0.92: still a little slower than normal speech for older ears, without dragging.
+# Chosen from ElevenLabs' guidance, not yet by ear: compare old and new with
+#   python scripts/voice_audition.py --settings
+SETTINGS = {"stability": 0.6, "similarity_boost": 0.8, "style": 0.1, "use_speaker_boost": True, "speed": 0.92}
+SETTINGS_BEFORE = {"stability": 0.7, "similarity_boost": 0.9, "style": 0.0, "use_speaker_boost": True, "speed": 0.9}
 # Derja: a little more expressive and less flat (warmer), still calm and slow enough for older listeners.
 SETTINGS_AR = {"stability": 0.5, "similarity_boost": 0.85, "style": 0.25, "use_speaker_boost": True, "speed": 0.93}
 # Best audio first; plans that don't allow it fall back automatically.
@@ -36,6 +41,21 @@ _slots = threading.BoundedSemaphore(2)
 _lock = threading.Lock()
 _state = {"ok": None, "detail": "not checked", "checked_at": 0.0}
 MAX_CACHE = 300
+# One /api/tts answer must fit well inside the server's 30 s limit (vercel.json maxDuration), retries and the
+# female-to-male fallback included. Before, 4 tries of up to 30 s each could outlive the function: the browser
+# then waited ~30 s for a 504, retried, and Rafik sat silent mid-call.
+TTS_DEADLINE = 20.0
+REQUEST_TIMEOUT = 12.0
+CONTEXT_CHARS = 300   # how much of the neighbouring sentences ElevenLabs gets for intonation (not billed, not spoken)
+
+
+def deadline() -> float:
+    return time.monotonic() + TTS_DEADLINE
+
+
+def over_budget() -> bool:
+    return bool(config.TTS_DAILY_CHARS) and _budget["day"] == time.strftime("%Y-%m-%d") \
+        and _budget["used"] >= config.TTS_DAILY_CHARS
 
 
 def enabled() -> bool:
@@ -51,32 +71,52 @@ def status() -> str:
 
 
 _NAME = re.compile(r"\bR(?:AFIK|afik|AFIQ|afiq)\b")
+_NAME_F = re.compile(r"\bR(?:AFIKA|afika|AFIQA|afiqa)\b")
 
 
 def spoken(text: str, lang: str = "en") -> str:
-    """Respell the name for the speech engine: ra-FEEK, stress on the second syllable.
-    French already stresses the last syllable, so French text is left alone."""
-    if lang == "fr":
-        return text
+    """The text exactly as the speech engine should read it (never shown on screen):
+    markup removed, times/units/abbreviations in words (app/speech.py, app/rules/pronunciation.yaml),
+    and the name respelled ra-FEEK in English. French already stresses the last syllable, so the name
+    is left alone there; Derja only uses its native-reviewed table."""
+    text = speech.for_voice(text, lang)
     if lang == "ar":
         return pronounce(text)
-    return _NAME.sub(config.RAFIK_SPOKEN_NAME, text)
+    text = pronounce(text, lang)
+    if lang == "fr":
+        return text
+    return _NAME.sub(config.RAFIK_SPOKEN_NAME, _NAME_F.sub(config.RAFIKA_SPOKEN_NAME, text))
 
 
-def pronounce(text: str) -> str:
-    """Respell words for the Derja voice from app/rules/pronunciation.yaml (what is shown on screen stays as written)."""
-    table = rules.pronunciation().get("ar") or {}
+def pronounce(text: str, lang: str = "ar") -> str:
+    """Respell words for the voice from app/rules/pronunciation.yaml (what is shown on screen stays as written)."""
+    table = rules.pronunciation().get(lang) or {}
     for k in sorted(table, key=len, reverse=True):
         text = re.sub(rf"(?<![\w/]){re.escape(k)}(?![\w/])", table[k], text)
     return text
 
 
-def voice_for(lang: str) -> str:
-    return config.ELEVENLABS_VOICE_ID_AR if lang == "ar" else config.ELEVENLABS_VOICE_ID
+PERSONAS = ("male", "female")
 
 
-def key_for(text: str, lang: str) -> str:
-    raw = f"{voice_for(lang)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
+def voice_for(lang: str, persona: str = "male") -> str:
+    """The ElevenLabs voice for a language and the companion the person chose (male by default).
+    French can have its own native voice (ELEVENLABS_VOICE_ID_FR / _FEMALE_FR); empty = the English one."""
+    if persona == "female" and config.ELEVENLABS_VOICE_ID_FEMALE:
+        if lang == "ar":
+            return config.ELEVENLABS_VOICE_ID_FEMALE_AR
+        if lang == "fr":
+            return config.ELEVENLABS_VOICE_ID_FEMALE_FR or config.ELEVENLABS_VOICE_ID_FEMALE
+        return config.ELEVENLABS_VOICE_ID_FEMALE
+    if lang == "ar":
+        return config.ELEVENLABS_VOICE_ID_AR
+    if lang == "fr":
+        return config.ELEVENLABS_VOICE_ID_FR or config.ELEVENLABS_VOICE_ID
+    return config.ELEVENLABS_VOICE_ID
+
+
+def key_for(text: str, lang: str, persona: str = "male") -> str:
+    raw = f"{voice_for(lang, persona)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -103,13 +143,19 @@ def _parse_alignment(a) -> dict | None:
     return None
 
 
-def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes] | None:
-    """Return (key, mp3 bytes), or None if ElevenLabs is off or failed.
-    timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key)."""
+def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male",
+          previous_text: str = "", next_text: str = "", until: float | None = None) -> tuple[str, bytes] | None:
+    """Return (key, mp3 bytes), or None if ElevenLabs is off, failed, or could not answer before `until`
+    (a time.monotonic() deadline, default TTS_DEADLINE from now).
+    timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key).
+    previous_text / next_text: the sentences around this one, so a reply spoken in several short requests
+    keeps one natural intonation (ElevenLabs request stitching)."""
+    until = until or deadline()
     text = spoken((text or "").strip(), lang)
     if not text or not enabled():
         return None
-    k = key_for(text, lang)
+    persona = persona if persona in PERSONAS else "male"
+    k = key_for(text, lang, persona)
     hit = cached(k)
     if hit:
         return k, hit
@@ -123,17 +169,36 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
     body = {"text": text, "model_id": config.ELEVENLABS_MODEL, "voice_settings": SETTINGS_AR if lang == "ar" else SETTINGS}
     if lang in LANG_CODES and config.ELEVENLABS_MODEL.startswith(("eleven_turbo_v2_5", "eleven_flash_v2_5")):
         body["language_code"] = LANG_CODES[lang]
+    context = {}
+    if (previous_text or "").strip():
+        context["previous_text"] = spoken(previous_text.strip(), lang)[-CONTEXT_CHARS:]
+    if (next_text or "").strip():
+        context["next_text"] = spoken(next_text.strip(), lang)[:CONTEXT_CHARS]
+    body.update(context)
     r = None
     for attempt in range(4):
+        left = until - time.monotonic()
+        if left < 1:
+            break   # out of time: the browser voice says this part, ElevenLabs stays on for the next one
         path = "/with-timestamps" if timed else ""
         try:
-            with _slots:
-                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang)}{path}?output_format={FORMATS[_fmt['i']]}",
+            if not _slots.acquire(timeout=left):
+                break
+            try:
+                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang, persona)}{path}?output_format={FORMATS[_fmt['i']]}",
                                headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
-                               json=body, timeout=30)
+                               json=body, timeout=min(REQUEST_TIMEOUT, left))
+            finally:
+                _slots.release()
         except httpx.HTTPError as e:
             _mark(None, f"network: {type(e).__name__}")  # a network blip does not disable the voice
             r = None
+        # the neighbouring sentences were refused: the same request without them
+        if context and r is not None and r.status_code in (400, 422) and "format" not in r.text.lower():
+            for k in context:
+                body.pop(k, None)
+            context = {}
+            continue
         # timings not available here: carry on with plain audio
         if timed and r is not None and r.status_code in (404, 405, 422):
             timed = False
@@ -145,7 +210,9 @@ def synth(text: str, lang: str = "en", timed: bool = False) -> tuple[str, bytes]
         # busy (429) or a server hiccup: wait a moment and try again, same voice
         if r is not None and r.status_code not in (429, 500, 502, 503, 504):
             break
-        time.sleep(0.5 * (2 ** attempt))
+        pause = min(0.5 * (2 ** attempt), until - time.monotonic() - 1)
+        if pause > 0:
+            time.sleep(pause)
     if r is None:
         return None
     if r.status_code != 200:

@@ -33,7 +33,7 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 RAFIK_MODEL = os.environ.get("RAFIK_MODEL", "claude-opus-5-5")
 # Google Gemini works too: used when there is no Claude key (GEMINI_API_KEY or GOOGLE_API_KEY).
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")  # lite writes weak Derja
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-lite-latest")
 LLM_PROVIDER = "anthropic" if ANTHROPIC_API_KEY else "gemini" if GEMINI_API_KEY else None
 RAFIK_OFFLINE = os.environ.get("RAFIK_OFFLINE", "").lower() in ("1", "true", "yes") or not LLM_PROVIDER
 
@@ -56,10 +56,19 @@ ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
 ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "nPczCjzI2devNBz1zQrb")
 # Optional: another ElevenLabs voice for Derja (pick one with scripts/voice_audition.py --derja). Empty = same voice.
 ELEVENLABS_VOICE_ID_AR = os.environ.get("ELEVENLABS_VOICE_ID_AR", "").strip() or ELEVENLABS_VOICE_ID
+# The female companion's voice (the person picks the character in "My Rafik"). Default: "Matilda", a premade
+# warm female voice. If it fails, the app falls back to the default voice above.
+ELEVENLABS_VOICE_ID_FEMALE = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE", "XrExE9yKIg1WjnnlVkGX").strip()
+ELEVENLABS_VOICE_ID_FEMALE_AR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_AR", "").strip() or ELEVENLABS_VOICE_ID_FEMALE
+# Optional: native French voices. Brian and Matilda are English voices and keep an English accent in French.
+# Pick ones with scripts/voice_audition.py --french <voice ids>. Empty = the voices above.
+ELEVENLABS_VOICE_ID_FR = os.environ.get("ELEVENLABS_VOICE_ID_FR", "").strip()
+ELEVENLABS_VOICE_ID_FEMALE_FR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_FR", "").strip()
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 # How text-to-speech should spell Rafik's name so it is said "ra-FEEK" (stress on the
 # second syllable) and not "RAA-fik". Only the spoken audio changes, never the text shown.
 RAFIK_SPOKEN_NAME = os.environ.get("RAFIK_SPOKEN_NAME", "Rafeek")
+RAFIKA_SPOKEN_NAME = os.environ.get("RAFIKA_SPOKEN_NAME", "Rafeeka")   # the female companion, Rafika
 # Public deployments: cap how many characters of speech ElevenLabs may generate per
 # server per day, so a shared link can't use up the voice credits. 0 = no cap.
 TTS_DAILY_CHARS = int(os.environ.get("RAFIK_TTS_DAILY_CHARS", "30000" if ON_VERCEL else "0"))

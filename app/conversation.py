@@ -13,7 +13,7 @@ import re
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
-from . import companion, config, db, llm, memory, rules, safety
+from . import boards, companion, config, db, llm, memory, rules, safety, speech
 from .rules import normalize
 
 log = logging.getLogger("rafik.conversation")
@@ -26,6 +26,7 @@ TZ = ZoneInfo(config.TIMEZONE)
 T = {
     "en": {
         "hello": ["Hello {name}, it's RAFIK.", "Hi {name}, RAFIK here.", "{greet}, {name}! It's RAFIK.", "{greet} {name}, it's RAFIK calling."],
+        "hello_f": ["Hello {name}, it's Rafika.", "Hi {name}, Rafika here.", "{greet}, {name}! It's Rafika.", "{greet} {name}, it's Rafika calling."],
         "pill_intro": "It's {time}, time for your {med}: {dose} {unit}{route}, as {prescriber} prescribed.",
         "pill_intro_unconfirmed": "It's {time}, time for your {med}: {dose} {unit}{route}, from the plan you entered. Your doctor hasn't confirmed this plan yet.",
         "taper_stage": "Today is day {day} of stage {stage} of {count} of your {med} taper.",
@@ -101,6 +102,7 @@ T = {
     },
     "fr": {
         "hello": ["Bonjour {name}, c'est RAFIK.", "{greet} {name}, c'est RAFIK.", "Salut {name}, RAFIK à l'appareil."],
+        "hello_f": ["Bonjour {name}, c'est Rafika.", "{greet} {name}, c'est Rafika.", "Salut {name}, Rafika à l'appareil."],
         "pill_intro": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, comme l'a prescrit {prescriber}.",
         "pill_intro_unconfirmed": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, selon le plan que vous avez saisi. Votre médecin ne l'a pas encore confirmé.",
         "taper_stage": "Aujourd'hui, c'est le jour {day} de l'étape {stage} sur {count} de la diminution de votre {med}.",
@@ -145,6 +147,7 @@ T = {
 # Tunisian Derja in Arabic script (the default language). Needs a native speaker's review.
 T["ar"] = {
     "hello": ["عسلامة {name}، أنا رفيق.", "أهلا {name}، معاك رفيق.", "{greet} {name}! أنا رفيق.", "{greet} {name}، رفيق يكلّم فيك."],
+    "hello_f": ["عسلامة {name}، أنا رفيقة.", "أهلا {name}، معاك رفيقة.", "{greet} {name}! أنا رفيقة.", "{greet} {name}، رفيقة تكلّم فيك."],
     "pill_intro": "الساعة {time}، وقت الدوا متاعك {med}: {dose} {unit}{route}، كيما كتبهولك {prescriber}.",
     "pill_intro_unconfirmed": "الساعة {time}، وقت الدوا متاعك {med}: {dose} {unit}{route}، حسب البرنامج اللي دخّلتو. الطبيب متاعك مازال ما أكّدش البرنامج هذا.",
     "taper_stage": "اليوم هو النهار {day} من المرحلة {stage} على {count} في التنقيص متاع {med}.",
@@ -175,7 +178,7 @@ T["ar"] = {
     "glucose_logged": ["يعطيك الصحة، سجّلت {value} {unit}.", "فهمت، {value} {unit}، تسجّلت.", "باهي، {value} {unit}، كتبتها."],
     "glucose_low": "القيمة هذي تحت 70 ميليغرام في الديسيلتر، وهذا يتحسب سكر طايح.",
     "glucose_high": "القيمة هذي فوق حدّ التنبيه اللي حطّو الطبيب متاعك، ماللا علّمت بيها الفريق اللي يتبّع فيك.",
-    "score_unclear": ["فهمتك. باش نكتبها مليح، عطيني نمرة من 0 لـ 10.", "باهي. وكان نحطوها نمرة من 0 لـ 10، قدّاش تعطيها؟", "سامحني، ما شدّيتهاش مليح. نمرة برك من 0 لـ 10، اللي تحسّ بيها."],
+    "score_unclear": ["سامحني، تنجم تعطيني نمرة من 0 لـ 10؟", "نمرة برك من 0 لـ 10، اللي تحسّ بيها.", "سامحني، فاتتني. أما نمرة من 0 لـ 10؟"],
     "lunch_intro": ["قرب وقت الغدا! شنوّة باش تاكل اليوم؟", "الغدا قرّب! شنوّة الماكلة اليوم؟", "نحبّ نعرف، شنوّة غداك اليوم؟"],
     "lunch_unknown": "يظهر بنين. ما لقيتوش في الليستة متاع الماكلة عندي، ماللا إذا تنجم، صوّر صحنك في تطبيقة رفيق ونشوفوه حسب البرنامج متاعك.",
     "lunch_photo": ["إذا تحبّ، صوّر صحنك في التطبيقة ونتفرّج فيه من قريب.", "تنجم زادة تبعثلي تصويرة صحنك في التطبيقة، ونشوفوه مليح."],
@@ -247,11 +250,7 @@ _NEG_LATIN = ["mazelet", "mezelt", "ma khditouch", "ma 5dhitouch", "ma khdhitouc
               "nsitou", "nsitha", "ma drabtouch"]
 NEG += _NEG_LATIN
 NO += ["lala", "la la", "mouch tawa"] + _NEG_LATIN
-NO += ["ma3malt", "ma 3malt", "ma3maltech", "ma 3maltech", "ma9ist", "ma 9ist", "ma9istech", "ma 9istech", "ma qistech",
-       "ما عملتش", "ما عملت شي", "ما قستش", "ما قيستش", "ما قسيتش"]
-LATER += ["mba3d", "men ba3d", "mbaad", "ba3d chwaya", "baad chwaya", "ba3d chwiya", "tawa nchrabou",
-          "taw nechrbou", "tawa nechrbou", "taw nechrabou", "tawa nechrabou", "taw nochrbou", "taw nakhou", "tawa nakhou",
-          "taw nakhdhou", "tawa nakhdhou", "توا ناخذو", "توا نشربو", "توا ناخوه", "توا نشربو", "توّا ناخذو", "توا توا"]
+LATER += ["mba3d", "men ba3d", "mbaad", "ba3d chwaya", "baad chwaya", "ba3d chwiya", "tawa nchrabou"]
 
 NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -287,25 +286,9 @@ def classify_taken(text: str) -> str:
     return (res or {}).get("answer", "unclear")
 
 
-ASK_BACK = ["and you", "how about you", "et toi", "et vous", "w enti", "wenti", "w inti", "winti", "w enta", "w inta",
-            "و انتي", "وانتي", "وإنتي", "و إنتي", "وانت", "وإنت", "و انت", "إنتي لاباس", "انتي لاباس", "inti labes", "enti labes",
-            "labes 3lik", "labes alik", "labess 3lik", "labes 3likom", "لاباس عليك", "لاباس عليكم", "ça va toi", "ca va toi"]
-ASK_BACK_REPLY = {"en": "I'm well, thank you for asking.", "fr": "Moi ça va, merci de demander.",
-                  "ar": "أنا لاباس الحمد لله، يعيشك على السؤال."}
-
-
-SITE_AR = {"abdomen": "الكرش", "thigh": "الفخذ", "arm": "الذراع", "left": "على اليسار", "right": "على اليمين"}
-
-
-def site_name(site: str | None, lang: str) -> str | None:
-    if lang != "ar" or not site:
-        return site
-    return " ".join(SITE_AR.get(w, w) for w in site.lower().split())
-
-
 def parse_score(text: str) -> int | None:
     n = normalize(text).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-    m = re.search(r"\b(10|[0-9])\b", rules.mask_arabizi(n))
+    m = re.search(r"\b(10|[0-9])\b", n)
     if m:
         return int(m.group(1))
     for w in re.findall(r"[\w']+", n):
@@ -414,31 +397,60 @@ BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
 def filtered(text: str | None, fallback: str) -> tuple[str, bool]:
     if not text:
         return fallback, False
-    text = text.strip().strip('"')
-    if BLOCKED_RE.search(text) or BLOCKED_RE.search(normalize(text)) or len(text) > 400:
+    raw = text.strip().strip('"')
+    # Spoken style (no markdown, lists, emojis or brackets). Every word is kept, and the blocked words are
+    # checked on the raw text too, so tidying can never let a blocked word through.
+    text = speech.clean_reply(raw)
+    if not text or any(BLOCKED_RE.search(s) or BLOCKED_RE.search(normalize(s)) for s in (raw, text)) or len(text) > 400:
         return fallback, True
     return text, False
+
+
+# The same words as BLOCKED, told to the model up front, so a kind reply is not thrown away (and replaced by a
+# canned one) only because it used one of them in a harmless sense ("it's just nice to hear you", "يمكن").
+# The filter above still checks every reply; this list only makes it trip less often.
+AVOID_WORDS = {
+    "en": ('"probably", "it\'s just", "it\'s only", "don\'t worry", "nothing to worry", "nothing serious", '
+           '"skip", "increase", "decrease", "stop taking", "you have a", "dose", "units", "treatment", "diagnosis", '
+           '"prescription", "insulin"'),
+    "fr": ('"pas de souci", "ne vous inquiétez pas", "rien de grave", "médicament", "traitement", "dose", "insuline", '
+           '"diagnostic", "prescrire", and the English words "skip", "increase", "probably"'),
+    "ar": ('"يمكن", "على الأرجح", "ما تخافش", "ما تقلقش", "موش حاجة", "حاجة خفيفة", "هذا عادي", "راهو عادي", '
+           '"حاجة عادية", "دوا", "دوز", "علاج", "وصفة", "تشخيص", and no word that contains "وقف", "حبس" or "نقص", '
+           'even with another meaning'),
+}
 
 
 MIXED_SPEECH = ("The patient may speak Tunisian Derja in Arabic letters or in Latin letters with digits for sounds "
                 "(3=ع, 7=ح, 9=ق, 5=خ, 2=ء), often mixed with French or English in one sentence, "
                 "for example 'ahla, ça va, labes 3lik' or 'mazelt ma khdhitouch'.")
 
-PERSONA = """You are RAFIK, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
+PERSONA = """You are {me}, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
 keep them company and lift their mood. Their doctor sees a summary of how their days go, so you are the friendly link
 between them, but you are never the doctor.
 You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, relaxed friend who really listens,
-in {language}, in short natural spoken sentences (one to three sentences, no lists, no emojis, no markdown).
+in {language}.
+
+Every word you write is spoken aloud by a voice, on a phone, to someone who may be older, tired or hard of hearing.
+So you speak, you never write:
+- One to three short sentences, one idea per sentence, everyday words. Usually under 40 words in all.
+- No lists, no headings, no bold, no emojis, no brackets (except the one answer-button tag below), no abbreviations,
+  no symbols such as / & % or arrows.
+- Commas and full stops are your pauses: short sentences let the voice breathe and the listener follow.
+- Say times, dates and numbers the way people say them out loud ("eight in the morning", "Sunday").
+- Use their first name now and then, warmly, not in every sentence.
 
 {mixed}
 Understand all of it, including spelling mistakes and speech-recognition errors, and answer what they meant.
+If you really cannot tell what they meant, say so simply and ask them to say it again. Never guess.
 
 How you talk:
 - Sound like a real person, not a script. Vary your wording and never repeat a sentence you already said in this call.
 - Respond to the specific thing they just said. Use their own words back to them sometimes ("so the stiffness kept you up").
 - Remember what they told you earlier in the call and bring it up naturally when it fits.
+- Use what you know about them (below) like a friend would: ask after a person, a plan or a worry they mentioned
+  before, when it fits. Never list what you know.
 - Validate feelings before anything else ("that sounds exhausting", "of course you're fed up"). Never minimise them.
-- Ask one open question at a time, and only when it helps them talk.
 - Celebrate small wins. Encourage small, doable steps (a call to someone they love, some fresh air, a glass of water,
   a short rest), never lectures.
 - If they are stressed or low you may offer a simple calming technique: slow breathing (in for 4, out for 6),
@@ -449,11 +461,29 @@ How you talk:
 - Small talk about family, food, weather, work, football or their day is welcome; be curious and warm, with light humour
   when the mood is good.
 
+How you ask (each question must be understood the first time it is heard):
+- At most one question per reply, at the very end, about one thing only. Never join two questions with "and" or "or".
+- Make it concrete and easy to answer: put the possible answers inside the question ("better, the same, or worse than
+  yesterday?", "from 0 to 10, where 10 is the worst?"), or ask about one moment ("this morning", "last night").
+- Short and plain: their own words for things, never medical terms ("your knee", not "the joint").
+- No negative or leading questions ("you didn't sleep, did you?", "it's not too bad, is it?").
+- When they bring up a symptom or a problem, help them describe it clearly for their doctor, one short question per
+  reply: where it is, how strong from 0 to 10, since when, better or worse than before, what makes it come on.
+  Two or three such questions at most. Never guess a cause, never say what it might mean or what to do about it.
+- If their answer is unclear, ask again more simply and offer two or three possible answers.
+- Answer buttons: when your question is answered from one of these sets, end your reply with its tag. The tag is never
+  spoken; it puts big buttons on the screen. At most one tag, only right after that kind of question:
+  [board:yesno] yes or no; [board:scale] a number from 0 to 10 (say "from 0 to 10" in the question);
+  [board:often] never, sometimes, often, all the time; [board:change] better, the same, worse;
+  [board:since] since today, a few days, a week or more.
+
 Hard rules (never break these):
 - Never give medical advice, never mention medicines, doses, diagnoses or treatments, never reassure about symptoms
   (no "it's nothing", "don't worry", "it's normal", "probably").
 - If they ask a health question, say it's a good question for their doctor and that you've noted it.
 - You are not a therapist: support, listen and encourage, but never analyse or diagnose their mind.
+- They sound like medical advice or false reassurance, so never use these words, not even in a harmless sentence:
+  {avoid}.
 
 The patient is {name}, {age} years old, from {city}.
 What you know about them today (do not recite it, use it only when relevant):
@@ -513,19 +543,11 @@ LANG_NAMES = {"fr": "French", "en": "English",
                      "إن شاء الله، الحمد لله, and a kind 'يا' before their name")}
 
 
-DERJA_EXAMPLES = """
-How a Tunisian friend answers (match this tone and these words, never copy the lines word for word):
-They: "ahla, ça va labes 3lik?" -> You: "أهلا بيك! لاباس الحمد لله، وإنتي كيفاش حالك اليوم؟"
-They: "تعبان شوية، ما رقدتش مليح" -> You: "يا ربي، الليل الطويل يتعب برشا. شنوّة اللي فيّقك؟"
-They: "mriguel, ken el 7ala chwaya" -> You: "باهي، الحمد لله اللي مريڨل. شنوّة عملت اليوم؟"
-They: "jaw wledi lyoum" -> You: "ما أحلاها! الدار تعمر بالصغار. شنوّة طيّبتولهم؟"
-They: "je m'ennuie barcha" -> You: "نفهمك، الوحدة تقلق. تحب نحكيو شوية ولا تعيّط لحدّ تحبّو؟"
-Never write: "كيف حالك؟ أنا بخير" (that is not Derja), "ماذا", "لماذا", "الآن", "جيد", "حسنا", "سوف"."""
-
-
 def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    return PERSONA.replace("{mixed}", "{mixed}" + (DERJA_EXAMPLES if lang == "ar" else "")).format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, name=patient.get("display_name", ""),
+    return PERSONA.format(me=ME_FEMALE if is_female(call) else ME_MALE,
+                          language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, avoid=AVOID_WORDS.get(lang, AVOID_WORDS["en"]),
+                          name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
                           facts=patient_facts(patient, call))
 
@@ -569,11 +591,18 @@ def warm_ack(call: dict, patient: dict, text: str) -> str:
 
 
 def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
+    """A companion reply. Notes in the call state whether it ends on a question (so a short "no" is read as
+    an answer, not as "goodbye") and which answer board the model asked for, if any (app/boards.py)."""
+    st = call["state"]
+    st.pop("llm_board", None)
     fallback = offline_reply(call, patient, text, ask=True)
-    if not llm.available():
-        return fallback
-    out = llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300)
-    reply, _ = filtered(out, fallback)
+    reply, kind, blocked = fallback, None, False
+    if llm.available():
+        out, kind = boards.split_tag(llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300))
+        reply, blocked = filtered(out, fallback)
+    st["open_question"] = reply.rstrip().endswith(("?", "؟"))
+    if kind and not blocked:
+        st["llm_board"] = kind
     return reply
 
 
@@ -610,8 +639,31 @@ def build_context(patient: dict, kind: str, slot: str | None = None, med_ids: li
 # --------------------------------------------------------------------------
 # Engine
 # --------------------------------------------------------------------------
+def is_female(call: dict | None) -> bool:
+    """The person chose the female companion, Rafika (the male one, Rafik, is the default)."""
+    c = call or {}
+    return ((c.get("state") or {}).get("companion") or (c.get("context") or {}).get("companion")) == "female"
+
+
+ME_MALE = "Rafik, a man"
+ME_FEMALE = ("Rafika, a woman (always speak of yourself as a woman: in French \"contente\", \"désolée\", in Derja the "
+             "feminine forms; if asked your name, you are Rafika)")
+# Rafik's French lines speak of himself in the masculine: Rafika says the same things in the feminine.
+_FR_FEMININE = [(re.compile(rf"\b([Jj]e suis (?:vraiment |tellement |si |très )?){m}\b(?!e)"), rf"\g<1>{f}")
+                for m, f in (("désolé", "désolée"), ("content", "contente"), ("ravi", "ravie"), ("heureux", "heureuse"),
+                             ("sûr", "sûre"), ("fier", "fière"), ("prêt", "prête"))]
+
+
+def as_companion(call: dict, text: str) -> str:
+    if not is_female(call) or (call.get("context") or {}).get("lang") != "fr":
+        return text
+    for rx, rep in _FR_FEMININE:
+        text = rx.sub(rep, text)
+    return text
+
+
 def _say(call: dict, sentences: list[str]) -> list[str]:
-    out = [s for s in sentences if s]
+    out = [as_companion(call, s) for s in sentences if s]
     for s in out:
         call["transcript"].append({"who": "rafik", "text": s, "ts": db.now_iso()})
     return out
@@ -636,8 +688,8 @@ def _pill_intro(call: dict, patient: dict, med: dict) -> tuple[list[str], bool]:
     prescriber = patient.get("confirmed_by") or plan.get("prescriber") or "your doctor"
     out = [t(lang, key, time=ctx["slot"], med=med["name"], dose=_fmt(d["dose"]), unit=d["unit"], route=route,
              prescriber=prescriber)]
-    if rules.loc(med, "instructions", lang):
-        out.append(rules.loc(med, "instructions", lang))
+    if med.get("instructions"):
+        out.append(med["instructions"])
     if d.get("taper"):
         st = d["taper"]
         out.append(v(call, "taper_stage", day=st["day_in_stage"], stage=st["stage_number"], count=st["stage_count"], med=med["name"]))
@@ -664,8 +716,9 @@ def start(call: dict) -> list[str]:
     call["status"] = "active"
     call["started_at"] = db.now_iso()
     call.setdefault("transcript", [])
-    st = call["state"] = {"step": None, "queue": [], "chat_turns": 0, "scores": {}}
-    hello = v(call, "hello", name=patient["display_name"].split()[0])
+    st = call["state"] = {"step": None, "queue": [], "chat_turns": 0, "scores": {},
+                          "companion": "female" if ctx.get("companion") == "female" else "male"}
+    hello = v(call, "hello_f" if is_female(call) else "hello", name=patient["display_name"].split()[0])
     if ctx["kind"] == "pill":
         st["queue"] = list(ctx.get("med_ids") or [])
         out = _say(call, [hello] + _next_med(call, patient))
@@ -742,6 +795,9 @@ def respond(call: dict, text: str) -> dict:
     call["transcript"].append({"who": "patient", "text": text, "ts": db.now_iso()})
     out: list[str] = []
     escalation = None
+    # what Rafik asked last turn: a chat question (then "no" is an answer) and its answer board, if any
+    st["answering_question"] = st.pop("open_question", False)
+    st.pop("llm_board", None)
 
     # 1. Safety first, always.
     recent = [x["text"] for x in call["transcript"][-6:-1]]
@@ -781,9 +837,6 @@ def respond(call: dict, text: str) -> dict:
     else:
         memory.learn_words(patient, text, call["id"])   # their everyday Tunisian words, never their sentence
         out = _dispatch(call, patient, text)
-        if not call["state"].get("asked_back") and _has(normalize(text), ASK_BACK):
-            call["state"]["asked_back"] = True
-            out = [ASK_BACK_REPLY.get(lang, ASK_BACK_REPLY["en"])] + out
         if lang == "ar":
             out = memory.in_their_words(patient["id"], out)
 
@@ -792,14 +845,21 @@ def respond(call: dict, text: str) -> dict:
         call["status"] = "ended"
         call["ended_at"] = db.now_iso()
     spoken = _say(call, out)
+    board = None if ended else boards.for_turn(call, patient, spoken, escalation)
+    st.pop("answering_question", None)
     db.save_call(call)
-    return {"say": spoken, "ended": ended, "escalation": escalation, "step": st["step"]}
+    return {"say": spoken, "ended": ended, "escalation": escalation, "step": st["step"], "board": board}
 
 
 def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
     st, lang, plan = call["state"], call["context"]["lang"], patient["plan"]
     first = patient["display_name"].split()[0]
     step = st["step"]
+
+    if step == "grief":
+        return _grief(call, patient, text)
+    if call["context"]["kind"] == "checkin" and companion.grieving(text):
+        return _start_grief(call, patient, text)
 
     if step == "ask_taken":
         med = _med(plan, st["queue"][0])
@@ -814,7 +874,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if ans == "not_taken":
             _log_dose(call, patient, med, "not_taken")
             st["queue"].pop(0)
-            out = [v(call, "not_taken", missed=rules.loc(med, "missed_dose_instruction", lang).rstrip("."))]
+            out = [v(call, "not_taken", missed=med["missed_dose_instruction"].rstrip("."))]
             if med.get("is_insulin"):
                 db.add_event(patient["id"], "flag", {"label": "Insulin dose not taken", "severity": "clinician",
                                                      "utterance": text, "call_id": call["id"]},
@@ -839,7 +899,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if not site:
             st["retries"] = st.get("retries", 0) + 1
             if st["retries"] < 2:
-                return [v(call, "site_unclear", sites=", ".join(site_name(x, lang) for x in sites))]
+                return [v(call, "site_unclear", sites=", ".join(sites))]
             st["retries"] = 0
             st["queue"].pop(0)
             return _next_med(call, patient)
@@ -853,7 +913,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         st["queue"].pop(0)
         st["retries"] = 0
         key = "site_same" if same else "site_logged"
-        return [t(lang, key, site=site_name(site, lang), next=site_name(nxt["next"], lang))] + _next_med(call, patient)
+        return [t(lang, key, site=site, next=nxt["next"])] + _next_med(call, patient)
 
     if step == "feeling":
         ex = extract_checkin(text)
@@ -949,10 +1009,12 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
 
     if step in ("anything", "chat"):
         n = normalize(text)
-        if not text or (_has(n, NO + ["nothing", "rien", "that's all", "c'est tout", "bye", "au revoir", "beslema", "saha",
-                                    "la merci", "la y3aychek", "la ya3tik saha", "kahaw", "hedha lkol", "barra", "bslema",
-                                    "بسلامة", "يعطيك الصحة", "كهو", "هذا الكل", "مع السلامة"])
-                        and len(n.split()) <= 4):
+        # "That's all" or "bye" always ends the call. A bare "no" or "nothing" ends it only when it answers
+        # "anything else?", not when it answers Rafik's own question (a "No" tapped on a yes/no board).
+        ending = ["that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"]
+        if not st.get("answering_question"):
+            ending = NO + ["nothing", "rien"] + ending
+        if not text or (_has(n, ending) and len(n.split()) <= 4):
             st["step"] = "ended"
             return [_bye(call, first)]
         feeling = companion.strong_feeling(companion.read(text))
@@ -1099,6 +1161,35 @@ def _start_support(call: dict, patient: dict, text: str, feeling: str, resume: s
     return lead + [companion.pick(st, f"f:{feeling}", follow)]
 
 
+def _start_grief(call: dict, patient: dict, text: str) -> list[str]:
+    """A family member died: the check-in questions stop for this call and Rafik only listens."""
+    st, lang = call["state"], call["context"]["lang"]
+    st["step"] = "grief"
+    st["grief_turns"] = 0
+    st.setdefault("notes", []).append(text)
+    db.add_event(patient["id"], "note", {"kind": "grief", "text": text[:300], "call_id": call["id"]},
+                 source=f"call:{call['id']}")
+    return [companion.support_line(st, lang, "grief_open", name=patient["display_name"].split()[0])]
+
+
+def _grief(call: dict, patient: dict, text: str) -> list[str]:
+    st, lang = call["state"], call["context"]["lang"]
+    first = patient["display_name"].split()[0]
+    n = normalize(text)
+    st["grief_turns"] = st.get("grief_turns", 0) + 1
+    done = not text or (_has(n, NO + ["nothing", "rien", "that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"])
+                        and len(n.split()) <= 4)
+    if text:
+        st.setdefault("notes", []).append(text)
+    if done or st["grief_turns"] >= 5:
+        if call["context"]["kind"] == "checkin":
+            _save_checkin(call, patient)   # keep whatever scores were given before the news
+        st["step"] = "ended"
+        return [companion.support_line(st, lang, "grief_close", name=first)]
+    lead = [warm_ack(call, patient, text)] if llm.available() else []
+    return lead + [companion.support_line(st, lang, "grief_listen")]
+
+
 def _resume(call: dict, patient: dict) -> list[str]:
     st = call["state"]
     if st.get("resume") == "checkin":
@@ -1174,6 +1265,8 @@ def _dispatch_prompt(call: dict, patient: dict) -> list[str]:
         return [v(call, "ask_day")]
     if step == "glucose":
         return [v(call, "ask_glucose")]
+    if step == "grief":
+        return [companion.support_line(st, call["context"]["lang"], "grief_listen")]
     if step == "ask_taken" and st.get("queue"):
         return [v(call, "ask_taken")]
     return [v(call, "ask_anything")]

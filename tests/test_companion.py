@@ -175,3 +175,51 @@ def test_explicit_words_still_end_the_call_at_once(client, monkeypatch):
     cid, _ = call(client, "pat_amira", AMIRA, "checkin")
     r = say(client, cid, AMIRA, "I want to end my life")
     assert r["ended"] and "190" in r["say"][0] and r["escalation"]["severity"] == "crisis"
+
+
+def test_grief_is_recognised_only_for_a_death_in_the_family():
+    assert companion.grieving("My husband passed away last week")
+    assert companion.grieving("ma mère est décédée hier")
+    assert companion.grieving("bouya mat, rabbi yar7mou")
+    assert companion.grieving("خويا توفى البارح")
+    assert not companion.grieving("my phone died")
+    assert not companion.grieving("my daughter came to visit")
+
+
+def _no_score_question(say_lines):
+    asks = [line for k in ("ask_fatigue", "ask_pain", "ask_mood", "ask_sleep", "ask_day")
+            for lang in ("en", "fr") for line in (conversation.T[lang][k] if isinstance(conversation.T[lang][k], list)
+                                                  else [conversation.T[lang][k]])]
+    return not any(a in " ".join(say_lines) for a in asks)
+
+
+def test_grief_stops_the_checkin_and_rafik_listens(client):
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "Not good. My brother died on Sunday.")
+    assert r["step"] == "grief" and "sorry" in r["say"][0] and _no_score_question(r["say"])
+    r = say(client, cid, AMIRA, "He used to call me every morning")
+    assert r["step"] == "grief" and not r["ended"] and _no_score_question(r["say"])
+    r = say(client, cid, AMIRA, "no, that's all")
+    assert r["ended"] and "Grief" in r["say"][0]
+    notes = [e for e in db.list_events("pat_amira", kind="note") if e["data"].get("kind") == "grief"]
+    assert notes and notes[0]["data"]["call_id"] == cid
+
+
+def test_grief_mid_checkin_in_french(client):
+    db.update_patient("pat_amira", language="fr")
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "ça va")
+    assert r["step"].startswith("score:")
+    r = say(client, cid, AMIRA, "ma tante est morte ce matin")
+    assert r["step"] == "grief" and "désolé" in r["say"][0] and _no_score_question(r["say"])
+    for _ in range(5):  # Rafik listens for up to five replies, then says goodbye gently
+        r = say(client, cid, AMIRA, "elle était comme une mère pour moi")
+    assert r["ended"] and "deuil" in r["say"][0]
+
+
+def test_grief_lines_stay_non_medical():
+    for table in (companion.EN_SUPPORT, companion.FR_SUPPORT, companion.AR_SUPPORT):
+        for k in ("grief_open", "grief_listen", "grief_close"):
+            for line in table[k]:
+                assert not conversation.BLOCKED_RE.search(line) and not conversation.BLOCKED_RE.search(
+                    conversation.normalize(line)), line

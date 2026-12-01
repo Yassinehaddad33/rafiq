@@ -1,6 +1,6 @@
 """Lab report explainer (patient-facing).
 
-Claude vision only reads analyte names, values and units off the photo or PDF. The
+Claude vision only reads analyte names, values and units off the photo. The
 explanation is a fixed template comparing the value with the clinician's own
 target, with a rule ID. RAFIK never says what a value means for treatment and
 never reassures: it points to the doctor.
@@ -26,7 +26,7 @@ SCHEMA = {
     "additionalProperties": False,
 }
 PROMPT = ("Read this laboratory report. List every test result exactly as printed: name, numeric value, unit, and the "
-          "printed reference range if any. Do not interpret or comment. If the document is not a lab report, return an empty list.")
+          "printed reference range if any. Do not interpret or comment. If the photo is not a lab report, return an empty list.")
 
 SIMULATED = {"report_date": None, "values": [
     {"name": "HbA1c", "value": 7.8, "unit": "%", "reference_range": "4.0 - 6.0"},
@@ -116,9 +116,7 @@ def explain(values: list[dict], plan: dict, lang: str = "en") -> list[dict]:
 def analyze(patient: dict, image: bytes | None, media_type: str = "image/jpeg") -> dict:
     data, simulated = None, True
     if image and llm.available():
-        b64 = base64.standard_b64encode(image).decode()
-        block = llm.document_block(b64) if media_type == "application/pdf" else llm.image_block(b64, media_type)
-        data = llm.structured(PROMPT, [block,
+        data = llm.structured(PROMPT, [llm.image_block(base64.standard_b64encode(image).decode(), media_type),
                                        {"type": "text", "text": "Extract the results."}], SCHEMA, max_tokens=2000, effort="medium")
         simulated = data is None
     if data is None:

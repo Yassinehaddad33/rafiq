@@ -32,10 +32,11 @@ def checkin_times(patient_id: str, day: str, windows: list[list[str]]) -> list[s
 
 
 def start_call(patient: dict, kind: str, slot: str | None = None, med_ids=None, channel: str | None = None,
-               on=None) -> dict:
+               on=None, companion: str = "male") -> dict:
     if channel is None:
         channel = "phone" if (config.TWILIO_ENABLED and patient.get("phone")) else "web"
     ctx = conversation.build_context(patient, kind, slot=slot, med_ids=med_ids, on=on)
+    ctx["companion"] = "female" if companion == "female" else "male"
     call = db.create_call(patient["id"], kind, channel, ctx)
     if channel == "phone":
         try:

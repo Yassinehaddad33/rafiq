@@ -45,6 +45,10 @@ const I18N = { ar: {
   "Completed": "تعمل", "Reminder set": "باش نفكّرك", "Call missed": "ما جاوبتش", "Not taken": "ما تخذاش", "Not confirmed yet": "مازال ما تأكّدش",
   // consent and settings
   "Hello {name}, I'm Rafik": "عسلامة {name}، أنا رفيق",
+  "Hello {name}, I'm Rafika": "عسلامة {name}، أنا رفيقة", "Rafika": "رفيقة",
+  "Rafika, your companion": "رفيقة، صاحبتك", "Hear Rafika say hello": "اسمع رفيقة تسلّم",
+  "Rafika stays calm during this call": "رفيقة تبقى هادية في هالمكالمة", "Saved. Rafika looks great!": "تسجّل. رفيقة تجي مزيانة!",
+  "Tap an expression to see it on Rafika.": "انقر على تعبير باش تشوفو على رفيقة.",
   "I'll call you at your medicine times and a few times a day to see how you are. What you tell me, your meal photos and your readings are shared only with your care team, so they can see how your days really go.":
     "نعيّطلك في أوقات الدوا وكم مرة في النهار باش نطمّن عليك. اللي تقولهولي، وتصاور الماكلة، والقياسات متاعك ما يشوفهم كان الفريق اللي يتبّع فيك، باش يعرفو كيفاش تتعدّى أيّامك بالحق.",
   "I'm not a doctor and I never change your treatment. You can stop the calls at any time. Your data is protected under Tunisian Law No. 2004-63.":
@@ -126,6 +130,53 @@ const I18N = { ar: {
   "Try as a patient": "جرّب كمريض", "Try as a doctor": "جرّب كطبيب", "Rafik is a companion, not a doctor or an emergency service.": "رفيق صاحب، موش طبيب وموش خدمة استعجالي.",
   "About Rafik": "على رفيق", "Create my account": "اعمل الحساب متاعي", "Please check the fields and try again.": "ثبّت في الخانات وعاود.",
   "No connection. Please try again.": "ما فماش كونكسيون. عاود جرّب.", "Sign in or create an account": "ادخل ولا اعمل حساب", "I am": "أنا",
+  // "My Rafik": the 3D companion's look and gestures (needs a native speaker's read like the rest)
+  "My Rafik": "رفيق متاعي", "Change Rafik's look and gestures": "بدّل شكل رفيق وحركاتو", "Rafik's gestures": "حركات رفيق", "Back": "ارجع",
+  "Drag to turn · tap Rafik to say hello": "اسحب باش تدوّرو · انقر على رفيق باش يسلّم عليك",
+  "Your device can't show Rafik in 3D. Your choices are saved and the call works as usual.": "التليفون متاعك ما ينجمش يورّي رفيق في 3D. اختياراتك محفوظة والمكالمة تخدم عادي.",
+  "Character": "الشخصية", "Clothes": "اللبسة", "Gestures": "الحركات", "Choose your companion": "اختار رفيقك", "Male": "راجل", "Female": "مرا",
+  "Skin tone": "لون البشرة", "Hair colour": "لون الشعر", "Hair style": "تسريحة الشعر", "Outfits": "اللبسات", "Robe": "جبّة", "Dress": "روبة", "None": "بلاش",
+  "Robe colour": "لون الجبّة", "Dress colour": "لون الروبة", "Top": "الفوقاني", "Top colour": "لون الفوقاني", "Under the cardigan": "تحت الجيلي",
+  "Bottom": "اللوطاني", "Bottom colour": "لون اللوطاني", "Shoes": "الصبّاط", "Accessories": "الإكسسوارات", "Tap a gesture": "انقر على حركة",
+  "Hear Rafik say hello": "اسمع رفيق يسلّم", "Finish the call first": "كمّل المكالمة قبل", "Rafik stays calm during this call": "رفيق يبقى هادي في هالمكالمة",
+  "Light": "فاتح", "Warm": "دافي", "Olive": "زيتوني", "Tan": "أسمر فاتح", "Deep": "أسمر", "Silver": "أبيض فضّي", "Salt and pepper": "شايب شوية",
+  "Black": "أكحل", "Brown": "قهوي", "Henna": "حنّة", "Short": "قصير", "Classic": "كلاسيك", "Bob": "كاري", "Bun": "شينيون",
+  "Sage": "أخضر فاتح", "Navy": "أزرق غامق", "Sky": "سماوي", "Cream": "كريمي", "White": "أبيض", "Sand": "رملي", "Terracotta": "طوبي",
+  "Burgundy": "عنّابي", "Plum": "بنفسجي", "Charcoal": "رمادي غامق", "Rose": "وردي", "Dark brown": "قهوي غامق", "Grey": "رمادي", "Beige": "بيج",
+  "Shirt": "سورية", "Check shirt": "سورية كاروهات", "Polo": "بولو", "T-shirt": "تريكو", "Sweater": "بول", "Cardigan": "جيلي", "Blouse": "بلوزة",
+  "Tunic": "تونيك", "Striped top": "تريكو مخطّط", "Trousers": "سروال", "Comfy trousers": "سروال مرتاح", "Long skirt": "جيبة طويلة",
+  "Kaftan": "قفطان", "Jebba": "جبّة", "Glasses": "مناظر", "Chechia": "شاشية", "Headscarf": "محرمة راس", "Beard": "لحية", "Scarf": "كاشكول",
+  "Casual": "عادي", "Elegant": "أنيق", "Comfortable": "مرتاح", "Traditional": "تقليدي", "Everyday": "كل يوم", "For visits": "للزيارات",
+  "Relaxing at home": "مرتاح في الدار", "Tunisian style": "على الطريقة التونسية",
+  "Wave": "سلّم بيدّو", "Dance": "ارقص", "Laugh": "اضحك", "Clap": "صفّق", "Nod": "هزّ راسك", "Thumbs up": "برافو", "Celebrate": "فرحة",
+  "Goodbye": "بالسلامة", "Point": "ورّي", "Think": "خمّم", "Surprise": "تعجّب", "Encourage": "شجّع", "Thank you": "يعيشك",
+  // "My Rafik" editor, version 2 (the VRoid companions)
+  "Face": "الوجه", "Hair": "الشعر", "Extras": "الزينة", "Actions": "الحركات", "Done": "كمّلت", "Getting ready...": "قاعد يتحضّر...",
+  "Ready-made looks": "لبسات حاضرة", "Eye colour": "لون العينين", "Eyes": "العينين", "Smile": "الضحكة", "Head size": "كبر الراس",
+  "Hairstyle": "التسريحة", "Outfit": "اللبسة", "Colour": "اللون", "Skirt colour": "لون الجيبة", "Trousers colour": "لون السروال",
+  "Show": "ورّي", "Hide": "خبّي", "Tie": "كرافات", "Bow": "فيونكة", "Tap again to take it off.": "انقر مرة أخرى باش تنحّيها.", "Tap an action": "انقر على حركة",
+  "Spiky": "واقف", "Straight fringe": "فرانج مستقيم", "Long straight": "طويل ومسبسب", "Twin tails": "زوز ضفاير",
+  "Hoodie": "سويت بكابوشون", "Shirt and vest": "سورية وجيلي", "Flower dress": "روبة بالورد", "Vest and skirt": "جيلي وجيبة",
+  "Original": "الأصلي", "Chestnut": "قسطلي", "Caramel": "كراميل", "Blonde": "أشقر", "Coral": "مرجاني", "Sunny": "أصفر شمسي",
+  "Mint": "نعناعي", "Lavender": "خزامى", "Hazel": "عسلي", "Green": "أخضر", "Blue": "أزرق",
+  "Natural": "طبيعي", "Gentle": "حنين", "Bright": "مفتوحين", "Sparkly": "يلمعو", "Calm": "هادي", "Big smile": "ضحكة كبيرة",
+  "Cute": "لطيف", "Extra cute": "لطيف برشا", "Round glasses": "مناظر مدوّرين", "Square glasses": "مناظر مربّعين",
+  "Woolly hat": "كبّوس صوف", "Sun hat": "مظلّة شمس", "Flower clip": "مشبك وردة",
+  // "My Rafik" editor, version 3 (2.5D)
+  "Colors": "الألوان", "Expressions": "التعابير", "Reset": "رجّع", "Apply changes": "ثبّت التغييرات", "Saved. Rafik looks great!": "تسجّل. رفيق يجي مزيان!",
+  "Keep your changes?": "تحبّ تخلّي التغييرات؟", "Leave without saving": "اخرج من غير ما تسجّل", "Tap an expression to see it on Rafik.": "انقر على تعبير باش تشوفو على رفيق.",
+  "Rafik's pictures could not load. Your choices are saved and the call works as usual.": "تصاور رفيق ما تحلّوش. اختياراتك محفوظة والمكالمة تخدم عادي.",
+  "Summer": "صيفي", "Formal": "رسمي", "Outfit colour": "لون اللبسة", "Hijab colour": "لون الحجاب", "Chechia colour": "لون الشاشية",
+  "Classic red": "أحمر تقليدي", "Summer cream": "كريمي صيفي", "No glasses": "بلاش مناظر", "Sunglasses": "مناظر شمس", "Lighter": "أفتح",
+  "Content": "مرتاح", "Listening": "يسمع", "Surprised": "متعجّب", "Thinking": "يخمّم", "Encouraging": "يشجّع", "Happy": "فرحان",
+  "Concerned": "مهموم عليك", "Laughing": "يضحك", "Speaking": "يحكي",
+  "White jebba": "جبّة بيضاء", "Burgundy jebba": "جبّة عنّابي", "Sand jebba": "جبّة رملي", "Teal jebba": "جبّة زرقاء خضراء",
+  "Cream hoodie": "سويت كريمي", "Black hoodie": "سويت أكحل", "Green sweater": "بول أخضر", "Red shirt": "سورية حمراء",
+  "Black suit": "كوستيم أكحل", "Shirt and tie": "سورية وكرافات", "Navy sweater": "بول أزرق غامق", "Lavender shirt": "سورية بنفسجية",
+  "Blue linen shirt": "سورية كتّان زرقاء", "Beige linen shirt": "سورية كتّان بيج", "Olive polo": "بولو زيتوني",
+  "Cream kaftan": "قفطان كريمي", "Burgundy kaftan": "قفطان عنّابي", "Teal kaftan": "قفطان أزرق أخضر", "White dress": "روبة بيضاء",
+  "Rose cardigan": "جيلي وردي", "Sage sweater": "بول أخضر فاتح", "Navy blazer": "جاكيتة زرقاء غامقة", "Black blouse": "بلوزة كحلة",
+  "Camel coat": "مانطو جملي", "Blue tunic": "تونيك زرقاء", "Yellow blouse": "بلوزة صفراء", "White tunic": "تونيك بيضاء",
 } };
 
 let UI = (() => { try { return localStorage.getItem("rafik_lang"); } catch (e) { return null; } })() || "ar";
@@ -145,7 +196,7 @@ function setUiLang(l) {
   UI = l || "ar";
   try { localStorage.setItem("rafik_lang", UI); } catch (e) { }
   document.documentElement.lang = UI;
-  document.documentElement.dir = UI === "ar" ? "rtl" : "ltr";
+  document.documentElement.dir = "ltr"; // same layout for every language; only the text changes
 }
 
 // Translate the page's own text and labels; the English original is kept so it can be switched again.

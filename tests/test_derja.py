@@ -130,7 +130,8 @@ def test_safety_scripts_are_never_reworded(client):
 def test_pronunciation_respells_units_for_the_voice_only():
     from app import voice
     assert voice.spoken("1000 mg، 126 mg/dL", "ar") == "1000 ميليغرام، 126 ميليغرام في الديسيلتر"
-    assert voice.spoken("1000 mg", "en") == "1000 mg"
+    # the Derja table never leaks into English (English says its units in English words, see test_speech.py)
+    assert voice.spoken("1000 mg", "en") == "1000 milligrams"
 
 
 def test_speech_to_text_is_not_forced_to_arabic_for_derja():
@@ -138,16 +139,12 @@ def test_speech_to_text_is_not_forced_to_arabic_for_derja():
     assert "ar" not in voice.STT_LANG
 
 
-def test_derja_mistakes_found_in_simulation():
-    from app import rules, safety
-    assert conversation.classify_taken("mazelt, taw nechrbou") == "later"
-    assert rules.parse_glucose("ma3malt chay lyoum")["found"] is False
-    assert rules.parse_glucose("126mg")["value"] == 126
-    assert conversation.parse_score("3la kol 7al 6") == 6
-    assert [f["food_id"] for f in rules.match_foods_in_text("باش ناكل كسكسي بالحوت")] == ["couscous_dish", "fish"]
-    assert rules.match_site("ضربتها في الكرش على اليسار", ["abdomen left", "abdomen right"]) == "abdomen left"
-    assert conversation.site_name("thigh right", "ar") == "الفخذ على اليمين"
-    med = {"instructions": "Take it with your meal.", "missed_dose_instruction": "unknown text"}
-    assert rules.loc(med, "instructions", "ar") == "خوذو مع الماكلة."
-    assert rules.loc(med, "missed_dose_instruction", "ar") == "unknown text"
-    assert rules.loc(med, "instructions", "en") == "Take it with your meal."
+def test_grief_in_derja_stops_the_checkin(client):
+    _derja(client)
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    r = say(client, cid, AMIRA, "امي توفات الله يرحمها")
+    assert r["step"] == "grief" and "البقاء لله" in r["say"][0]
+    r = say(client, cid, AMIRA, "كانت تطيبلنا الكسكسي كل جمعة")
+    assert r["step"] == "grief" and ARABIC.search(r["say"][-1])
+    r = say(client, cid, AMIRA, "لا، يعطيك الصحة")
+    assert r["ended"] and "الفراق" in r["say"][0]

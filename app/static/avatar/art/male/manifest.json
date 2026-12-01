@@ -1,0 +1,198 @@
+{
+ "size": [
+  616,
+  621
+ ],
+ "heads": [
+  "smile",
+  "blink",
+  "ah",
+  "oh",
+  "ee",
+  "listening",
+  "thinking",
+  "laughing",
+  "concerned",
+  "surprised",
+  "encouraging",
+  "happy"
+ ],
+ "bodies": [
+  "jebba_white",
+  "hoodie_black",
+  "hoodie_cream",
+  "sweater_green",
+  "suit_black",
+  "shirt_tie",
+  "sweater_navy",
+  "jebba_sand",
+  "jebba_burgundy",
+  "jebba_teal",
+  "shirt_lavender",
+  "linen_sky",
+  "linen_beige",
+  "shirt_red",
+  "polo_olive"
+ ],
+ "gestures": {
+  "jebba_white": [
+   "wave",
+   "thumbs",
+   "celebrate",
+   "heart"
+  ],
+  "jebba_burgundy": [
+   "wave",
+   "thumbs",
+   "celebrate",
+   "heart"
+  ]
+ },
+ "geom": {
+  "cx": 301.5,
+  "half": 168.0,
+  "cut": 439.5
+ },
+ "alignment": {
+  "head:smile": [
+   1.0,
+   1.0
+  ],
+  "head:blink": [
+   1.0,
+   0.993
+  ],
+  "head:ah": [
+   1.01,
+   0.965
+  ],
+  "head:oh": [
+   1.01,
+   0.977
+  ],
+  "head:ee": [
+   1.01,
+   0.975
+  ],
+  "head:listening": [
+   1.01,
+   0.984
+  ],
+  "head:thinking": [
+   1.1,
+   0.96
+  ],
+  "head:laughing": [
+   1.11,
+   0.939
+  ],
+  "head:concerned": [
+   1.1,
+   0.96
+  ],
+  "head:surprised": [
+   1.12,
+   0.925
+  ],
+  "head:encouraging": [
+   1.1,
+   0.959
+  ],
+  "head:happy": [
+   1.11,
+   0.96
+  ],
+  "body:jebba_white": [
+   1.0,
+   1.0
+  ],
+  "body:hoodie_black": [
+   1.16,
+   0.94
+  ],
+  "body:hoodie_cream": [
+   1.16,
+   0.942
+  ],
+  "body:sweater_green": [
+   1.16,
+   0.941
+  ],
+  "body:suit_black": [
+   1.13,
+   0.943
+  ],
+  "body:shirt_tie": [
+   1.13,
+   0.945
+  ],
+  "body:sweater_navy": [
+   1.12,
+   0.946
+  ],
+  "body:jebba_sand": [
+   1.41,
+   0.908
+  ],
+  "body:jebba_burgundy": [
+   1.41,
+   0.916
+  ],
+  "body:jebba_teal": [
+   1.41,
+   0.916
+  ],
+  "body:shirt_lavender": [
+   1.41,
+   0.916
+  ],
+  "body:linen_sky": [
+   1.41,
+   0.919
+  ],
+  "body:linen_beige": [
+   1.41,
+   0.929
+  ],
+  "body:shirt_red": [
+   1.41,
+   0.929
+  ],
+  "body:polo_olive": [
+   1.41,
+   0.926
+  ],
+  "gesture:jebba_white:wave": [
+   1.41,
+   0.922
+  ],
+  "gesture:jebba_white:thumbs": [
+   1.41,
+   0.928
+  ],
+  "gesture:jebba_white:celebrate": [
+   1.41,
+   0.89
+  ],
+  "gesture:jebba_white:heart": [
+   1.41,
+   0.928
+  ],
+  "gesture:jebba_burgundy:wave": [
+   1.41,
+   0.928
+  ],
+  "gesture:jebba_burgundy:thumbs": [
+   1.41,
+   0.94
+  ],
+  "gesture:jebba_burgundy:celebrate": [
+   1.41,
+   0.918
+  ],
+  "gesture:jebba_burgundy:heart": [
+   1.41,
+   0.942
+  ]
+ }
+}

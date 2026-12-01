@@ -44,7 +44,7 @@ def _gemini_parts(content) -> list[dict]:
     for b in content:
         if b.get("type") == "text":
             parts.append({"text": b["text"]})
-        elif b.get("type") in ("image", "document"):
+        elif b.get("type") == "image":
             src = b["source"]
             parts.append({"inline_data": {"mime_type": src["media_type"], "data": src["data"]}})
     return parts
@@ -56,7 +56,9 @@ def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool 
     import httpx
     contents = [{"role": "model" if m["role"] == "assistant" else "user", "parts": _gemini_parts(m["content"])}
                 for m in messages]
-    gen = {"maxOutputTokens": max(max_tokens, 256) * 4, "temperature": 0.3 if json_mode else 0.9,
+    # Chat 0.8 (was 0.9): still varied and warm, with fewer odd word choices that the safety filter
+    # throws away (the patient then hears a canned reply instead).
+    gen = {"maxOutputTokens": max(max_tokens, 256) * 4, "temperature": 0.3 if json_mode else 0.8,
            "thinkingConfig": {"thinkingLevel": "minimal"}}  # Gemini 3 rejects thinkingBudget 0
     if json_mode:
         gen["responseMimeType"] = "application/json"
@@ -191,7 +193,3 @@ def chat(system: str, messages: list[dict], max_tokens: int = 400, effort: str =
 
 def image_block(b64: str, media_type: str) -> dict:
     return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
-
-
-def document_block(b64: str) -> dict:
-    return {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
