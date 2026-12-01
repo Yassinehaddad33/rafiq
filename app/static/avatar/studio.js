@@ -4,6 +4,8 @@
 import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=6";
 
 const A = () => window.RafikAvatar;
+// the companion's name follows the character: she is Rafika, he is Rafik (English text is the translation key)
+const her = ch => ch === "female";
 const panel = document.getElementById("avPanel");
 const T = s => (typeof window.tr === "function" ? window.tr(s) : s);
 const TABS = ["clothes", "accessories", "colors", "expressions", "actions"];
@@ -56,7 +58,7 @@ function expressionsTab(av) {
   const { ch, look } = av.shown;
   return [section("expr", "😊", "Expressions", h("div", { class: "av-cards" }, ...EXPRESSIONS.map(e =>
     card(e.label, false, ev => { av.showExpression(e.id, 4); const b = ev.currentTarget; b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 4000); }, stack(ch, look, { head: e.head, crop: "face" }))))),
-  h("p", { class: "muted av-note" }, "Tap an expression to see it on Rafik.")];
+  h("p", { class: "muted av-note" }, her(ch) ? "Tap an expression to see it on Rafika." : "Tap an expression to see it on Rafik.")];
 }
 export function gestureGrid(after) {
   const av = A(); if (!av) return null;
@@ -64,7 +66,7 @@ export function gestureGrid(after) {
   for (const g of GESTURES) {
     const b = h("button", { class: "av-gesture", type: "button", onclick: () => {
       const d = av.play(g.id);
-      if (!d) { window.toast && toast("Rafik stays calm during this call"); return; }
+      if (!d) { window.toast && toast(her(av.shown.ch) ? "Rafika stays calm during this call" : "Rafik stays calm during this call"); return; }
       b.classList.add("on"); setTimeout(() => b.classList.remove("on"), d * 1000);
       after && after(g.id);
     } }, h("span", { "aria-hidden": "true" }, g.emoji), g.label);
@@ -72,9 +74,10 @@ export function gestureGrid(after) {
   }
   return grid;
 }
-function actionsTab() {
-  const say = h("button", { class: "btn ghost av-say", type: "button", onclick: () => { if (!(window.rafikPreviewVoice && window.rafikPreviewVoice())) window.toast && toast("Finish the call first"); } },
-    h("span", { "aria-hidden": "true", style: "font-size:20px" }, "🗣️"), "Hear Rafik say hello");
+function actionsTab(av) {
+  const ch = av.shown.ch;
+  const say = h("button", { class: "btn ghost av-say", type: "button", onclick: () => { if (!(window.rafikPreviewVoice && window.rafikPreviewVoice(ch))) window.toast && toast("Finish the call first"); } },
+    h("span", { "aria-hidden": "true", style: "font-size:20px" }, "🗣️"), her(ch) ? "Hear Rafika say hello" : "Hear Rafik say hello");
   return [section("actions", "👋", "Tap an action", gestureGrid()), say];
 }
 const RENDER = { clothes: clothesTab, accessories: accessoriesTab, colors: colorsTab, expressions: expressionsTab, actions: actionsTab };
@@ -109,7 +112,10 @@ for (const b of document.querySelectorAll("[data-tab-av]")) b.addEventListener("
   tab = b.dataset.tabAv; try { sessionStorage.setItem("rafik_av_tab", tab); } catch (e) { }
   panel.scrollTop = 0; render();
 });
-document.getElementById("avApply")?.addEventListener("click", () => { A()?.applyDraft(); window.toast && toast("Saved. Rafik looks great!"); });
+document.getElementById("avApply")?.addEventListener("click", () => {
+  A()?.applyDraft();
+  window.toast && toast(her(A()?.persona()) ? "Saved. Rafika looks great!" : "Saved. Rafik looks great!");
+});
 document.getElementById("avReset")?.addEventListener("click", () => A()?.resetDraft());
 // leaving with changes not applied: ask, in large clear buttons
 document.getElementById("avBack")?.addEventListener("click", () => {

@@ -45,6 +45,10 @@ const I18N = { ar: {
   "Completed": "تعمل", "Reminder set": "باش نفكّرك", "Call missed": "ما جاوبتش", "Not taken": "ما تخذاش", "Not confirmed yet": "مازال ما تأكّدش",
   // consent and settings
   "Hello {name}, I'm Rafik": "عسلامة {name}، أنا رفيق",
+  "Hello {name}, I'm Rafika": "عسلامة {name}، أنا رفيقة", "Rafika": "رفيقة",
+  "Rafika, your companion": "رفيقة، صاحبتك", "Hear Rafika say hello": "اسمع رفيقة تسلّم",
+  "Rafika stays calm during this call": "رفيقة تبقى هادية في هالمكالمة", "Saved. Rafika looks great!": "تسجّل. رفيقة تجي مزيانة!",
+  "Tap an expression to see it on Rafika.": "انقر على تعبير باش تشوفو على رفيقة.",
   "I'll call you at your medicine times and a few times a day to see how you are. What you tell me, your meal photos and your readings are shared only with your care team, so they can see how your days really go.":
     "نعيّطلك في أوقات الدوا وكم مرة في النهار باش نطمّن عليك. اللي تقولهولي، وتصاور الماكلة، والقياسات متاعك ما يشوفهم كان الفريق اللي يتبّع فيك، باش يعرفو كيفاش تتعدّى أيّامك بالحق.",
   "I'm not a doctor and I never change your treatment. You can stop the calls at any time. Your data is protected under Tunisian Law No. 2004-63.":

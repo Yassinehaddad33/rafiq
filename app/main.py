@@ -359,6 +359,7 @@ class CallBody(BaseModel):
     med_ids: list[str] | None = None
     slot: str | None = None
     date: str | None = None           # demo only: pretend today is this date (taper stage changes)
+    companion: str = "male"           # the companion the person chose in the app: "male" (Rafik) | "female" (Rafika)
 
 
 @app.post("/api/patients/{pid}/calls")
@@ -373,7 +374,8 @@ def create_call(pid: str, body: CallBody, who: dict = Depends(actor)):
     if body.channel == "phone" and not (config.TWILIO_ENABLED and p.get("phone")):
         raise HTTPException(409, "phone calls need Twilio settings and a patient phone number; use channel=web")
     on = date.fromisoformat(body.date) if body.date else None
-    c = scheduler.start_call(p, body.kind, slot=body.slot, med_ids=body.med_ids, channel=body.channel or "web", on=on)
+    c = scheduler.start_call(p, body.kind, slot=body.slot, med_ids=body.med_ids, channel=body.channel or "web", on=on,
+                             companion=body.companion)
     return {**c, "snapshot": snapshot(c)}
 
 
@@ -429,11 +431,17 @@ def get_call(cid: str, who: dict = Depends(actor)):
     return _call_for(cid, who)
 
 
+class AnswerBody(BaseModel):
+    companion: str | None = None      # who answers for the app: "male" (Rafik) | "female" (Rafika)
+
+
 @app.post("/api/calls/{cid}/answer")
-def answer(cid: str, who: dict = Depends(actor), x_rafik_call: str | None = Header(default=None)):
+def answer(cid: str, body: AnswerBody | None = None, who: dict = Depends(actor), x_rafik_call: str | None = Header(default=None)):
     c = _call_for(cid, who, x_rafik_call)
     if c["status"] != "ringing":
         raise HTTPException(409, f"call is {c['status']}")
+    if body and body.companion in ("male", "female"):   # a scheduled call rings before the app says who is talking
+        c["context"]["companion"] = body.companion
     say = conversation.start(c)
     c = db.get_call(cid)
     board = boards.for_turn(c, db.get_patient(c["patient_id"]) or {}, say, None)

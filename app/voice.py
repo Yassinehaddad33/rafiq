@@ -71,6 +71,7 @@ def status() -> str:
 
 
 _NAME = re.compile(r"\bR(?:AFIK|afik|AFIQ|afiq)\b")
+_NAME_F = re.compile(r"\bR(?:AFIKA|afika|AFIQA|afiqa)\b")
 
 
 def spoken(text: str, lang: str = "en") -> str:
@@ -82,7 +83,9 @@ def spoken(text: str, lang: str = "en") -> str:
     if lang == "ar":
         return pronounce(text)
     text = pronounce(text, lang)
-    return text if lang == "fr" else _NAME.sub(config.RAFIK_SPOKEN_NAME, text)
+    if lang == "fr":
+        return text
+    return _NAME.sub(config.RAFIK_SPOKEN_NAME, _NAME_F.sub(config.RAFIKA_SPOKEN_NAME, text))
 
 
 def pronounce(text: str, lang: str = "ar") -> str:

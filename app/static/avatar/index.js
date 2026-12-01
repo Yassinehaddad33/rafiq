@@ -193,6 +193,7 @@ class Rafiq25D {
       if (swap && !reduceMQ.matches) await this._swapOut();
       if (token !== this._tok) return;
       this.rig.dataset.char = ch;
+      this.rig.setAttribute("aria-label", T(ch === "female" ? "Rafika, your companion" : "Rafik, your companion"));
       this._glasses(ch, look.glasses);
       this.pose.classList.remove("on");
       this.body.src = bodySrc;

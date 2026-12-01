@@ -5,6 +5,8 @@
 # and French; Derja keeps its own entries below. Every language needs a native speaker's ear.
 version: "2026.12.01-1"
 ar:
+  "RAFIKA": "رفيقة"
+  "Rafika": "رفيقة"
   "RAFIK": "رفيق"
   "Rafik": "رفيق"
   "SAMU": "السّامو"

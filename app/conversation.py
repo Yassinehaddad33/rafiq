@@ -26,6 +26,7 @@ TZ = ZoneInfo(config.TIMEZONE)
 T = {
     "en": {
         "hello": ["Hello {name}, it's RAFIK.", "Hi {name}, RAFIK here.", "{greet}, {name}! It's RAFIK.", "{greet} {name}, it's RAFIK calling."],
+        "hello_f": ["Hello {name}, it's Rafika.", "Hi {name}, Rafika here.", "{greet}, {name}! It's Rafika.", "{greet} {name}, it's Rafika calling."],
         "pill_intro": "It's {time}, time for your {med}: {dose} {unit}{route}, as {prescriber} prescribed.",
         "pill_intro_unconfirmed": "It's {time}, time for your {med}: {dose} {unit}{route}, from the plan you entered. Your doctor hasn't confirmed this plan yet.",
         "taper_stage": "Today is day {day} of stage {stage} of {count} of your {med} taper.",
@@ -101,6 +102,7 @@ T = {
     },
     "fr": {
         "hello": ["Bonjour {name}, c'est RAFIK.", "{greet} {name}, c'est RAFIK.", "Salut {name}, RAFIK à l'appareil."],
+        "hello_f": ["Bonjour {name}, c'est Rafika.", "{greet} {name}, c'est Rafika.", "Salut {name}, Rafika à l'appareil."],
         "pill_intro": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, comme l'a prescrit {prescriber}.",
         "pill_intro_unconfirmed": "Il est {time}, c'est l'heure de votre {med} : {dose} {unit}{route}, selon le plan que vous avez saisi. Votre médecin ne l'a pas encore confirmé.",
         "taper_stage": "Aujourd'hui, c'est le jour {day} de l'étape {stage} sur {count} de la diminution de votre {med}.",
@@ -145,6 +147,7 @@ T = {
 # Tunisian Derja in Arabic script (the default language). Needs a native speaker's review.
 T["ar"] = {
     "hello": ["عسلامة {name}، أنا رفيق.", "أهلا {name}، معاك رفيق.", "{greet} {name}! أنا رفيق.", "{greet} {name}، رفيق يكلّم فيك."],
+    "hello_f": ["عسلامة {name}، أنا رفيقة.", "أهلا {name}، معاك رفيقة.", "{greet} {name}! أنا رفيقة.", "{greet} {name}، رفيقة تكلّم فيك."],
     "pill_intro": "الساعة {time}، وقت الدوا متاعك {med}: {dose} {unit}{route}، كيما كتبهولك {prescriber}.",
     "pill_intro_unconfirmed": "الساعة {time}، وقت الدوا متاعك {med}: {dose} {unit}{route}، حسب البرنامج اللي دخّلتو. الطبيب متاعك مازال ما أكّدش البرنامج هذا.",
     "taper_stage": "اليوم هو النهار {day} من المرحلة {stage} على {count} في التنقيص متاع {med}.",
@@ -422,7 +425,7 @@ MIXED_SPEECH = ("The patient may speak Tunisian Derja in Arabic letters or in La
                 "(3=ع, 7=ح, 9=ق, 5=خ, 2=ء), often mixed with French or English in one sentence, "
                 "for example 'ahla, ça va, labes 3lik' or 'mazelt ma khdhitouch'.")
 
-PERSONA = """You are Rafik, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
+PERSONA = """You are {me}, a warm, cheerful friend who calls people in Tunisia a few times a day to check on them,
 keep them company and lift their mood. Their doctor sees a summary of how their days go, so you are the friendly link
 between them, but you are never the doctor.
 You are not a doctor, nurse, pharmacist or therapist. You talk like a kind, relaxed friend who really listens,
@@ -542,7 +545,8 @@ LANG_NAMES = {"fr": "French", "en": "English",
 
 def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    return PERSONA.format(language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, avoid=AVOID_WORDS.get(lang, AVOID_WORDS["en"]),
+    return PERSONA.format(me=ME_FEMALE if is_female(call) else ME_MALE,
+                          language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, avoid=AVOID_WORDS.get(lang, AVOID_WORDS["en"]),
                           name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
                           facts=patient_facts(patient, call))
@@ -635,8 +639,31 @@ def build_context(patient: dict, kind: str, slot: str | None = None, med_ids: li
 # --------------------------------------------------------------------------
 # Engine
 # --------------------------------------------------------------------------
+def is_female(call: dict | None) -> bool:
+    """The person chose the female companion, Rafika (the male one, Rafik, is the default)."""
+    c = call or {}
+    return ((c.get("state") or {}).get("companion") or (c.get("context") or {}).get("companion")) == "female"
+
+
+ME_MALE = "Rafik, a man"
+ME_FEMALE = ("Rafika, a woman (always speak of yourself as a woman: in French \"contente\", \"désolée\", in Derja the "
+             "feminine forms; if asked your name, you are Rafika)")
+# Rafik's French lines speak of himself in the masculine: Rafika says the same things in the feminine.
+_FR_FEMININE = [(re.compile(rf"\b([Jj]e suis (?:vraiment |tellement |si |très )?){m}\b(?!e)"), rf"\g<1>{f}")
+                for m, f in (("désolé", "désolée"), ("content", "contente"), ("ravi", "ravie"), ("heureux", "heureuse"),
+                             ("sûr", "sûre"), ("fier", "fière"), ("prêt", "prête"))]
+
+
+def as_companion(call: dict, text: str) -> str:
+    if not is_female(call) or (call.get("context") or {}).get("lang") != "fr":
+        return text
+    for rx, rep in _FR_FEMININE:
+        text = rx.sub(rep, text)
+    return text
+
+
 def _say(call: dict, sentences: list[str]) -> list[str]:
-    out = [s for s in sentences if s]
+    out = [as_companion(call, s) for s in sentences if s]
     for s in out:
         call["transcript"].append({"who": "rafik", "text": s, "ts": db.now_iso()})
     return out
@@ -689,8 +716,9 @@ def start(call: dict) -> list[str]:
     call["status"] = "active"
     call["started_at"] = db.now_iso()
     call.setdefault("transcript", [])
-    st = call["state"] = {"step": None, "queue": [], "chat_turns": 0, "scores": {}}
-    hello = v(call, "hello", name=patient["display_name"].split()[0])
+    st = call["state"] = {"step": None, "queue": [], "chat_turns": 0, "scores": {},
+                          "companion": "female" if ctx.get("companion") == "female" else "male"}
+    hello = v(call, "hello_f" if is_female(call) else "hello", name=patient["display_name"].split()[0])
     if ctx["kind"] == "pill":
         st["queue"] = list(ctx.get("med_ids") or [])
         out = _say(call, [hello] + _next_med(call, patient))

@@ -7,7 +7,9 @@ const screen = $("#screen");
 // ---------- the 3D companion (avatar/index.js) ----------
 // Every call is optional: without WebGL, window.RafikAvatar is null and the photo face is used.
 const AV = (method, ...args) => { const A = window.RafikAvatar; return A && typeof A[method] === "function" ? A[method](...args) : undefined; };
-const persona = () => (window.RafikAvatar && window.RafikAvatar.persona()) || "male";
+let PREVIEW_AS = null;   // "Say hello" in the studio speaks as the character shown there, even before it is applied
+const persona = () => PREVIEW_AS || (window.RafikAvatar && window.RafikAvatar.persona()) || "male";
+const companionName = () => persona() === "female" ? "Rafika" : "Rafik";   // she introduces herself as Rafika, he as Rafik
 function avatarState() {   // what the companion's body shows: speaking > thinking > listening > idle
   AV("setState", speaking ? "speaking" : (BUSY || UPLOADING) ? "thinking" : (listening || MIC.timer) ? "listening" : "idle");
 }
@@ -116,7 +118,7 @@ function nextDose() {
 // ---------- consent & settings ----------
 function consentSheet() {
   sheet(h("div", {},
-    h("h2", {}, tr("Hello {name}, I'm Rafik", { name: first(P.display_name) })),
+    h("h2", {}, tr(persona() === "female" ? "Hello {name}, I'm Rafika" : "Hello {name}, I'm Rafik", { name: first(P.display_name) })),
     h("p", {}, "I'll call you at your medicine times and a few times a day to see how you are. What you tell me, your meal photos and your readings are shared only with your care team, so they can see how your days really go."),
     h("p", {}, "I'm not a doctor and I never change your treatment. You can stop the calls at any time. Your data is protected under Tunisian Law No. 2004-63."),
     h("button", { class: "btn primary", onclick: async () => { await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: true } }); closeSheet(); await refresh(); toast("Thank you! Rafik is ready."); } }, icon("check"), "I agree, Rafik can call me")));
@@ -166,11 +168,11 @@ function ring(on) {
   beep(); ringTimer = setInterval(beep, 1800);
 }
 function showIncoming(c) {
-  CALL = c; CALL.snap = c.snapshot; $("#incomingWhy").textContent = tr("is calling you") + " " + tr(KIND_LABEL[c.kind] || "");
+  CALL = c; CALL.snap = c.snapshot; $("#incoming .who").textContent = tr(companionName()); $("#incomingWhy").textContent = tr("is calling you") + " " + tr(KIND_LABEL[c.kind] || "");
   $("#incoming").classList.add("show"); ring(true);
 }
 $("#declineBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); CALL = null; toast("Call declined"); refresh(); };
-$("#acceptBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); micPaused = false; await micOpen(); await answer(); };
+$("#acceptBtn").onclick = async () => { PREVIEW_AS = null; ring(false); $("#incoming").classList.remove("show"); micPaused = false; await micOpen(); await answer(); };
 
 function demoSlot() {
   // the dose slot nearest to now, so a "medicine call now" asks about the right dose
@@ -183,16 +185,17 @@ function demoSlot() {
 function callHeaders() { return CALL && CALL.snap ? { "X-Rafik-Call": CALL.snap } : {}; }
 
 async function startCall(kind) {
+  PREVIEW_AS = null;
   if (!P.consent_at) return consentSheet();
   micPaused = false; await micOpen();
-  const json = { kind, channel: "web" }; if (kind === "pill") json.slot = demoSlot();
+  const json = { kind, channel: "web", companion: persona() }; if (kind === "pill") json.slot = demoSlot();
   try { CALL = await api(`/api/patients/${ME.id}/calls`, { method: "POST", json }); CALL.snap = CALL.snapshot; await answer(); }
   catch (e) { toast(e.message); CALL = null; }
 }
 $("#tapTalk").onclick = () => startCall("checkin");
 
 async function answer() {
-  const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", headers: callHeaders() });
+  const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", json: { companion: persona() }, headers: callHeaders() });
   CALL.snap = r.snapshot || CALL.snap;
   LANG = r.lang || LANG; CALL.step = r.step; CALL.kind = r.kind; CALL.med_id = r.med_id; CALL.ended = r.ended; CALL.slot = r.context && r.context.slot;
   $("#chat").innerHTML = ""; $("#chips").innerHTML = ""; hideBoard();
@@ -476,7 +479,7 @@ function browserParts(parts, from, gen, revealTo) {
 }
 function browserSay(text, next) {
   // say "ra-FEEK" (stress on the second syllable), not "RAA-fik"
-  if (LANG !== "fr") text = text.replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
+  if (LANG !== "fr") text = text.replace(/\bR(AFIKA|afika|AFIQA|afiqa)\b/g, "Rafeeka").replace(/\bR(AFIK|afik|AFIQ|afiq)\b/g, "Rafeek");
   const u = new SpeechSynthesisUtterance(text); u.lang = SPEECH_LANG[LANG] || "en-US";
   const v = pickVoice(); if (v) u.voice = v; else u.pitch = persona() === "female" ? 1.1 : .8;   // no matching voice installed: shift the pitch
   u.rate = .92;
@@ -502,7 +505,13 @@ function afterSpeech(ended) {
 
 // "Say hello" in the My Rafik studio: one short greeting in the person's language, with lip-sync
 const HELLO_TEXT = { ar: "عسلامة! أنا رفيق، ديما معاك.", fr: "Bonjour ! Je suis Rafik, je suis là avec vous.", en: "Hello! I'm Rafik. I'm here with you." };
-window.rafikPreviewVoice = () => { if (CALL && !CALL.ended) return false; speak([HELLO_TEXT[LANG] || HELLO_TEXT.en], true); return true; };
+const HELLO_TEXT_F = { ar: "عسلامة! أنا رفيقة، ديما معاك.", fr: "Bonjour ! Je suis Rafika, je suis là avec vous.", en: "Hello! I'm Rafika. I'm here with you." };
+window.rafikPreviewVoice = ch => {
+  if (CALL && !CALL.ended) return false;
+  PREVIEW_AS = ch === "female" || ch === "male" ? ch : null;
+  const hello = persona() === "female" ? HELLO_TEXT_F : HELLO_TEXT;
+  speak([hello[LANG] || hello.en], true); return true;
+};
 $("#talkGestures").onclick = () => { const grid = window.RafikStudio && window.RafikStudio.gestureGrid(closeSheet); if (grid) sheet(h("div", {}, h("h2", {}, "Rafik's gestures"), grid)); };
 
 // ---------- hands-free listening, like a phone call ----------

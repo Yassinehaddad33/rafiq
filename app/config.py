@@ -68,6 +68,7 @@ ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 # How text-to-speech should spell Rafik's name so it is said "ra-FEEK" (stress on the
 # second syllable) and not "RAA-fik". Only the spoken audio changes, never the text shown.
 RAFIK_SPOKEN_NAME = os.environ.get("RAFIK_SPOKEN_NAME", "Rafeek")
+RAFIKA_SPOKEN_NAME = os.environ.get("RAFIKA_SPOKEN_NAME", "Rafeeka")   # the female companion, Rafika
 # Public deployments: cap how many characters of speech ElevenLabs may generate per
 # server per day, so a shared link can't use up the voice credits. 0 = no cap.
 TTS_DAILY_CHARS = int(os.environ.get("RAFIK_TTS_DAILY_CHARS", "30000" if ON_VERCEL else "0"))
