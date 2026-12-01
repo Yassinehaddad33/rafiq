@@ -37,12 +37,12 @@ test("the action panel offers the required actions", () => {
 test("damaged or hostile preferences fall back to safe defaults", () => {
   assert.deepEqual(P.sanitize(null), C.DEFAULT_PREFS);
   assert.deepEqual(P.sanitize("<script>"), C.DEFAULT_PREFS);
-  const p = P.sanitize({ character: "robot", looks: { male: { outfit: "__proto__", outfitColor: "javascript:x", glasses: "<img>", chechia: "navy" } } });
+  const p = P.sanitize({ character: "robot", looks: { male: { outfit: "__proto__", outfitColor: "javascript:x", glasses: "<img>", chechia: "navy" } } });   // an old saved chechia is simply dropped
   assert.equal(p.character, "male");
   assert.equal(p.looks.male.outfit, C.DEFAULT_PREFS.looks.male.outfit);
   assert.equal(p.looks.male.outfitColor, "original");
   assert.equal(p.looks.male.glasses, "none");
-  assert.equal(p.looks.male.chechia, "navy");
+  assert.equal(p.looks.male.chechia, undefined);
 });
 
 test("outfits stay with the character they belong to", () => {

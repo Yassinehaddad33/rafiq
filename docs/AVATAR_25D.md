@@ -1,8 +1,9 @@
 # Rafiq, the 2.5D companion
 
 The patient app shows Rafiq as a rendered, Pixar-style character in the look of the two reference
-images: a bearded man with a red Tunisian chechia and a white jebba with gold embroidery, and a woman
-in a hijab. He appears on the home screen, on the call screen and in the **My Rafik** editor. It
+images: a bearded man with short dark hair and a white jebba with gold embroidery, and a woman in a
+hijab. (The man's red chechia was removed on 2026-12-01 at the owner's request: his sheets were
+regenerated bare-headed.) He appears on the home screen, on the call screen and in the **My Rafik** editor. It
 replaces both the original 2D photo face (kept only as a fallback) and the 3D versions tried before,
 which were rejected.
 
@@ -27,10 +28,10 @@ which were rejected.
 
 | Area | Behaviour |
 |---|---|
-| Characters | Male (beard, chechia) and female (hijab), same art style. Switching plays a shrink-and-pop and a wave. |
+| Characters | Male (beard, short hair) and female (hijab), same art style. Switching plays a shrink-and-pop and a wave. |
 | Clothes | Traditional (jebbas, kaftans), Casual (hoodies, sweaters, cardigan), Formal (suit, shirt and tie, blazer), Summer (linen shirts, polo, tunics, blouse). Picture cards are the real layers stacked. |
-| Accessories | Chechia in 5 colours (male), round / square glasses or sunglasses (both). |
-| Colours | Outfit colour (12), hijab colour (8), chechia colour, skin tone (4). |
+| Accessories | Round / square glasses or sunglasses (both). |
+| Colours | Outfit colour (12), hijab colour (8), skin tone (4). |
 | Expressions | 10: smile, content, listening, surprised, thinking, encouraging, happy, concerned, laughing, speaking; tap to see one on Rafiq. |
 | Actions | Wave, thumbs up, celebrate, thank you (drawn poses on the white and burgundy jebbas; motion and effects elsewhere), laugh, nod, clap, dance, think, surprise, encourage, goodbye. Tapping Rafiq makes him react. |
 | Apply / Reset | Changes show at once on a draft; **Apply changes** saves (this device, per person, `rafik_avatar_v3:<patient id>`), **Reset** returns to the saved look; leaving with unsaved changes asks first. |

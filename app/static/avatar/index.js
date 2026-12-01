@@ -15,15 +15,15 @@
 //   beginEdit() draft setDraft(patch) setDraftCharacter(id) applyDraft() resetDraft() cancelEdit() dirty
 //   portrait                    data: URL of the face, for chat bubbles (event "rafik-avatar" type "portrait")
 //   layers(look, char)          {body, head} image URLs for picture cards
-import { ART, CHARACTERS, OUTFITS, EXPRESSIONS, CHECHIA, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js";
-import * as Prefs from "./prefs.js";
+import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=6";
+import * as Prefs from "./prefs.js?v=6";
 
 const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
 const HOSTS = { home: "avHomeHost", talk: "avTalkHost", avatar: "avStudioHost" };
 const emit = (type, detail = {}) => dispatchEvent(new CustomEvent("rafik-avatar", { detail: Object.assign({ type }, detail) }));
 const T = s => (typeof window.tr === "function" ? window.tr(s) : s);
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const url = (ch, file) => `${ART}/${ch}/${file}.webp`;
+const url = (ch, file) => `${ART}/${ch}/${file}.webp?v=${ART_VERSION}`;
 
 // ---------------------------------------------------------------- images and recolouring
 const images = new Map();
@@ -43,12 +43,6 @@ const isSkin = (r, g, b) => {                       // warm skin tones (same rul
   if (v < 0.3 || s < 0.36 || s > 0.8 || mx !== r) return 0;
   const hue = 60 * ((g - b) / (mx - mn || 1));        // degrees, red = 0
   return hue >= 4 && hue <= 44 ? 1 : 0;
-};
-// the chechia: deep red felt, above the forehead (every layer is aligned, so the cap ends at ~26% of the height)
-const isCap = (r, g, b, y, h) => {
-  if (y >= h * 0.275 || r < 45 || g > 95 || b > 105) return 0;
-  const k = Math.min(1, Math.max(0, (r / (Math.max(g, b) + 1) - 1.15) / 0.4));    // soft at the felt's shaded edges
-  return k * Math.min(1, (h * 0.275 - y) / 6);
 };
 // Re-tint a layer. Each job: { mask: Uint8Array|fn, color: [r,g,b] } keeps the shading (luminance).
 function tint(data, w, h, jobs, tone) {
@@ -76,13 +70,12 @@ const layerCache = new Map();
 /** URL of a layer with this look's colours ("head" or "body" or "gesture"), recoloured on a canvas when needed */
 async function layer(ch, kind, name, look) {
   const outfitHex = kind !== "head" && (find(OUTFIT_COLORS, look.outfitColor) || {}).color;
-  const capHex = ch === "male" && (find(CHECHIA, look.chechia) || {}).color;
   const hijabHex = ch === "female" && (find(HIJAB_COLORS, look.hijab) || {}).color;
   const tone = (find(SKIN_TONES, look.skin) || {}).id !== "original" ? find(SKIN_TONES, look.skin).tone : null;
   const file = kind === "head" ? `head_${name}` : kind === "body" ? `body_${name}` : `gesture_${name}`;
   const src = url(ch, file);
-  if (!outfitHex && !capHex && !hijabHex && !tone) return src;
-  const key = [ch, file, outfitHex, capHex, hijabHex, look.skin].join("|");
+  if (!outfitHex && !hijabHex && !tone) return src;
+  const key = [ch, file, outfitHex, hijabHex, look.skin].join("|");
   if (layerCache.has(key)) return layerCache.get(key);
   const job = (async () => {
     const img = await loadImg(src), w = img.naturalWidth, h = img.naturalHeight;
@@ -97,7 +90,6 @@ async function layer(ch, kind, name, look) {
       const chan = kind === "head" ? 0 : 1;
       jobs.push({ color: hex(hijabHex), at: p => m[p * 4 + chan] / 255 });
     }
-    if (capHex) jobs.push({ color: hex(capHex), at: (p, r, gg, b, y) => isCap(r, gg, b, y, h) });
     tint(data, w, h, jobs, tone);
     g.putImageData(data, 0, 0);
     return await new Promise(ok => c.toBlob(b => ok(URL.createObjectURL(b)), "image/webp", 0.92));

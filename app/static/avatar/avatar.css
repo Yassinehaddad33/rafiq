@@ -122,7 +122,7 @@ body.av-3d .av-only { display: grid !important; }
 
 @media (prefers-reduced-motion: reduce) { .av-host, .r25 { transition: none; } .r25-bubble, .r25-badge.pulse, .av-loading i { animation: none; } }
 
-/* framing per screen: the whole chechia or hijab visible, room for the controls */
+/* framing per screen: the whole hair or hijab visible, room for the controls */
 .hero .r25 { height: 90%; }
 .av-studio-stage .r25 { height: 88%; left: 58%; }
 .av-studio-stage.zoom .r25 { transform: translateX(-50%) translateY(20%) scale(1.55); }

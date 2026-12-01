@@ -1,7 +1,7 @@
 // Rafiq's look, remembered on this device for each signed-in person.
 // Stored in localStorage only (no health data, nothing sent to the server). Anything unknown or
 // damaged is dropped and replaced by the defaults, so a bad value can never break the app.
-import { CHARACTERS, OUTFITS, CHECHIA, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, DEFAULT_PREFS } from "./catalog.js";
+import { CHARACTERS, OUTFITS, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, DEFAULT_PREFS } from "./catalog.js?v=6";
 
 const KEY = "rafik_avatar_v3";
 const has = (list, v) => typeof v === "string" && list.some(x => x.id === v);
@@ -11,7 +11,6 @@ export function sanitizeLook(ch, raw) {
   if (!raw || typeof raw !== "object") return out;
   if (has(OUTFITS[ch], raw.outfit)) out.outfit = raw.outfit;
   if (has(OUTFIT_COLORS, raw.outfitColor)) out.outfitColor = raw.outfitColor;
-  if (has(CHECHIA, raw.chechia)) out.chechia = raw.chechia;
   if (has(HIJAB_COLORS, raw.hijab)) out.hijab = raw.hijab;
   if (has(GLASSES, raw.glasses)) out.glasses = raw.glasses;
   if (has(SKIN_TONES, raw.skin)) out.skin = raw.skin;

@@ -8,7 +8,8 @@ them into the layers in `app/static/avatar/art/` (run it again after changing a 
 Generated on 2026-11-30 with Figma's AI image generation (model `gemini-3.1-flash-image`, one
 `gpt-image-2.5-sunburst` trial not used), from text prompts written for this project, following the
 two reference images supplied by the project owner (Pixar-style rendered character, Tunisian chechia,
-white jebba with gold embroidery, hijab variant). No third-party character, artwork or asset was copied.
+white jebba with gold embroidery, hijab variant). On 2026-12-01 the five male sheets were regenerated
+bare-headed (short wavy dark hair, no chechia) at the owner's request, same model and prompts otherwise. No third-party character, artwork or asset was copied.
 The working Figma file is "Rafiq avatar character sheets" in the owner's Figma drafts.
 
 Every sheet is a regular grid of the same character with the same camera, so cells can be aligned:

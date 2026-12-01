@@ -1,7 +1,7 @@
 // "My Rafiq": the character editor. Changes show at once on the big preview (a draft); "Apply
 // changes" saves them, "Reset" goes back to the saved look. Picture cards are the real layers
 // stacked (body + head + glasses), so every card shows exactly what the companion will look like.
-import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, CHECHIA, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js";
+import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=6";
 
 const A = () => window.RafikAvatar;
 const panel = document.getElementById("avPanel");
@@ -42,8 +42,6 @@ function clothesTab(av) {
 }
 function accessoriesTab(av) {
   const { ch, look } = av.shown, out = [];
-  if (ch === "male") out.push(section("chechia", "🧢", "Chechia", h("div", { class: "av-cards" }, ...CHECHIA.map(c =>
-    card(c.label, look.chechia === c.id, () => av.setDraft({ chechia: c.id }), stack(ch, Object.assign({}, look, { chechia: c.id }), { crop: "face" }))))));
   out.push(section("glasses", "👓", "Glasses", h("div", { class: "av-cards" }, ...GLASSES.map(g =>
     card(g.label, look.glasses === g.id, () => av.setDraft({ glasses: g.id }), stack(ch, Object.assign({}, look, { glasses: g.id }), { crop: "face" }))))));
   return out;
@@ -51,7 +49,6 @@ function accessoriesTab(av) {
 function colorsTab(av) {
   const { ch, look } = av.shown, out = [section("ocol", "🎨", "Outfit colour", swatches(OUTFIT_COLORS, look.outfitColor, id => av.setDraft({ outfitColor: id })))];
   if (ch === "female") out.push(section("hcol", "🧕", "Hijab colour", swatches(HIJAB_COLORS, look.hijab, id => av.setDraft({ hijab: id }))));
-  else out.push(section("ccol", "🧢", "Chechia colour", swatches(CHECHIA, look.chechia, id => av.setDraft({ chechia: id }))));
   out.push(section("skin", "✋", "Skin tone", swatches(SKIN_TONES, look.skin, id => av.setDraft({ skin: id }))));
   return out;
 }

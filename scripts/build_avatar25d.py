@@ -7,7 +7,7 @@ Output: app/static/avatar/art/<character>/   WebP layers + manifest.json
 
 How the layers fit:
   * every cell is aligned to the character's reference cell (its first expression) by multi-scale
-    template matching on the top of the head (chechia or hijab), which never changes between cells;
+    template matching on the top of the head (hair or hijab), which never changes between cells;
   * expression cells become HEAD layers: the head (cap/hijab, face, beard) with a transparent
     background, cut just under the chin with a soft edge;
   * outfit and gesture cells become BODY layers: the full aligned cell;
@@ -47,7 +47,7 @@ SHEETS = {
 # per character, in the reference cell's pixels: the stable part of the head used for alignment,
 # the head layer's window (centre x, half width) and the cut line under the chin
 GEOM = {
-    "male": {"template": (91, 16, 279, 150), "cx": 185, "half": 112, "cut": 296, "default_body": "jebba_white", "collar_band": 42, "erase_stop": 40},
+    "male": {"template": (106, 14, 296, 120), "cx": 201, "half": 112, "cut": 293, "default_body": "jebba_white", "collar_band": 42, "erase_stop": 40},
     "female": {"template": (108, 20, 298, 128), "cx": 202, "half": 128, "cut": 252, "default_body": "dress_cream", "erase": False},
 }
 

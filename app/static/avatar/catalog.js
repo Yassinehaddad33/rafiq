@@ -4,6 +4,8 @@
 // design/avatar25d/README.md for how it is made).
 
 export const ART = "/static/avatar/art";
+// bump when the pictures change (2026-12-01: the man without the chechia), so no phone keeps the old ones
+export const ART_VERSION = "2026-12-01";
 
 // geometry of each character's art (pixels of the stored layers, see art/<character>/manifest.json)
 export const CHARACTERS = {
@@ -68,14 +70,7 @@ export const EXPRESSIONS = [
   { id: "speaking", label: "Speaking", head: "ah" },
 ];
 
-// accessories: the chechia's colour (male) and glasses (both)
-export const CHECHIA = [
-  { id: "red", label: "Classic red", color: null, swatch: "#8d1b22" },
-  { id: "black", label: "Black", color: "#2b2626", swatch: "#2b2626" },
-  { id: "cream", label: "Summer cream", color: "#e9dcc4", swatch: "#e9dcc4" },
-  { id: "navy", label: "Navy", color: "#2f3c63", swatch: "#2f3c63" },
-  { id: "green", label: "Green", color: "#2f5d46", swatch: "#2f5d46" },
-];
+// accessories: glasses (both characters; the man wears no chechia)
 export const GLASSES = [
   { id: "none", label: "No glasses" },
   { id: "round", label: "Round glasses" },
@@ -131,7 +126,7 @@ export const GESTURES = [
   { id: "goodbye", label: "Goodbye", emoji: "🙋" },
 ];
 
-const look = (outfit, o = {}) => Object.assign({ outfit, outfitColor: "original", chechia: "red", hijab: "original", glasses: "none", skin: "original" }, o);
+const look = (outfit, o = {}) => Object.assign({ outfit, outfitColor: "original", hijab: "original", glasses: "none", skin: "original" }, o);
 export const DEFAULT_PREFS = { character: "male", looks: { male: look("jebba_white"), female: look("dress_cream") } };
 
 export const find = (list, id) => list.find(x => x.id === id) || null;
