@@ -768,6 +768,11 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
     first = patient["display_name"].split()[0]
     step = st["step"]
 
+    if step == "grief":
+        return _grief(call, patient, text)
+    if call["context"]["kind"] == "checkin" and companion.grieving(text):
+        return _start_grief(call, patient, text)
+
     if step == "ask_taken":
         med = _med(plan, st["queue"][0])
         ans = classify_taken(text)
@@ -1064,6 +1069,35 @@ def _start_support(call: dict, patient: dict, text: str, feeling: str, resume: s
     return lead + [companion.pick(st, f"f:{feeling}", follow)]
 
 
+def _start_grief(call: dict, patient: dict, text: str) -> list[str]:
+    """A family member died: the check-in questions stop for this call and Rafik only listens."""
+    st, lang = call["state"], call["context"]["lang"]
+    st["step"] = "grief"
+    st["grief_turns"] = 0
+    st.setdefault("notes", []).append(text)
+    db.add_event(patient["id"], "note", {"kind": "grief", "text": text[:300], "call_id": call["id"]},
+                 source=f"call:{call['id']}")
+    return [companion.support_line(st, lang, "grief_open", name=patient["display_name"].split()[0])]
+
+
+def _grief(call: dict, patient: dict, text: str) -> list[str]:
+    st, lang = call["state"], call["context"]["lang"]
+    first = patient["display_name"].split()[0]
+    n = normalize(text)
+    st["grief_turns"] = st.get("grief_turns", 0) + 1
+    done = not text or (_has(n, NO + ["nothing", "rien", "that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"])
+                        and len(n.split()) <= 4)
+    if text:
+        st.setdefault("notes", []).append(text)
+    if done or st["grief_turns"] >= 5:
+        if call["context"]["kind"] == "checkin":
+            _save_checkin(call, patient)   # keep whatever scores were given before the news
+        st["step"] = "ended"
+        return [companion.support_line(st, lang, "grief_close", name=first)]
+    lead = [warm_ack(call, patient, text)] if llm.available() else []
+    return lead + [companion.support_line(st, lang, "grief_listen")]
+
+
 def _resume(call: dict, patient: dict) -> list[str]:
     st = call["state"]
     if st.get("resume") == "checkin":
@@ -1139,6 +1173,8 @@ def _dispatch_prompt(call: dict, patient: dict) -> list[str]:
         return [v(call, "ask_day")]
     if step == "glucose":
         return [v(call, "ask_glucose")]
+    if step == "grief":
+        return [companion.support_line(st, call["context"]["lang"], "grief_listen")]
     if step == "ask_taken" and st.get("queue"):
         return [v(call, "ask_taken")]
     return [v(call, "ask_anything")]
