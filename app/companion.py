@@ -149,6 +149,26 @@ def read(text: str) -> list[str]:
     return [t for t in ORDER if t in tags]
 
 
+# A death in the family: a death word and a relative in the same utterance (normalized, no accents).
+DEATH = ["died", "has died", "passed away", "passed on", "is dead", "funeral", "buried", "burial", "lost my",
+         "mort", "morte", "decede", "decedee", "nous a quitte", "nous a quittee", "nous a quittes", "perdu mon", "perdu ma",
+         "enterrement", "obseques", "deces",
+         "mat", "matet", "metet", "twaffa", "twafa", "twaffet", "twafet", "yar7mou", "yer7mou", "yar7mha", "yer7mha",
+         "yar7amha", "yer7amha", "jneza", "janaza", "dfanna",
+         "مات", "ماتت", "توفى", "توفات", "توفي", "توفاه", "يرحمو", "يرحمه", "يرحمها", "جنازة", "الجنازة", "دفناه", "دفناها", "فقدت"]
+KIN = LEX["family"] + ["mum", "mom", "dad", "grandmother", "grandfather", "grandma", "grandpa", "uncle", "aunt", "auntie",
+                       "cousin", "nephew", "niece", "grand-mere", "grand-pere", "oncle", "tante", "cousine", "neveu",
+                       "mama", "baba", "jeddi", "jedti", "3ammi", "khali", "3amti", "khalti",
+                       "جدي", "جدتي", "عمي", "خالي", "عمتي", "خالتي", "ماما", "بابا", "زوجي", "زوجتي"]
+
+
+def grieving(text: str) -> bool:
+    """True when the patient says a family member died. shortcut: word lists only, so 'my phone died,
+    my son fixed it' also matches; move to the AI screen if that shows up in real calls."""
+    n = normalize(text or "")
+    return any(_has(n, w) for w in DEATH) and any(_has(n, w) for w in KIN)
+
+
 def strong_feeling(tags: list[str]) -> str | None:
     return next((t for t in tags if t in STRONG), None)
 
@@ -289,6 +309,14 @@ EN_SUPPORT = {
                    "thoughts like that?"],
     "safety_no": ["Thank you for answering me honestly. I'm glad, and I'm right here with you.",
                   "Okay, thank you for telling me. I'm here, and we can take this slowly."],
+    "grief_open": ["I'm so sorry for your loss, {name}. Thank you for telling me. Let's leave the questions for today. "
+                   "I'm here and I'm listening. If you'd like, tell me about them.",
+                   "Oh {name}, I'm so sorry. That's a very big loss. We don't need any questions today. "
+                   "I'm right here, take all the time you need."],
+    "grief_listen": ["I'm listening.", "Take your time, I'm here.", "Thank you for sharing that with me. I'm still here.",
+                     "Tell me more, if you want to."],
+    "grief_close": ["Thank you for sharing this with me, {name}. Grief can feel very heavy, so please be gentle with "
+                    "yourself and stay close to the people you love. I'll call you again soon. Take care."],
 }
 
 FR = {
@@ -368,6 +396,11 @@ FR_SUPPORT = {
                    "se sent aussi mal, on a des pensées de se faire du mal ou de ne plus vouloir vivre. Est-ce que vous "
                    "avez des pensées comme ça ?"],
     "safety_no": ["Merci de m'avoir répondu franchement. Je suis là, avec vous."],
+    "grief_open": ["Je suis vraiment désolé pour votre perte, {name}. Merci de me l'avoir dit. On laisse les questions "
+                   "pour aujourd'hui. Je suis là et je vous écoute. Si vous le voulez, parlez-moi de cette personne."],
+    "grief_listen": ["Je vous écoute.", "Prenez votre temps, je suis là.", "Merci de me confier ça. Je suis toujours là."],
+    "grief_close": ["Merci de m'avoir confié tout ça, {name}. Le deuil pèse lourd, alors soyez doux avec vous-même et "
+                    "restez près des personnes que vous aimez. Je vous rappelle bientôt. Prenez soin de vous."],
 }
 
 
@@ -463,6 +496,11 @@ AR_SUPPORT = {
                    "تجيه أفكار إنو يضرّ روحو ولا ما عادش يحبّ يعيش. عندك أفكار كيما هاذي؟"],
     "safety_no": ["يعطيك الصحة اللي جاوبتني بالصراحة. فرحت، وأنا هوني معاك.",
                   "باهي، يعطيك الصحة اللي قلتلي. أنا هوني، ونمشيو بشوية بشوية."],
+    "grief_open": ["البقاء لله يا {name}، ربي يصبّرك. يعطيك الصحة اللي قلتلي. اليوم نخلّيو الأسئلة. "
+                   "أنا هوني ونسمع فيك، وكان تحبّ احكيلي."],
+    "grief_listen": ["أنا نسمع فيك.", "خوذ وقتك، أنا هوني.", "يعطيك الصحة اللي تحكيلي. أنا مازلت هوني."],
+    "grief_close": ["يعطيك الصحة اللي حكيتلي يا {name}. الفراق ثقيل، ردّ بالك على روحك وابقى قريب من الناس اللي تحبّهم. "
+                    "نعيّطلك قريب. بالسلامة."],
 }
 
 
