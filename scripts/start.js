@@ -48,7 +48,7 @@ async function main() {
   const url = `http://localhost:${port}`;
   log(`Starting RAFIK on ${url}  (press Ctrl+C to stop)`);
   const env = Object.assign({}, process.env, { PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" });
-  const srv = spawn(VENV_PY, ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port)], { cwd: ROOT, stdio: "inherit", env });
+  const srv = spawn(VENV_PY, ["-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", String(port)], { cwd: ROOT, stdio: "inherit", env });
   let opened = false;
   const poll = setInterval(() => {
     const s = net.connect(port, "127.0.0.1", () => {
