@@ -14,12 +14,13 @@
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
 }
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }   /* no blue tap square on Android; presses show via :active */
+:where(:focus:not(:focus-visible)) { outline: none; }   /* zero specificity: a tap or script focus draws no browser ring, but designed :focus styles still win */
 html, body { margin: 0; height: 100%; }
 /* App feel: pictures are part of the UI, not files. Taps pass through to their parent (links/buttons still work), so no drag, save/open menu or long-press preview. */
 img { pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Controls act like app buttons: no label selection or double-tap zoom when tapped. Reading text stays selectable. */
-a, button, .tile, .row-card, .statusbar, .hero, .stage, .talkzone { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+a, button, summary, [role="button"], [data-go], .tile, .row-card, .statusbar, .hero, .stage, .talkzone { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Space taken by the phone's own bottom bar (Android gesture pill or 3-button bar) when the page is drawn
    edge to edge (viewport-fit=cover). Bottom-pinned controls add it so they sit above that bar. */
 :root { --sab: env(safe-area-inset-bottom, 0px); }
@@ -377,7 +378,8 @@ a.row-card { text-decoration: none; color: inherit; }
    For older eyes and fingers: body text at least 14.5px, titles 17px+, secondary text darker,
    every target 48px+, and the home cards can no longer push past the edge of a small phone. */
 :root { --ink-2: #5b554b; }   /* secondary text, about 6:1 on the cream background (was about 4.9:1) */
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--sage-d); outline-offset: 2px; }
+/* every focusable thing (textarea, select, summary...), not just buttons, or Chrome falls back to its blue ring; input:focus-visible also beats `.typebox input { outline: 0 }` */
+:focus-visible, input:focus-visible { outline: 3px solid var(--sage-d); outline-offset: 2px; }
 
 /* home: the companion melts into the page instead of ending on a hard line */
 .hero { height: 418px; }
