@@ -43,3 +43,15 @@ def test_quotes_are_unique_and_capped(client):
 
 def test_brief_respects_patient_access(client):
     assert client.get("/api/patients/pat_amira/summary?days=30", headers=KARIM).status_code == 403
+
+
+def test_concurrent_cold_starts_seed_the_demo_once(client):
+    from app import db, seed
+    db.conn().execute("UPDATE meta SET value='old' WHERE key='seed_version'")
+    db.conn().commit()
+    seed.seed()   # first instance reseeds
+    db.conn().execute("UPDATE meta SET value='old' WHERE key='seed_version'")
+    db.conn().commit()
+    seed.seed()   # a second instance starting at the same time must not write the history again
+    flags = [e for e in db.list_events("pat_amira") if e["kind"] == "flag"]
+    assert len(flags) == 1

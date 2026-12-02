@@ -15,7 +15,7 @@ from . import config, db, rules
 TZ = ZoneInfo(config.TIMEZONE)
 
 # Bump when the demo personas change: an older demo database is then re-seeded on start.
-SEED_VERSION = "5-brief"
+SEED_VERSION = "6-brief"
 
 CLINICIAN = {"id": "clin_demo", "name": "Dr. Hela Gharbi (fictional)", "token": "demo-clinician"}
 
@@ -214,6 +214,10 @@ def seed(force: bool = False) -> None:
     c = db.conn()
     row = c.execute("SELECT value FROM meta WHERE key='seed_version'").fetchone()
     if not force and row and row["value"] == SEED_VERSION and db.get_patient(DEMO_PATIENTS[0]):
+        return
+    # several serverless instances can cold-start at once after a new version: only one reseeds (else the
+    # demo history is written once per instance)
+    if not force and not db.claim_trigger(f"seed|{SEED_VERSION}"):
         return
     _wipe(DEMO_PATIENTS, [CLINICIAN["id"]])
     today = datetime.now(TZ).date()
