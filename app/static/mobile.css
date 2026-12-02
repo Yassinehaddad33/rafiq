@@ -17,6 +17,8 @@
 *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }   /* no blue tap square on Android; presses show via :active */
 :where(:focus:not(:focus-visible)) { outline: none; }   /* zero specificity: a tap or script focus draws no browser ring, but designed :focus styles still win */
 html, body { margin: 0; height: 100%; }
+/* Touch devices only: no pull-to-refresh, rubber band or swipe-back at the page edge. Normal scrolling and desktop trackpad gestures are untouched. */
+@media (hover: none) and (pointer: coarse) { html, body { overscroll-behavior: none; } }
 /* App feel: pictures are part of the UI, not files. Taps pass through to their parent (links/buttons still work), so no drag, save/open menu or long-press preview. */
 img { pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Controls act like app buttons: no label selection or double-tap zoom when tapped. Reading text stays selectable. */
