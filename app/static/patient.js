@@ -802,12 +802,15 @@ async function renderReports() {
   const body = $("#reportBody"); body.innerHTML = "";
   const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
   file.onchange = () => { if (file.files[0]) { const fd = new FormData(); fd.append("photo", file.files[0]); analyzeLab(fd); } };
+  const pdf = h("input", { type: "file", accept: "application/pdf", class: "hidden" });
+  pdf.onchange = () => { if (pdf.files[0]) { const fd = new FormData(); fd.append("photo", pdf.files[0]); analyzeLab(fd); } };
   body.append(h("div", { class: "card" }, h("div", { class: "doc" },
     h("div", { class: "paper" }, h("b", {}, "Lab Report"), h("small", {}, "(Results)"), h("i"), h("i", { style: "width:70%" }), h("i"), h("i", { style: "width:55%" }), h("i"), LAB ? h("span", { class: "ok" }, icon("checkCircle", 30, 2)) : null),
     h("div", {}, h("div", { class: "doc-t" }, LAB ? "Your report has been uploaded." : "Got a lab report?"),
-      h("div", { class: "muted", style: "margin-top:8px;font-size:14.5px" }, LAB ? "Rafik explains it in simple terms." : "Take a photo and Rafik explains each value against the targets your doctor set.")))));
+      h("div", { class: "muted", style: "margin-top:8px;font-size:14.5px" }, LAB ? "Rafik explains it in simple terms." : "Take a photo or choose a PDF, and Rafik explains each value against the targets your doctor set.")))));
   if (!LAB) {
-    body.append(h("button", { class: "btn primary", onclick: () => file.click() }, icon("camera", 22), "Photograph my report"), file,
+    body.append(h("button", { class: "btn primary compact", onclick: () => file.click() }, icon("camera", 20), "Photograph my report"), file,
+      h("button", { class: "btn primary compact", onclick: () => pdf.click() }, icon("upload", 20), "Choose a PDF report"), pdf,
       h("button", { class: "btn quiet", onclick: () => { const fd = new FormData(); fd.append("demo", "1"); analyzeLab(fd); } }, "Try with a sample report"));
   } else {
     if (LAB.simulated) body.append(h("div", { style: "margin:2px 0 10px" }, h("span", { class: "sim" }, "Sample report (simulated reading)")));
