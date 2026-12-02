@@ -19,13 +19,11 @@ body.av-3d .av-only { display: grid !important; }
 .r25-move { position: absolute; inset: 0; transform-origin: 50% 100%; animation: r25-breathe 3.93s ease-in-out infinite; }
 /* breathing runs on the compositor (it used to be CSS variables rewritten by script every frame, restyling the whole rig) */
 @keyframes r25-breathe { 0%, 50%, 100% { transform: none; } 25% { transform: translateY(-.25%) scale(1.006); } 75% { transform: translateY(.25%) scale(.994); } }
-.r25-body, .r25-pose, .r25-h, .r25-glasses { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.r25-pose { opacity: 0; }   /* no cross-fade: two sets of arms must never show at once */
-.r25-pose.on { opacity: 1; }
+.r25-body, .r25-h, .r25-glasses { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.r25-body, .r25-h { will-change: transform; }   /* each canvas stays its own GPU layer: updates replace it whole, never tile by tile */
 .r25-head { position: absolute; inset: 0; transform: rotate(var(--tilt, 0)) translateY(var(--nod, 0)); }
 .r25[data-char="male"] .r25-head { transform-origin: 45% 71.5%; }
 .r25[data-char="female"] .r25-head { transform-origin: 49.2% 60.9%; }
-.r25-h { opacity: 0; }
 .r25-glasses { pointer-events: none; }
 .r25-fx { position: absolute; inset: 0; pointer-events: none; }
 .r25-badge { position: absolute; right: 16%; top: 38%; font-size: 58px; line-height: 1; filter: drop-shadow(0 6px 10px rgba(80,60,30,.25)); }
@@ -114,7 +112,7 @@ body.av-3d .av-only { display: grid !important; }
 .sheet .av-gestures { margin-top: 10px; }
 
 /* Reset / Apply changes */
-.av-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; display: grid; grid-template-columns: 1fr 1.45fr; gap: 10px; padding: 12px 14px 18px; background: linear-gradient(180deg, rgba(239,229,212,0), var(--av-beige) 30%); }
+.av-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; display: grid; grid-template-columns: 1fr 1.45fr; gap: 10px; padding: 12px 14px calc(18px + var(--sab, 0px)); background: linear-gradient(180deg, rgba(239,229,212,0), var(--av-beige) 30%); }
 .av-reset, .av-apply { min-height: 56px; border-radius: 999px; font-size: 17px; font-weight: 750; display: inline-flex; align-items: center; justify-content: center; gap: 10px; transition: opacity .2s, transform .15s; }
 .av-reset { background: var(--av-cream); color: #3d3a33; box-shadow: 0 4px 12px rgba(80,60,30,.1); }
 .av-apply { background: var(--av-green); color: #fff; box-shadow: 0 8px 18px rgba(60,99,71,.3); }

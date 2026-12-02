@@ -27,6 +27,13 @@ const url = (ch, file) => `${ART}/${ch}/${file}.webp?v=${ART_VERSION}`;
 
 // ---------------------------------------------------------------- images and recolouring
 const images = new Map();
+// replace a canvas's picture in one step (sized to the art on first use)
+function paint(cv, img) {
+  const w = img.naturalWidth, h = img.naturalHeight;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext("2d");
+  g.clearRect(0, 0, w, h); g.drawImage(img, 0, 0);
+}
 function loadImg(src) {
   if (!images.has(src)) images.set(src, new Promise((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = () => { images.delete(src); no(new Error("missing " + src)); }; i.src = src; }));
   return images.get(src);
@@ -143,11 +150,15 @@ class Rafiq25D {
   _build() {
     const r = this.rig = document.createElement("div");
     r.className = "r25"; r.setAttribute("role", "img"); r.setAttribute("aria-label", T("Rafik, your companion"));
-    r.innerHTML = `<div class="r25-move"><img class="r25-body" alt=""><img class="r25-body r25-pose" alt="">
-      <div class="r25-head"><img class="r25-h" alt=""><img class="r25-h" alt=""><svg class="r25-glasses" aria-hidden="true"></svg></div>
+    // The pictures are drawn into two canvases (body or gesture pose, and head) instead of swapping <img> sources.
+    // A canvas is its own GPU texture, replaced whole in one step: on Android a src swap re-rasterised the whole
+    // avatar layer tile by tile (lip-sync, ~13 times a second), so frames showed nothing or only some tiles.
+    // A canvas also keeps its picture when the rig moves to another screen, so nothing is re-drawn there.
+    r.innerHTML = `<div class="r25-move"><canvas class="r25-body"></canvas>
+      <div class="r25-head"><canvas class="r25-h"></canvas><svg class="r25-glasses" aria-hidden="true"></svg></div>
       </div><div class="r25-fx" aria-hidden="true"></div>`;
-    this.move = r.querySelector(".r25-move"); this.body = r.querySelector(".r25-body"); this.pose = r.querySelector(".r25-pose");
-    this.head = r.querySelector(".r25-head"); this.heads = [...r.querySelectorAll(".r25-h")]; this.front = 0;
+    this.move = r.querySelector(".r25-move"); this.body = r.querySelector(".r25-body"); this.bodyImg = null;
+    this.head = r.querySelector(".r25-head"); this.headCv = r.querySelector(".r25-h");
     this.glasses = r.querySelector(".r25-glasses"); this.fx = r.querySelector(".r25-fx"); this._props = {};
     r.addEventListener("click", () => { if (!this.gesture && this.state !== "speaking") { this.play(["wave", "laugh", "thumbsUp", "nod"][Math.floor(Math.random() * 4)]); emit("tap"); } });
     requestAnimationFrame(t => this._frame(t));
@@ -211,9 +222,10 @@ class Rafiq25D {
       this.rig.dataset.char = ch;
       this.rig.setAttribute("aria-label", T(ch === "female" ? "Rafika, your companion" : "Rafik, your companion"));
       this._glasses(ch, look.glasses);
-      this.pose.classList.remove("on");
-      this.body.src = bodySrc;
-      this._showHeadNow(headSrc, headName);
+      const [bodyImg, headImg] = await Promise.all([loadImg(bodySrc), loadImg(headSrc)]);   // already loaded: same frame
+      if (token !== this._tok) return;
+      this.posed = false; this.bodyImg = bodyImg; paint(this.body, bodyImg);
+      this._showHeadNow(headImg, headName);
       this.bodyKey = look.outfit;
       this.lookKey = token;
       if (swap && !reduceMQ.matches) { this._swapIn(); this.play("wave"); }
@@ -226,20 +238,8 @@ class Rafiq25D {
   _preload(ch, look) {   // every head of this look, decoded ahead, so lip-sync and expressions never wait
     for (const n of ["blink", "ah", "oh", "ee", "listening", "thinking", "happy", "laughing", "concerned", "surprised", "encouraging"]) layer(ch, "head", n, look).then(decoded).catch(() => { });
   }
-  async _setImg(img, src) {
-    if (img.getAttribute("src") === src) return;
-    await decoded(src).catch(() => { });
-    img.src = src;
-  }
-  // two stacked head images; the hidden one gets the next head, and only once it is decoded do they
-  // trade places, in one step (no cross-fade: two different faces must never show at once)
-  _showHeadNow(src, name) {
-    const back = this.heads[1 - this.front], front = this.heads[this.front];
-    back.src = src;
-    back.style.opacity = 1; front.style.opacity = 0;
-    this.front = 1 - this.front;
-    this.headName = name;
-  }
+  // the next head replaces the current one in a single step, once decoded (two faces never show at once)
+  _showHeadNow(img, name) { paint(this.headCv, img); this.headName = name; }
   // called every frame with the head the state wants; one change at a time, the latest wish wins
   async _setHead(name) {
     this.wantHead = name;
@@ -249,9 +249,9 @@ class Rafiq25D {
       while (this.wantHead !== this.headName) {
         const n = this.wantHead, token = this.lookKey, { ch, look } = this.shown;
         const src = await layer(ch, "head", n, look);
-        await decoded(src);
+        await decoded(src); const img = await loadImg(src);
         if (token !== this.lookKey) break;            // the look changed meanwhile: _refresh shows the right head
-        this._showHeadNow(src, n);
+        this._showHeadNow(img, n);
       }
     } catch (e) { this._headRetryAt = performance.now() + 3000; }   // keep the current head; don't re-request a missing one every frame
     this._headBusy = false;
@@ -322,18 +322,19 @@ class Rafiq25D {
     const pose = g.pose && out && out.gestures && out.gestures.includes(g.pose) ? g.pose : null;
     const token = (this._g = (this._g || 0) + 1);
     this.gesture = { name, head: g.head, until: performance.now() + g.secs * 1000 };
-    this.pose.classList.remove("on");
-    if (pose) layer(ch, "gesture", `${look.outfit}_${pose}`, look).then(src => decoded(src).then(() => src)).then(src => { if (this._g === token && this.gesture) { this.pose.src = src; this.pose.classList.add("on"); } }).catch(() => { });
+    this._unpose();
+    if (pose) layer(ch, "gesture", `${look.outfit}_${pose}`, look).then(src => decoded(src).then(() => loadImg(src))).then(img => { if (this._g === token && this.gesture) { this.posed = true; paint(this.body, img); } }).catch(() => { });
     // during a drawn pose the head stays exactly where the pose has it (it moves only with the body)
     this.rig.classList.toggle("posed", !!pose);
     if (!reduceMQ.matches) this._motion(g.motion, g.secs, !!pose);
     if (g.badge && !pose) this._badge(g.badge, g.secs, g.pulse);
     if (g.fx === "confetti") this._confetti(); if (g.fx === "hearts") this._floaters("❤️", 6); if (g.fx === "notes") this._floaters("🎵", 10, g.secs);
     if (g.bubble) this._bubble(g.bubble, g.secs);
-    setTimeout(() => { if (this._g === token) { this.gesture = null; this.pose.classList.remove("on"); this.rig.classList.remove("posed"); if (g.bubble) this._bubble(this.state === "thinking" ? "💭" : null); } }, g.secs * 1000);
+    setTimeout(() => { if (this._g === token) { this.gesture = null; this._unpose(); this.rig.classList.remove("posed"); if (g.bubble) this._bubble(this.state === "thinking" ? "💭" : null); } }, g.secs * 1000);
     return g.secs;
   }
   get busy() { return !!this.gesture; }
+  _unpose() { if (this.posed) { this.posed = false; if (this.bodyImg) paint(this.body, this.bodyImg); } }
 
   _motion(kind, secs, posed = false) {
     const ms = secs * 1000, m = this.move, h = this.head;
