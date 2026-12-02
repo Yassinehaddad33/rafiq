@@ -892,8 +892,12 @@ async function renderReports() {
   } else {
     if (LAB.simulated) body.append(h("div", { style: "margin:2px 0 10px" }, h("span", { class: "sim" }, "Sample report (simulated reading)")));
     const ex = h("div", { class: "msg rafik wide" }, h("div", { class: "ex-h" }, icon("speaker", 18), "Here's what your report says"));
+    if (LAB.report_date || LAB.laboratory || LAB.patient_name) ex.append(h("div", { class: "muted small", style: "margin-bottom:8px" },
+      [LAB.report_date && `Report date: ${LAB.report_date}`, LAB.laboratory && `Laboratory: ${LAB.laboratory}`, LAB.patient_name && `Patient: ${LAB.patient_name}`].filter(Boolean).join(" · ")));
     const LV = { above: "Above your target", below: "Below your range", within: "Within your target", info: "Ask your doctor" };
-    for (const it of LAB.items) ex.append(h("div", { class: "lab" }, h("div", { class: "nm" }, h("span", {}, it.name), h("span", { class: "lv " + it.level }, LV[it.level] || it.level)), h("div", { style: "margin-top:4px" }, it.text, " ", ...(it.rule_ids || []).map(whyChip))));
+    for (const it of LAB.items) ex.append(h("div", { class: "lab" }, h("div", { class: "nm" }, h("span", {}, it.name), h("span", { class: "lv " + it.level }, LV[it.level] || it.level)),
+      it.reference_range ? h("div", { class: "muted small" }, `Printed reference range: ${it.reference_range}`) : null,
+      h("div", { style: "margin-top:4px" }, it.text, " ", ...(it.rule_ids || []).map(whyChip))));
     ex.append(h("div", { class: "closing" }, LAB.closing));
     body.append(h("div", { class: "msgrow top" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), ex));
     body.append(h("button", { class: "btn primary", onclick: askQuestion }, icon("chat", 22), "Ask a Question"),

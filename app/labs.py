@@ -16,22 +16,28 @@ SCHEMA = {
     "type": "object",
     "properties": {
         "report_date": {"type": ["string", "null"]},
+        "laboratory": {"type": ["string", "null"]},
+        "patient_name": {"type": ["string", "null"]},
         "values": {"type": "array", "items": {
             "type": "object",
             "properties": {"name": {"type": "string"}, "value": {"type": "number"}, "unit": {"type": "string"},
-                           "reference_range": {"type": ["string", "null"]}},
-            "required": ["name", "value", "unit", "reference_range"], "additionalProperties": False}},
+                           "reference_range": {"type": ["string", "null"]},
+                           "status": {"type": ["string", "null"]},
+                           "comment": {"type": ["string", "null"]}},
+            "required": ["name", "value", "unit", "reference_range", "status", "comment"], "additionalProperties": False}},
     },
     "required": ["report_date", "values"],
     "additionalProperties": False,
 }
-PROMPT = ("Read this laboratory report. List every test result exactly as printed: name, numeric value, unit, and the "
-          "printed reference range if any. Do not interpret or comment. If the document is not a lab report, return an empty list.")
+PROMPT = ("Transcribe this laboratory report completely. Return every result row on every page, preserving the exact test name, "
+          "numeric value, unit, printed reference range, and any printed high/low/normal status or comment. Also capture the "
+          "report date, laboratory name, and patient name when printed. Do not omit rows, combine tests, infer missing values, "
+          "or add clinical interpretation. If the document is not a lab report, return an empty values list.")
 
-SIMULATED = {"report_date": None, "values": [
-    {"name": "HbA1c", "value": 7.8, "unit": "%", "reference_range": "4.0 - 6.0"},
-    {"name": "Fasting glucose", "value": 1.52, "unit": "g/L", "reference_range": "0.70 - 1.10"},
-    {"name": "Creatinine", "value": 9.1, "unit": "mg/L", "reference_range": "6 - 12"},
+SIMULATED = {"report_date": None, "laboratory": None, "patient_name": None, "values": [
+    {"name": "HbA1c", "value": 7.8, "unit": "%", "reference_range": "4.0 - 6.0", "status": None, "comment": None},
+    {"name": "Fasting glucose", "value": 1.52, "unit": "g/L", "reference_range": "0.70 - 1.10", "status": None, "comment": None},
+    {"name": "Creatinine", "value": 9.1, "unit": "mg/L", "reference_range": "6 - 12", "status": None, "comment": None},
 ]}
 
 
@@ -39,7 +45,7 @@ def _kind(name: str) -> str | None:
     n = name.lower()
     if re.search(r"hba1c|a1c|h(e|é)moglobine glyqu|glycated|glycosylated", n):
         return "hba1c"
-    if re.search(r"glyc(e|é)mie|glucose|glyc", n):
+    if re.search(r"fasting glucose|glucose, fasting|fasting \(plasma\)|glyc(e|é)mie à jeun", n):
         return "fpg"
     return None
 
@@ -109,6 +115,8 @@ def explain(values: list[dict], plan: dict, lang: str = "en") -> list[dict]:
         else:
             item["text"] = L["other"].format(name=v["name"], value=v["value"], unit=v["unit"], doctor=doctor)
             item["rule_ids"] = ["LAB-OTHER-01"]
+        if v.get("status") or v.get("comment"):
+            item["text"] += " " + " ".join(x for x in (v.get("status"), v.get("comment")) if x)
         out.append(item)
     return out
 
@@ -119,15 +127,17 @@ def analyze(patient: dict, image: bytes | None, media_type: str = "image/jpeg") 
         b64 = base64.standard_b64encode(image).decode()
         block = llm.document_block(b64) if media_type == "application/pdf" else llm.image_block(b64, media_type)
         data = llm.structured(PROMPT, [block,
-                                       {"type": "text", "text": "Extract the results."}], SCHEMA, max_tokens=2000, effort="medium")
+                                       {"type": "text", "text": "Extract every result row and report detail."}], SCHEMA, max_tokens=5000, effort="high")
         simulated = data is None
     if data is None:
         data = SIMULATED
     items = explain(data["values"], patient.get("plan") or {}, patient.get("language") or "en")
     L = LAB_T.get(patient.get("language") or "en", LAB_T["en"])
     closing = L["closing"].format(doctor=(patient.get("plan") or {}).get("prescriber") or L["doctor"])
-    db.add_event(patient["id"], "note", {"kind": "lab_report", "text": "Lab report uploaded: " +
+    db.add_event(patient["id"], "note", {"kind": "lab_report", "report_date": data.get("report_date"),
+                                         "laboratory": data.get("laboratory"), "patient_name": data.get("patient_name"), "text": "Lab report uploaded: " +
                                          ", ".join(f"{i['name']} {i['value']} {i['unit']}" for i in items),
                                          "values": items, "simulated": simulated}, source="app", simulated=simulated)
-    return {"items": items, "closing": closing, "simulated": simulated,
+    return {"items": items, "closing": closing, "report_date": data.get("report_date"), "laboratory": data.get("laboratory"),
+            "patient_name": data.get("patient_name"), "simulated": simulated,
             "model": None if simulated else (llm.LAST_MODEL_USED or llm.model_name())}

@@ -50,12 +50,32 @@ for (const b of $$(".tabs button")) b.onclick = () => show(b.dataset.tab);
 function show(tab) {
   TAB = tab;
   for (const b of $$(".tabs button")) b.classList.toggle("active", b.dataset.tab === tab);
-  for (const t of ["summary", "brief", "plan", "calls", "audit"]) $("#tab-" + t).classList.toggle("hidden", t !== tab);
-  ({ summary: renderSummary, brief: renderBrief, plan: renderPlan, calls: renderCalls, audit: renderAudit })[tab]();
+  for (const t of ["summary", "brief", "labs", "plan", "calls", "audit"]) $("#tab-" + t).classList.toggle("hidden", t !== tab);
+  ({ summary: renderSummary, brief: renderBrief, labs: renderLabs, plan: renderPlan, calls: renderCalls, audit: renderAudit })[tab]();
 }
 $("#reset").onclick = async () => { await api("/api/demo/reset", { method: "POST" }); await loadPatients(); select(CUR.id); };
 
 // ---------------- timeline ----------------
+async function renderLabs() {
+  const el = $("#tab-labs"); el.innerHTML = "<p class='muted'>Loading…</p>";
+  const events = await api(`/api/patients/${CUR.id}/events?days=36500&kind=note`);
+  const reports = events.filter(e => e.data?.kind === "lab_report").sort((a, b) => b.ts.localeCompare(a.ts));
+  el.innerHTML = "";
+  el.append(h("div", { class: "card" }, h("h2", {}, `Lab reports · ${CUR.display_name}`),
+    reports.length ? h("p", { class: "small muted" }, `${reports.length} uploaded report${reports.length === 1 ? "" : "s"}. Select one to see all extracted results.`) : h("p", { class: "muted" }, "No lab reports have been uploaded yet.")));
+  for (const report of reports) {
+    const d = report.data || {}, vals = d.values || [];
+    const detail = h("div", { class: "small", style: "margin-top:10px" },
+      d.report_date || d.laboratory || d.patient_name ? h("p", { class: "muted" }, [d.report_date && `Report date: ${d.report_date}`, d.laboratory && `Laboratory: ${d.laboratory}`, d.patient_name && `Patient: ${d.patient_name}`].filter(Boolean).join(" · ")) : null,
+      vals.length ? h("div", {}, ...vals.map(v => h("div", { class: "medcard" },
+        h("div", { class: "row" }, h("b", {}, v.name), h("span", { class: "badge" }, `${v.value} ${v.unit}`), v.reference_range ? h("span", { class: "muted" }, `Printed reference range: ${v.reference_range}`) : null),
+        h("p", { style: "margin:6px 0" }, v.text || "No description was recorded for this result."),
+        v.rule_ids?.length ? ruleChips(v.rule_ids) : null))) : h("p", {}, d.text || "No extracted results were saved for this report."),
+      d.simulated ? h("p", { class: "badge sim" }, "Demo or simulated extraction") : null);
+    el.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer" }, h("b", {}, d.text || "Lab report"), ` · ${fmtTime(report.ts)}`), detail));
+  }
+}
+
 async function renderSummary() {
   const el = $("#tab-summary"); el.innerHTML = "<p class='muted'>Loading…</p>";
   const S = await api(`/api/patients/${CUR.id}/summary?days=${DAYS}`);
