@@ -83,7 +83,7 @@ def test_breathing_for_stress_and_care_team_told_when_still_low(client):
 
 def test_very_low_mood_score_opens_support(client):
     cid, _ = call(client, "pat_amira", AMIRA, "checkin")
-    for t in ["okay", "5"]:
+    for t in ["not great today", "5"]:
         say(client, cid, AMIRA, t)
     r = say(client, cid, AMIRA, "2")
     assert r["step"] == "support_listen" and "2 out of 10" in r["say"][0]
@@ -208,7 +208,7 @@ def test_grief_stops_the_checkin_and_rafik_listens(client):
 def test_grief_mid_checkin_in_french(client):
     db.update_patient("pat_amira", language="fr")
     cid, _ = call(client, "pat_amira", AMIRA, "checkin")
-    r = say(client, cid, AMIRA, "ça va")
+    r = say(client, cid, AMIRA, "ça ne va pas bien")
     assert r["step"].startswith("score:")
     r = say(client, cid, AMIRA, "ma tante est morte ce matin")
     assert r["step"] == "grief" and "désolé" in r["say"][0] and _no_score_question(r["say"])

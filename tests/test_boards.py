@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import boards, config, conversation, llm, voice
+from app import boards, config, conversation, db, llm, voice
 from tests.conftest import AMIRA, call, say
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,12 +14,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # ---------- boards from the call's own questions ----------
 @pytest.mark.parametrize("lang", ["en", "fr", "ar"])
-def test_every_checkin_score_gets_a_0_to_10_board(lang):
-    for field in boards.SCALES:
+def test_every_checkin_question_gets_a_qualitative_board(lang):
+    for field in boards.CHECKIN_CHOICES:
         b = boards.for_step(f"score:{field}", lang)
-        assert b["kind"] == "scale" and b["title"]
-        assert [o["value"] for o in b["options"]] == [str(n) for n in range(11)]   # what parse_score reads
-        assert b["low"].startswith("0") and b["high"].startswith("10")
+        assert b["kind"] == "choice" and b["title"]
+        assert len(b["options"]) == 3
+        assert all(o["label"] == o["value"] for o in b["options"])
 
 
 def test_taken_board_sends_words_the_call_already_understands():
@@ -35,20 +35,35 @@ def test_no_board_for_open_questions():
         assert boards.for_step(step, "en") is None
 
 
-def test_checkin_call_shows_the_board_with_the_question_and_a_tap_answers_it(client):
+def test_positive_checkin_moves_to_open_conversation_without_a_rating(client):
     cid, first = call(client, "pat_amira", AMIRA, "checkin")
     assert first["board"] is None                       # "how are you feeling?" stays an open question
     r = say(client, cid, AMIRA, "fine thanks")
+    assert r["step"] == "day" and r["board"] is None
+    assert not any("0 to 10" in line or "tired" in line.lower() for line in r["say"])
+
+
+def test_checkin_uses_qualitative_choices_and_accepts_a_tap(client):
+    cid, _ = call(client, "pat_amira", AMIRA, "checkin")
+    say(client, cid, AMIRA, "I've been tired today")
+    r = say(client, cid, AMIRA, "very tired")
     assert r["step"].startswith("score:") and r["board"]["id"] == r["step"]
-    tapped = r["board"]["options"][7]["value"]
-    r2 = say(client, cid, AMIRA, tapped)                 # exactly what the board sends
-    assert r2["step"] != r["step"]                       # the score was taken, the call moved on
+    assert r["board"]["kind"] == "choice"
+    r = say(client, cid, AMIRA, r["board"]["options"][0]["value"])
+    assert r["step"] != "score:mood"
+    say(client, cid, AMIRA, "Good")
+    say(client, cid, AMIRA, "Well")
+    r = say(client, cid, AMIRA, "no")                   # no glucose reading today
+    if r["step"] == "anything":
+        say(client, cid, AMIRA, "no")
+    saved = db.list_events("pat_amira", kind="symptom")[-1]["data"]
+    assert "fatigue: Very tired" in saved["notes"]
 
 
 def test_no_board_during_a_safety_script(client):
     cid, _ = call(client, "pat_amira", AMIRA, "checkin")
-    r = say(client, cid, AMIRA, "fine thanks")
-    assert r["board"]
+    r = say(client, cid, AMIRA, "I've been tired today")
+    assert r["board"] and r["board"]["kind"] == "choice"
     r = say(client, cid, AMIRA, "I have crushing chest pain and I can't breathe")
     assert r["escalation"] and r["board"] is None
 

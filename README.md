@@ -11,10 +11,10 @@ HackNHeal 2026 · Track 03 (Healthcare access) · demo with fictional patients o
 - **A companion, every day**: warmth and non-clinical emotional support in Tunisian Derja, French or Arabic, with fixed safety boundaries.
 - **Rafik or Rafika**: the patient picks a male companion (Rafik) or a female one in a hijab (Rafika), each a rendered 2.5D character with outfits, colours, glasses, expressions and gestures. Each one introduces itself by its own name, with its own ElevenLabs voice.
 - **Talks like a person, made for the ear**: short spoken sentences, one clear question at a time, the possible answers offered inside the question. Times, doses, units and abbreviations are said in words for the voice ("08:00, 1000 mg" becomes "8 AM, 1000 milligrams"), never changing a value.
-- **Tap instead of talking**: when Rafik asks for a 0-10 score, "have you taken it?", a unit or a choice, big answer buttons appear under the question; a tap counts exactly like a spoken answer.
+- **Tap instead of talking**: when Rafik asks a check-in, medicine or unit question, big answer buttons appear under the question; a tap counts exactly like a spoken answer.
 - **Elderly-friendly by design**: voice first, large text, large touch targets, high contrast, and a tap or type alternative for every important task.
 - **Medicine calls** at the times in the clinician's plan. Dose read word for word, taper stage of the day ("today a new stage starts: 15 mg, yesterday was 20 mg"), insulin site rotation, missed-dose instruction from the clinician, one call-back after "later".
-- **Check-in calls** at a different time every day: fatigue, pain, mood and sleep from free speech into 0-10 scores, a few words about the day, blood sugar with its unit.
+- **Check-in calls** at a different time every day: conversational questions about energy, pain, mood and sleep, a few words about the day, and blood sugar with its unit. Qualitative answers are kept in the patient's own words; numeric scores are recorded only when explicitly given.
 - **Lunch call and meal photo**: foods detected with a confidence level, patient corrections, comparison with the prescribed carbohydrate, sodium and protein targets, quality notes from ADA 2026. Never calorie-only.
 - **Report explainer**: the patient or a family caregiver uploads a medical report, and Rafik reads the values aloud in everyday language, next to the doctor's own target, never as a diagnosis.
 - **Appointments**: the next doctor visit is shown in the app and mentioned in the daily conversation.
@@ -66,7 +66,7 @@ Voice tuning: `python scripts/voice_audition.py --settings` plays the old and ne
 3. Amira's app: **Medicine reminder call**, answer, "yes", "left belly": RAFIK logs the site and gives the next one.
 4. Karim's app: medicine call on a taper stage change day.
 5. Amira: **Use the demo plate** (or a real photo with a key), correct the bread, recheck against her 60 g target.
-6. Amira: **Check-in call**: answer the tiredness, mood and sleep questions by tapping the 0-10 answer board.
+6. Amira: **Check-in call**: answer the energy, mood and sleep questions by speaking or tapping a simple choice.
 7. Amira: the hanger button: switch to **Rafika**, apply, start a call: she greets as Rafika.
 8. Amira: **Check-in call**, say "I feel shaky and sweaty": fixed hypo script, SAMU 190, flag, no answer buttons (sensitive case).
 9. Back to the timeline: the new flag and entries are there.

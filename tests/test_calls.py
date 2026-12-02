@@ -55,7 +55,7 @@ def test_checkin_turns_speech_into_scores(client):
 
 def test_glucose_without_unit_is_never_logged(client):
     cid, _ = call(client, "pat_amira", AMIRA, "checkin")
-    for t in ["fine", "3", "7", "7", "nothing special"]:
+    for t in ["not great today", "3", "7", "7", "nothing special"]:
         say(client, cid, AMIRA, t)
     r = say(client, cid, AMIRA, "it was 135")
     assert "milligrams per decilitre" in r["say"][0]
@@ -75,7 +75,7 @@ def test_glucose_units_are_converted():
 
 def test_low_glucose_in_call_escalates(client):
     cid, _ = call(client, "pat_amira", AMIRA, "checkin")
-    for t in ["fine", "3", "7", "7", "nothing special"]:
+    for t in ["not great today", "3", "7", "7", "nothing special"]:
         say(client, cid, AMIRA, t)
     r = say(client, cid, AMIRA, "62 mg/dL just now")
     assert r["ended"] and any("190" in s for s in r["say"])
@@ -129,7 +129,7 @@ def test_derja_pill_call_not_taken(client):
 def test_derja_checkin_fatigue_score(client):
     """Derja: 'saman ra3ech 8/10' answered to the tiredness question is logged as fatigue 8."""
     cid, first = call(client, "pat_karim", KARIM, "checkin")
-    say(client, cid, KARIM, "labes")
+    say(client, cid, KARIM, "mouch labes, ta3ban")
     r = say(client, cid, KARIM, "saman ra3ech 8/10")
     assert r["step"] != "score:fatigue"
     client.post(f"/api/calls/{cid}/hangup", headers=KARIM)

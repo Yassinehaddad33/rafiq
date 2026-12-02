@@ -1,9 +1,9 @@
-"""Answer boards: big tappable answers shown on screen while Rafik asks a rating or a choice question,
+"""Answer boards: big tappable answers shown on screen while Rafik asks a choice question,
 so the patient can tap instead of speaking or typing. The tap sends the option's `value` through the
 same /say path as a spoken answer, so the call logic, the parsers and the safety checks are unchanged.
 
 Two sources, both decided by the application, never by free text on screen:
-- the call's own step (0 to 10 check-in scores, "have you taken it?", glucose unit, injection site);
+- the call's own step (qualitative check-in answers, "have you taken it?", glucose unit, injection site);
 - a short tag the model may add after a chat question ("[board:change]"), checked here against a fixed
   list and against the question itself, and stripped before the reply is shown or spoken.
 No board ever appears during a safety question or an escalation script.
@@ -16,20 +16,20 @@ import re
 
 LANGS = ("en", "fr", "ar")
 
-# 0-10 check-in scales: (title, label under 0, label under 10), matching how each question is asked.
-SCALES = {
-    "fatigue": {"en": ("Tiredness today", "Not tired", "Exhausted"),
-                "fr": ("Votre fatigue aujourd'hui", "Aucune fatigue", "Épuisement"),
-                "ar": ("التعب اليوم", "ما فما حتى تعب", "تعب كبير")},
-    "pain": {"en": ("Pain or stiffness today", "None", "The worst"),
-             "fr": ("Douleur ou raideur aujourd'hui", "Aucune", "La pire"),
-             "ar": ("الوجيعة ولا التيبّس اليوم", "ما فما شي", "الأصعب")},
-    "mood": {"en": ("Your mood today", "Very low", "Very good"),
-             "fr": ("Votre moral aujourd'hui", "Très bas", "Très bon"),
-             "ar": ("المورال اليوم", "طايح برشا", "باهي برشا")},
-    "sleep": {"en": ("Last night's sleep", "Very badly", "Perfectly"),
-              "fr": ("Votre sommeil cette nuit", "Très mal", "Parfaitement"),
-              "ar": ("الرقاد البارح", "خايب برشا", "باهي برشا")},
+# Simple choices for check-in answers; they are stored as the patient's words, not converted into scores.
+CHECKIN_CHOICES = {
+    "fatigue": {"en": ("Your energy today", ["Good", "A little tired", "Very tired"]),
+                "fr": ("Votre énergie aujourd'hui", ["Bonne", "Un peu de fatigue", "Beaucoup de fatigue"]),
+                "ar": ("الجهد اليوم", ["لاباس", "شوية تعب", "تعب برشا"])},
+    "pain": {"en": ("Pain or stiffness", ["None", "A little", "A lot"]),
+             "fr": ("Douleur ou raideur", ["Aucune", "Un peu", "Beaucoup"]),
+             "ar": ("الوجيعة ولا التيبّس", ["ما فماش", "شوية", "برشا"])},
+    "mood": {"en": ("Your mood today", ["Good", "So-so", "Low"]),
+             "fr": ("Votre moral aujourd'hui", ["Bien", "Comme ci comme ça", "Bas"]),
+             "ar": ("المورال اليوم", ["باهي", "بين بين", "هابط"])},
+    "sleep": {"en": ("Last night's sleep", ["Well", "So-so", "Poorly"]),
+              "fr": ("Votre sommeil cette nuit", ["Bien", "Moyen", "Mal"]),
+              "ar": ("الرقاد البارح", ["مليح", "بين بين", "خايب"])},
 }
 
 # Scripted choices: the values are the words the call's parsers already understand in every language.
@@ -92,9 +92,9 @@ def for_step(step: str | None, lang: str, med: dict | None = None) -> dict | Non
     step = step or ""
     if step.startswith("score:"):
         field = step.split(":", 1)[1]
-        if field in SCALES:
-            title, low, high = SCALES[field][lang]
-            return _scale(step, title, f"0 · {low}", f"10 · {high}")
+        if field in CHECKIN_CHOICES:
+            title, labels = CHECKIN_CHOICES[field][lang]
+            return _choice(step, title, labels)
     if step == "ask_taken":
         title, labels = TAKEN[lang]
         return _choice(step, title, labels, TAKEN_VALUES)

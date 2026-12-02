@@ -44,10 +44,10 @@ T = {
         "ask_anything": ["Is there anything else you'd like to tell me?", "Anything else on your mind before I let you go?", "Is there anything else you want to talk about?", "What else is on your mind today?"],
         "bye": ["Take care, {name}. I'll call you again later. Goodbye!", "Alright {name}, I'll let you get on with your day. Talk soon!", "It was really nice talking with you, {name}. Speak to you later.", "Look after yourself, {name}. I'll call again soon. Bye for now!"],
         "checkin_intro": ["I'm calling to see how you're doing today. How are you feeling?", "I just wanted to check in on you. How are you today?", "How are you doing today, honestly?", "I was thinking of you. How's your day going so far?"],
-        "ask_fatigue": ["On a scale from 0 to 10, how tired do you feel today? 0 is not at all, 10 is exhausted.", "How's your energy today? Give me a number from 0 to 10, where 10 means completely exhausted.", "If 0 is full of energy and 10 is exhausted, where are you today?"],
-        "ask_pain": ["From 0 to 10, how much pain or joint stiffness do you have today?", "And your joints, any pain or stiffness? From 0 to 10, where 10 is the worst.", "How's the stiffness today, from 0 to 10?"],
-        "ask_mood": ["And your mood, from 0 to 10, where 10 is very good?", "How's your mood today, from 0 to 10? 10 is wonderful.", "And in your heart, how are you feeling? Give me a number from 0 to 10, 10 being great."],
-        "ask_sleep": ["How well did you sleep last night, from 0 to 10?", "And last night, how was your sleep? 0 is terrible, 10 is perfect.", "Did you sleep well? Give me a number from 0 to 10."],
+        "ask_fatigue": ["How has your energy been today?", "Have you felt tired today?", "How are you getting on with your energy today?"],
+        "ask_pain": ["Have you had any pain or stiffness today?", "How have your joints been today?", "Has anything been hurting today?"],
+        "ask_mood": ["How has your mood been today?", "How has your day felt so far?", "How are you feeling in yourself today?"],
+        "ask_sleep": ["How did you sleep last night?", "Did you get some rest last night?", "How was your sleep?"],
         "ask_day": ["Tell me a little about your day. What have you been up to?", "So what's been happening today?", "What have you been doing with your day?", "Tell me something about your day, anything at all."],
         "ask_glucose": ["Have you measured your blood sugar today? If so, what was the reading, with its unit?", "Did you check your blood sugar today? If you did, tell me the number and the unit.", "One more thing: did you measure your blood sugar today? What did it say, with the unit?"],
         "ask_glucose_unit": "Was that {value} in milligrams per decilitre, grams per litre, or millimoles?",
@@ -80,10 +80,10 @@ T = {
         "ask_anything": ["Y a autre chose que vous voulez me dire?", "Quelque chose d'autre à l'esprit avant de finir?", "Est-ce qu'y a autre chose à dire?"],
         "bye": ["Saha brouk, {name}. Je vous rappelle plus tard. Bonne fin de journée!", "Chouf alik, {name}. Je vous laisse profiter de votre jour. A bientôt!", "Mnt7ab bach n'alik, {name}. Dzayr tchouf fik.", "Khalli fik rou7, {name}. Je reviens plus tard. Bye for now!"],
         "checkin_intro": ["Je vous appelle pour prendre de vos nouvelles. Comment vous sentez-vous aujourd'hui?", "Je pensais à vous. Comment ça va aujourd'hui?", "Comment se passe votre jour?", "Comment ça va aujourd'hui vraiment?"],
-        "ask_fatigue": "De 0 à 10, quel est votre niveau de fatigue aujourd'hui? 0, pas du tout; 10, épuisé.",
-        "ask_pain": "De 0 à 10, quel est votre niveau de douleur ou de raideur aujourd'hui?",
-        "ask_mood": "Et votre moral, de 0 à 10, 10 étant très bien?",
-        "ask_sleep": "Comment avez-vous dormi cette nuit, de 0 à 10?",
+        "ask_fatigue": "Comment avez-vous été côté énergie aujourd'hui?",
+        "ask_pain": "Avez-vous eu des douleurs ou des raideurs aujourd'hui?",
+        "ask_mood": "Comment est votre moral aujourd'hui?",
+        "ask_sleep": "Comment avez-vous dormi cette nuit?",
         "ask_day": ["Parlez-moi un peu de votre journée. Qu'avez-vous fait?", "Donc, quoi de neuf aujourd'hui?", "Qu'avez-vous fait pendant votre journée?"],
         "ask_glucose": "Avez-vous mesuré votre glycémie aujourd'hui? Si oui, quelle valeur, avec l'unité?",
         "ask_glucose_unit": "C'était {value} en milligrammes par décilitre, en grammes par litre, ou en millimoles?",
@@ -120,10 +120,10 @@ T = {
         "ask_anything": ["Voulez-vous me dire autre chose ?", "Autre chose en tête avant que je vous laisse ?", "Vous voulez parler d'autre chose ?"],
         "bye": ["Prenez soin de vous, {name}. Je vous rappelle plus tard. Au revoir !", "Ça m'a fait plaisir de vous parler, {name}. À bientôt !", "Je vous laisse profiter de votre journée, {name}. À plus tard !"],
         "checkin_intro": ["Je vous appelle pour prendre de vos nouvelles. Comment vous sentez-vous aujourd'hui ?", "Je pensais à vous. Comment ça va aujourd'hui ?", "Comment se passe votre journée ?"],
-        "ask_fatigue": "De 0 à 10, quel est votre niveau de fatigue aujourd'hui ? 0, pas du tout ; 10, épuisé.",
-        "ask_pain": "De 0 à 10, quel est votre niveau de douleur ou de raideur aujourd'hui ?",
-        "ask_mood": "Et votre moral, de 0 à 10, 10 étant très bien ?",
-        "ask_sleep": "Comment avez-vous dormi cette nuit, de 0 à 10 ?",
+        "ask_fatigue": "Comment a été votre énergie aujourd'hui ?",
+        "ask_pain": "Avez-vous eu des douleurs ou des raideurs aujourd'hui ?",
+        "ask_mood": "Comment va votre moral aujourd'hui ?",
+        "ask_sleep": "Comment avez-vous dormi cette nuit ?",
         "ask_day": ["Racontez-moi un peu votre journée. Qu'avez-vous fait ?", "Alors, quoi de neuf aujourd'hui ?"],
         "ask_glucose": "Avez-vous mesuré votre glycémie aujourd'hui ? Si oui, quelle valeur, avec l'unité ?",
         "ask_glucose_unit": "C'était {value} en milligrammes par décilitre, en grammes par litre, ou en millimoles ?",
@@ -167,11 +167,10 @@ T["ar"] = {
             "فرحت برشا بالحكاية معاك يا {name}. نحكيو من بعد.", "ردّ بالك على صحتك يا {name}. نعيّطلك قريب. بالسلامة!"],
     "checkin_intro": ["نعيّطلك باش نطمّن عليك. كيفاش تحسّ في روحك اليوم؟", "حبّيت نطلّ عليك. شنيّة أحوالك اليوم؟",
                       "شنيّة أحوالك اليوم، بالصحيح؟", "كنت نخمّم فيك. كيفاش جاي نهارك لتوّا؟"],
-    "ask_fatigue": ["من 0 لـ 10، قدّاش عندك تعب اليوم؟ 0 يعني ما فماش تعب بالكل، و10 يعني تعب كبير برشا.",
-                    "كيفاش الجهد متاعك اليوم؟ عطيني نمرة من 0 لـ 10، و10 يعني تعب كامل."],
-    "ask_pain": ["من 0 لـ 10، قدّاش عندك وجيعة ولا تيبّس في المفاصل اليوم؟", "والمفاصل، فما وجيعة ولا تيبّس؟ من 0 لـ 10، و10 هي الأصعب."],
-    "ask_mood": ["وخاطرك كيفاش، من 0 لـ 10، و10 يعني لاباس برشا؟", "كيفاش المورال متاعك اليوم، من 0 لـ 10؟ 10 يعني ممتاز."],
-    "ask_sleep": ["كيفاش رقدت البارح في الليل، من 0 لـ 10؟", "والليلة اللي فاتت، كيفاش كان النوم؟ 0 خايب برشا، 10 ممتاز."],
+    "ask_fatigue": ["كيفاش كان الجهد متاعك اليوم؟", "حسّيت بالتعب اليوم؟"],
+    "ask_pain": ["حسّيت بوجيعة ولا تيبّس اليوم؟", "كيفاش المفاصل متاعك اليوم؟"],
+    "ask_mood": ["كيفاش كان المورال متاعك اليوم؟", "كيفاش تحسّ في روحك اليوم؟"],
+    "ask_sleep": ["كيفاش رقدت البارح في الليل؟", "خُذيت راحتك البارح؟"],
     "ask_day": ["احكيلي شوية على نهارك. شنوّة عملت؟", "إيه، شنوّة صار اليوم؟", "احكيلي حاجة على نهارك، أي حاجة."],
     "ask_glucose": ["قست السكر اليوم؟ إذا قستو، قدّاش طلع، مع الوحدة متاعو؟", "عملت تحليل السكر اليوم؟ إذا عملتو، قلّي النمرة والوحدة."],
     "ask_glucose_unit": "{value} هذي بالميليغرام في الديسيلتر، ولا بالغرام في اللتر، ولا بالميليمول؟",
@@ -297,14 +296,28 @@ def parse_score(text: str) -> int | None:
     return None
 
 
+def parse_checkin_score(text: str) -> int | None:
+    """Accept an explicit rating, but don't mistake hours, dates, or quantities for one."""
+    normalized = normalize(text).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")).strip(" .,!?؟")
+    word_pattern = "|".join(re.escape(w) for w in sorted(NUM_WORDS, key=len, reverse=True))
+    if re.fullmatch(rf"(?:10|[0-9]|{word_pattern})[.!]?", normalized, re.I):
+        return parse_score(text)
+    match = re.search(r"(?<!\w)(10|[0-9])\s*(?:/|out of|sur|sur dix|من|على)\s*(?:10|dix|عشرة)\b", normalized, re.I)
+    if match:
+        return int(match.group(1))
+    if re.search(r"\b(?:rate|rating|score|note|scale|out of|sur)\b|(?:قيّمني|قيملي|من عشرة|على عشرة)", normalized, re.I):
+        return parse_score(text)
+    return None
+
+
 SCORE_FIELDS = ["fatigue", "pain", "mood", "sleep"]
 EXTRACT_SCHEMA = {
     "type": "object",
     "properties": {
-        "fatigue": {"type": ["integer", "null"], "description": "0-10, 10 = exhausted, only if clearly stated or strongly implied"},
-        "pain": {"type": ["integer", "null"], "description": "0-10 pain or joint stiffness"},
-        "mood": {"type": ["integer", "null"], "description": "0-10, 10 = very good"},
-        "sleep": {"type": ["integer", "null"], "description": "0-10 sleep quality, 10 = excellent"},
+        "fatigue": {"type": ["integer", "null"], "description": "An explicitly stated 0-10 fatigue rating; 10 = exhausted"},
+        "pain": {"type": ["integer", "null"], "description": "An explicitly stated 0-10 pain or joint stiffness rating"},
+        "mood": {"type": ["integer", "null"], "description": "An explicitly stated 0-10 mood rating; 10 = very good"},
+        "sleep": {"type": ["integer", "null"], "description": "An explicitly stated 0-10 sleep quality rating; 10 = excellent"},
         "summary": {"type": "string", "description": "One short neutral sentence summarising what the patient said, in English"},
         "question_for_doctor": {"type": ["string", "null"], "description": "A health question the patient asked, if any"},
     },
@@ -315,8 +328,9 @@ EXTRACT_SCHEMA = {
 
 def extract_checkin(text: str) -> dict:
     res = llm.structured(
-        "Extract structured symptom scores from what a patient said on a check-in call. Never guess a number that was not "
-        "stated or clearly implied (for example 'exhausted' may be fatigue 8-9, 'fine' gives no number). Use null when unknown. "
+        "Extract explicit 0-10 symptom ratings only when the patient actually states a rating number. Do not convert "
+        "words like 'good', 'tired', or 'slept eight hours' into a score. Keep unknown ratings null and summarize their "
+        "words without scoring them. "
         + MIXED_SPEECH,
         text, EXTRACT_SCHEMA, max_tokens=500)
     if res:
@@ -581,6 +595,12 @@ def offline_reply(call: dict, patient: dict, text: str, ask: bool) -> str:
     first = (patient.get("display_name") or "").split(" ")[0]
     lines = companion.reply(text, call["context"]["lang"], first, _conds(patient), call.get("state"), ask=ask)
     return " ".join(lines[:3])
+
+
+def _positive_checkin(text: str) -> bool:
+    tags = set(companion.read(text))
+    return bool(tags & {"good", "okay"}) and not bool(
+        tags & {"lonely", "low", "anxious", "angry", "moody", "sleep_bad", "tired", "pain", "mild_low"})
 
 
 def _contradicts_positive(user_text: str, answer: str | None) -> bool:
@@ -942,7 +962,9 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         for k in SCORE_FIELDS:
             if ex.get(k) is not None:
                 st["scores"][k] = ex[k]
-        st["notes"] = [ex.get("summary") or text]
+        st["notes"] = [text[:200]]
+        if ex.get("summary") and ex["summary"].strip() != text.strip():
+            st["notes"].append(ex["summary"][:200])
         st["extracted_by"] = ex.get("extracted_by")
         if ex.get("question_for_doctor"):
             db.add_event(patient["id"], "note", {"kind": "question_for_doctor", "text": ex["question_for_doctor"],
@@ -950,6 +972,12 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         feeling = companion.strong_feeling(companion.read(text))
         if feeling and not st.get("supported"):
             return _start_support(call, patient, text, feeling, resume="checkin")
+        # A simple positive answer does not need an immediate battery of symptom ratings.
+        # Keep the patient's words in the check-in note and continue with an open day question.
+        if _positive_checkin(text):
+            st["day_asked"] = True
+            st["step"] = "day"
+            return [warm_ack(call, patient, text), v(call, "ask_day")]
         return [warm_ack(call, patient, text)] + _next_checkin_question(call, patient)
 
     if step and step.startswith("support"):
@@ -957,17 +985,21 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
 
     if step and step.startswith("score:"):
         field = step.split(":", 1)[1]
-        score = parse_score(text)
-        if score is None or not 0 <= score <= 10:
-            st["retries"] = st.get("retries", 0) + 1
-            if st["retries"] < 2:
-                return [v(call, "score_unclear")]
-            st["scores"][field] = None
-        else:
+        score = parse_checkin_score(text)
+        if score is not None and 0 <= score <= 10:
             st["scores"][field] = score
+        else:
+            st["scores"][field] = None
+            st.setdefault("notes", []).append(f"{field}: {text[:200]}")
         st["retries"] = 0
         st.setdefault("asked", []).append(field)
+        if field == "mood" and score is None and not st.get("supported"):
+            feeling = companion.strong_feeling(companion.read(text))
+            if feeling:
+                return _start_support(call, patient, text, feeling, resume="checkin")
         lead = _score_reaction(call, patient, field, st["scores"].get(field))
+        if score is None:
+            lead = [warm_ack(call, patient, text)]
         first = patient["display_name"].split()[0]
         if field == "mood" and score is not None and score <= 3 and st.get("supported"):
             lead = [companion.support_line(st, lang, "mood_low", score=score, name=first)]
