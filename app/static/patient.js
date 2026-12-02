@@ -34,9 +34,9 @@ function hydrateIcons(root = document) {
 function toast(msg) { const t = $("#toast"); t.textContent = tr(msg); t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 2600); }
 function sheet(content) {
   const b = $("#sheetBody"); b.innerHTML = ""; b.append(content); hydrateIcons(b);
-  $("#sheet").classList.add("show"); $("#sheetBg").classList.add("show");
+  $("#sheet").classList.add("show"); $("#sheetBg").classList.add("show"); syncBack();
 }
-function closeSheet() { $("#sheet").classList.remove("show"); $("#sheetBg").classList.remove("show"); }
+function closeSheet() { $("#sheet").classList.remove("show"); $("#sheetBg").classList.remove("show"); syncBack(); }
 $("#sheetBg").onclick = closeSheet;
 function whyChip(id) { const b = h("span", { class: "why", title: "Why? See the rule and its source" }, id); b.onclick = e => explainRule(id, e); return b; }
 async function explainRule(id, e) {
@@ -68,9 +68,37 @@ function go(view) {
   if (view === "family") renderFamily();
   if (view === "meal") renderMeal();
   const sc = $("#v-" + view + " .scroll"); if (sc) sc.scrollTop = 0;
+  syncBack();
 }
 for (const b of $$("#nav button")) b.onclick = () => go(b.dataset.tab);
 document.addEventListener("click", e => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
+
+// The phone's Back button closes the sheet, then the screen, then the app: one history entry per open layer.
+let DEPTH = (history.state && history.state.depth) || 0, unwinding = false;
+const inCall = () => !!CALL && !CALL.ended;
+function layers() {
+  const view = !CURRENT || CURRENT === "home" ? 0 : inCall() && !["talk", "med"].includes(CURRENT) ? 2 : 1;   // 2: e.g. the meal scan opened from a call
+  return view + ($("#sheet").classList.contains("show") ? 1 : 0);
+}
+function syncBack() {
+  if (unwinding) return;   // history.go() is asynchronous: popstate calls this again
+  const n = layers();
+  while (DEPTH < n) history.pushState({ depth: ++DEPTH }, "");
+  if (DEPTH > n) { unwinding = true; history.go(n - DEPTH); }
+}
+function goBack() {
+  if ($("#incoming").classList.contains("show")) return;   // a ringing call is only answered or declined with its buttons
+  if ($("#sheet").classList.contains("show")) return closeSheet();
+  if (CURRENT === "avatar" && window.RafikStudio) return $("#avBack").click();   // asks about changes not applied
+  if (["talk", "med"].includes(CURRENT)) return hangup();   // same as the Back button on screen
+  go(inCall() ? "talk" : "home");
+}
+addEventListener("popstate", e => {
+  DEPTH = (e.state && e.state.depth) || 0;
+  if (unwinding) unwinding = false;
+  else if (DEPTH < layers()) goBack();
+  syncBack();
+});
 
 // ---------- boot ----------
 async function init() {
@@ -169,8 +197,8 @@ async function drawDoctors(el) {
 // ---------- calls ----------
 const KIND_LABEL = { pill: "for your medicine", checkin: "to see how you are", lunch: "about lunch" };
 async function pollRinging() {
-  if (CALL || !ME) return;
-  try { const r = await api(`/api/patients/${ME.id}/calls?ringing=true`); if (r.length) showIncoming(r[0]); } catch (e) { }
+  if (CALL || STARTING || !ME) return;
+  try { const r = await api(`/api/patients/${ME.id}/calls?ringing=true`); if (r.length && !CALL && !STARTING) showIncoming(r[0]); } catch (e) { }
 }
 let ringTimer = null, actx = null;
 function ring(on) {
@@ -184,8 +212,26 @@ function showIncoming(c) {
   CALL = c; CALL.snap = c.snapshot; $("#incoming .who").textContent = tr(companionName()); $("#incomingWhy").textContent = tr("is calling you") + " " + tr(KIND_LABEL[c.kind] || "");
   $("#incoming").classList.add("show"); ring(true);
 }
-$("#declineBtn").onclick = async () => { ring(false); $("#incoming").classList.remove("show"); await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); CALL = null; toast("Call declined"); refresh(); };
-$("#acceptBtn").onclick = async () => { PREVIEW_AS = null; ring(false); $("#incoming").classList.remove("show"); micPaused = false; if (STT_OK) await micOpen(); await answer(); };
+// Whatever fails here, CALL is cleared: a call left in it would block every later one. A call the server
+// still has ringing rings again at the next poll, which is the retry.
+const callError = e => toast(e.status ? e.message : "No connection. Please try again.");
+$("#declineBtn").onclick = async () => {
+  if (!CALL) return;
+  ring(false); $("#incoming").classList.remove("show");
+  try { await api(`/api/calls/${CALL.id}/decline`, { method: "POST", headers: callHeaders() }); toast("Call declined"); }
+  catch (e) { callError(e); }
+  finally { CALL = null; }
+  refresh().catch(() => { });
+};
+let STARTING = false;   // a double tap must not start or answer a call twice
+async function connect(open) {
+  if (STARTING) return;
+  STARTING = true; PREVIEW_AS = null; micPaused = false;
+  try { if (STT_OK) await micOpen(); if (open) await open(); await answer(); }
+  catch (e) { micClose(); CALL = null; callError(e); }
+  finally { STARTING = false; }
+}
+$("#acceptBtn").onclick = () => { ring(false); $("#incoming").classList.remove("show"); return connect(); };
 
 function demoSlot() {
   // the dose slot nearest to now, so a "medicine call now" asks about the right dose
@@ -198,19 +244,18 @@ function demoSlot() {
 function callHeaders() { return CALL && CALL.snap ? { "X-Rafik-Call": CALL.snap } : {}; }
 
 async function startCall(kind) {
-  PREVIEW_AS = null;
-  if (!P.consent_at) return consentSheet();
-micPaused = false;
-if (STT_OK) await micOpen();
-const json = { kind, channel: "web", companion: persona() };
-if (kind === "pill") json.slot = demoSlot();
-  try { CALL = await api(`/api/patients/${ME.id}/calls`, { method: "POST", json }); CALL.snap = CALL.snapshot; await answer(); }
-  catch (e) { toast(e.message); CALL = null; }
+  if (!P.consent_at) { PREVIEW_AS = null; return consentSheet(); }
+  return connect(async () => {
+    const json = { kind, channel: "web", companion: persona() };
+    if (kind === "pill") json.slot = demoSlot();
+    CALL = await api(`/api/patients/${ME.id}/calls`, { method: "POST", json }); CALL.snap = CALL.snapshot;
+  });
 }
 $("#tapTalk").onclick = () => startCall("checkin");
 
 async function answer() {
   const r = await api(`/api/calls/${CALL.id}/answer`, { method: "POST", json: { companion: persona() }, headers: callHeaders() });
+  REPLY_AT = performance.now();
   CALL.snap = r.snapshot || CALL.snap;
   LANG = r.lang || LANG; CALL.step = r.step; CALL.kind = r.kind; CALL.med_id = r.med_id; CALL.ended = r.ended; CALL.slot = r.context && r.context.slot;
   $("#chat").innerHTML = ""; $("#chips").innerHTML = ""; hideBoard();
@@ -218,33 +263,51 @@ async function answer() {
   if (r.kind === "pill") { go("med"); renderMed(r); }
   else { go("talk"); rafikSays(r.say, r); if (!r.escalation) setTimeout(() => AV("play", "greet"), 250); }
 }
-async function send(text) {
-  if (!CALL || CALL.ended) return;
+// One answer at a time, and the second tap of a double tap must not answer the question that just appeared.
+let REPLY_AT = -Infinity;
+const tooSoon = () => BUSY || performance.now() - REPLY_AT < 500;
+async function send(text, typed) {
+  const call = CALL;
+  if (!call || call.ended || tooSoon()) return;
+  if (typed) $("#typeIn").value = "";
   stopListening(); stopSpeech();
-  if (CURRENT === "talk") { addMe(text); showTyping(); }
+  let mine = null;
+  if (CURRENT === "talk") { mine = addMe(text); showTyping(); }
   setChips(null); hideBoard();
   let r; BUSY = true; avatarState();   // no listening while we wait for Rafik's answer
-  try { r = await api(`/api/calls/${CALL.id}/say`, { method: "POST", json: { text }, headers: callHeaders() }); CALL.snap = r.snapshot || CALL.snap; }
-  catch (e) { BUSY = false; avatarState(); hideTyping(); toast("Connection problem, please say it again"); listenTurn(); return; }
-  BUSY = false; avatarState(); hideTyping();
-  if (!CALL) return;   // hung up while waiting
-  CALL.step = r.step; CALL.med_id = r.med_id; CALL.ended = r.ended;
+  try { r = await api(`/api/calls/${call.id}/say`, { method: "POST", json: { text }, headers: callHeaders() }); }
+  catch (e) {
+    if (CALL !== call) return;   // hung up while waiting
+    BUSY = false; avatarState(); hideTyping();
+    if (!typed) { toast("Connection problem, please say it again"); listenTurn(); return; }
+    if (mine) mine.remove();
+    if (!$("#typeIn").value) $("#typeIn").value = text;   // keep what was written; not listening, which could overwrite it
+    callError(e); return;
+  }
+  if (CALL !== call) return;   // hung up while waiting
+  BUSY = false; REPLY_AT = performance.now(); avatarState(); hideTyping();
+  call.snap = r.snapshot || call.snap;
+  call.step = r.step; call.med_id = r.med_id; call.ended = r.ended;
   if (r.escalation && CURRENT !== "talk") go("talk");
   if (CURRENT === "med") renderMed(r);
   else rafikSays(r.say, r);
 }
 async function hangup() {
-  stopSpeech(); micClose(); hideBoard();
-  if (CALL && !CALL.ended) { try { await api(`/api/calls/${CALL.id}/hangup`, { method: "POST", headers: callHeaders() }); } catch (e) { } }
-  CALL = null; AV("setMood", "warm"); avatarState(); await refresh(); go("home");
+  const call = CALL, headers = callHeaders();
+  stopSpeech(); micClose(); hideBoard(); hideTyping();
+  CALL = null; BUSY = false; AV("setMood", "warm"); avatarState(); go("home");
+  if (call && !call.ended) { try { await api(`/api/calls/${call.id}/hangup`, { method: "POST", headers }); } catch (e) { } }
+  try { await refresh(); } catch (e) { return; }   // offline: the last known data stays
+  if (CURRENT === "care" && !$("#careBody input")?.value) renderCare();   // opened meanwhile: show the doses just answered
 }
 $("#talkBack").onclick = hangup; $("#hangBtn").onclick = hangup; $("#medBack").onclick = hangup;
 $("#muteBtn").onclick = () => { MUTED = !MUTED; $("#muteBtn").innerHTML = ""; $("#muteBtn").append(icon(MUTED ? "mute" : "speaker")); if (MUTED) stopSpeech(); toast(MUTED ? "Rafik's voice off" : "Rafik's voice on"); };
-$("#typeForm").onsubmit = e => { e.preventDefault(); const t = $("#typeIn").value.trim(); if (t) { $("#typeIn").value = ""; send(t); } };
+$("#typeForm").onsubmit = e => { e.preventDefault(); const t = $("#typeIn").value.trim(); if (t) send(t, true); };
 
 // chat rendering
 function addMe(text) {
-  $("#chat").append(h("div", { class: "msg me" }, h("span", {}, text))); scrollChat();
+  const el = h("div", { class: "msg me" }, h("span", {}, text));
+  $("#chat").append(el); scrollChat(); return el;
 }
 let typingEl = null;
 function showTyping() { typingEl = h("div", { class: "msgrow" }, h("img", { class: "avatar", src: AVATAR, alt: "" }), h("div", { class: "msg rafik" }, h("span", { class: "typing" }, h("i"), h("i"), h("i")))); $("#chat").append(typingEl); scrollChat(); }
@@ -282,6 +345,7 @@ function showBoard(b) {
   hideBoard(); if (!b || !b.options || !b.options.length || !CALL || CALL.ended) return;
   el.setAttribute("aria-label", b.title || "");
   const pick = (opt, btn) => {
+    if (tooSoon()) return;
     el.querySelectorAll("button").forEach(x => { x.disabled = true; });
     btn.classList.add("picked");
     setTimeout(() => { hideBoard(); send(opt.value); }, 160);   // a short flash so the choice is seen
@@ -328,7 +392,7 @@ function renderMed(r) {
   says.style.animation = "none"; void says.offsetWidth; says.style.animation = "";
   reveal(); speak(r.say, r.ended, reveal);
   const box = $("#medActions"); box.innerHTML = "";
-  const btn = (cls, ic, label, text) => box.append(h("button", { class: "btn " + cls, onclick: e => { e.currentTarget.disabled = true; send(text); } }, ic ? icon(ic, 24, 2.2) : null, label));
+  const btn = (cls, ic, label, text) => box.append(h("button", { class: "btn " + cls, onclick: () => send(text) }, ic ? icon(ic, 24, 2.2) : null, label));
   if (r.ended) { box.append(h("button", { class: "btn primary", onclick: hangup }, icon("homeLine", 22), "Back to home")); }
   else if (r.step === "ask_taken") { btn("primary", "check", "Yes, I have", "yes"); btn("ghost", "clock", "Remind me later", "later"); btn("quiet", null, "No, I haven't taken it", "not yet"); }
   else if (r.step === "ask_site") {
