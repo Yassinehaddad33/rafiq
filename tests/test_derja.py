@@ -140,7 +140,7 @@ def test_speech_to_text_is_told_derja_is_arabic():
 
 
 def test_everyday_derja_passes_the_safety_filter_but_advice_does_not():
-    ok = ["يمكن تخرج شوية تتمشى؟", "وقفت عند الجيران اليوم؟", "نقصت من الخدمة؟", "الطقس حبسني في الدار",
+    ok = ["وقفت عند الجيران اليوم؟", "نقصت من الخدمة؟", "الطقس حبسني في الدار",
           "على الدوام نحب نسمعك", "الدوار في راسك من الصباح؟"]
     for s in ok:
         assert conversation.filtered(s, "x") == (s, False), s

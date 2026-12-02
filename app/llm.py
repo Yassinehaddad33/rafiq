@@ -35,6 +35,11 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 GEMINI_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-3.1-flash-lite", "gemini-flash-latest"]
 GEMINI_BUSY = (429, 500, 502, 503, 504)
 _gemini_model: str | None = None
+_RETIRED: set[str] = set()
+
+
+def _retired(model: str) -> bool:
+    return model in _RETIRED
 
 
 def _gemini_parts(content) -> list[dict]:
@@ -79,13 +84,16 @@ def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool 
         except httpx.HTTPError as e:
             log.warning("Gemini %s failed: %s", model, type(e).__name__)
             continue
+        if r.status_code == 404:
+            _RETIRED.add(model)
         if r.status_code == 404 or r.status_code in GEMINI_BUSY:
             log.warning("Gemini %s returned HTTP %s, trying another model", model, r.status_code)
             continue
         if r.status_code != 200:
             log.warning("Gemini returned HTTP %s", r.status_code)
             return None
-        _gemini_model = model
+        if model != first and first == config.GEMINI_MODEL and _retired(first):
+            _gemini_model = model   # only a retired model is skipped for good; a busy one is tried first again next time
         LAST_MODEL_USED = model
         try:
             cand = r.json()["candidates"][0]
