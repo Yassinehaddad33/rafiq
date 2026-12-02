@@ -16,6 +16,10 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; }
+/* App feel: pictures are part of the UI, not files. Taps pass through to their parent (links/buttons still work), so no drag, save/open menu or long-press preview. */
+img { pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Controls act like app buttons: no label selection or double-tap zoom when tapped. Reading text stays selectable. */
+a, button, .tile, .row-card, .statusbar, .hero, .stage, .talkzone { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Space taken by the phone's own bottom bar (Android gesture pill or 3-button bar) when the page is drawn
    edge to edge (viewport-fit=cover). Bottom-pinned controls add it so they sit above that bar. */
 :root { --sab: env(safe-area-inset-bottom, 0px); }
@@ -40,8 +44,8 @@ input, textarea, select { font: inherit; color: var(--ink); }
 .brand-panel li { display: flex; align-items: center; gap: 10px; margin: 10px 0; color: var(--ink-2); font-size: 16px; }
 .brand-panel li .ic { color: var(--sage); }
 .brand-panel .links { display: flex; flex-wrap: wrap; gap: 8px; }
-.brand-panel .links a { font-size: 13.5px; color: var(--sage-dd); text-decoration: none; padding: 8px 14px; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-s); }
-.brand-panel .links a:hover { background: var(--sage-ll); }
+.brand-panel .links a, .brand-panel .links button { font-size: 13.5px; color: var(--sage-dd); text-decoration: none; padding: 8px 14px; border-radius: 999px; background: var(--paper); box-shadow: var(--shadow-s); }
+.brand-panel .links a:hover, .brand-panel .links button:hover { background: var(--sage-ll); }
 .brand-panel .fine { color: var(--ink-3); font-size: 12.5px; margin-top: 22px; line-height: 1.5; }
 
 /* ---------- phone frame ---------- */

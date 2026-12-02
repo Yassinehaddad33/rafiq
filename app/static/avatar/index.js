@@ -160,6 +160,7 @@ class Rafiq25D {
     this.move = r.querySelector(".r25-move"); this.body = r.querySelector(".r25-body"); this.bodyImg = null;
     this.head = r.querySelector(".r25-head"); this.headCv = r.querySelector(".r25-h");
     this.glasses = r.querySelector(".r25-glasses"); this.fx = r.querySelector(".r25-fx"); this._props = {};
+    r.addEventListener("contextmenu", e => e.preventDefault());   // the avatar canvases are UI, not pictures to save
     r.addEventListener("click", () => { if (!this.gesture && this.state !== "speaking") { this.play(["wave", "laugh", "thumbsUp", "nod"][Math.floor(Math.random() * 4)]); emit("tap"); } });
     requestAnimationFrame(t => this._frame(t));
     addEventListener("online", () => { if (!this.ok) this._refresh(true); });

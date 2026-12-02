@@ -9,6 +9,11 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }   /* focus still shown by :focus-visible below */
 body { margin: 0; line-height: 1.45; }
+/* App feel: pictures are part of the UI, not files. Taps pass through to their parent (links/buttons still work), so no drag, save/open menu or long-press preview. */
+img { pointer-events: none; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* Controls act like app buttons: no label selection or double-tap zoom when tapped. Reading text stays selectable. */
+a, button { touch-action: manipulation; }
+button, .btn, .tabs, nav { user-select: none; -webkit-user-select: none; }
 a { color: var(--accent-2); }
 header.top { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 header.top .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: .5px; text-decoration: none; color: var(--ink); }
