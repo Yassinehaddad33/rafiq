@@ -1,5 +1,5 @@
 // Interface text in Tunisian Derja (Arabic script). English is the key; a string with no entry stays English.
-// French users keep the English interface for now (Rafik himself speaks French to them).
+// French: only the sign-in page is translated (see `fr` below); elsewhere French users get English (Rafik himself speaks French to them).
 // Every line here needs a native speaker's read before real use.
 const I18N = { ar: {
   // page and brand
@@ -130,6 +130,8 @@ const I18N = { ar: {
   "Try as a patient": "جرّب كمريض", "Try as a doctor": "جرّب كطبيب", "Rafik is a companion, not a doctor or an emergency service.": "رفيق صاحب، موش طبيب وموش خدمة استعجالي.",
   "About Rafik": "على رفيق", "Create my account": "اعمل الحساب متاعي", "Please check the fields and try again.": "ثبّت في الخانات وعاود.",
   "No connection. Please try again.": "ما فماش كونكسيون. عاود جرّب.", "Sign in or create an account": "ادخل ولا اعمل حساب", "I am": "أنا",
+  "Email address": "الإيمايل", "Enter your password": "اكتب كلمة السر", "Show password": "ورّي كلمة السر", "Hide password": "خبّي كلمة السر",
+  "New to Rafik?": "جديد مع رفيق؟", "or": "ولا", "The demo uses fictional people.": "الديمو فيه ناس خياليين.", "Language": "اللغة",
   // "My Rafik": the 3D companion's look and gestures (needs a native speaker's read like the rest)
   "My Rafik": "رفيق متاعي", "Change Rafik's look and gestures": "بدّل شكل رفيق وحركاتو", "Rafik's gestures": "حركات رفيق", "Back": "ارجع",
   "Drag to turn · tap Rafik to say hello": "اسحب باش تدوّرو · انقر على رفيق باش يسلّم عليك",
@@ -177,6 +179,24 @@ const I18N = { ar: {
   "Cream kaftan": "قفطان كريمي", "Burgundy kaftan": "قفطان عنّابي", "Teal kaftan": "قفطان أزرق أخضر", "White dress": "روبة بيضاء",
   "Rose cardigan": "جيلي وردي", "Sage sweater": "بول أخضر فاتح", "Navy blazer": "جاكيتة زرقاء غامقة", "Black blouse": "بلوزة كحلة",
   "Camel coat": "مانطو جملي", "Blue tunic": "تونيك زرقاء", "Yellow blouse": "بلوزة صفراء", "White tunic": "تونيك بيضاء",
+},
+// French: only the sign-in page so far; other pages stay English for French users.
+fr: {
+  "Rafik, sign in": "Rafik, connexion", "About Rafik": "À propos de Rafik", "Language": "Langue",
+  "Sign in or create an account": "Se connecter ou créer un compte", "Sign in": "Se connecter", "Create account": "Créer un compte",
+  "I am": "Je suis", "I'm a patient": "Je suis patient", "I'm a doctor": "Je suis médecin", "Your name": "Votre nom",
+  "e.g. Hédi Ben Salah": "ex. Hédi Ben Salah", "Age": "Âge", "City": "Ville", "Rafik speaks": "Rafik parle",
+  "Doctor's code": "Code du médecin", "(optional, you can add it later)": "(facultatif, vous pourrez l'ajouter plus tard)",
+  "Email address": "Adresse e-mail", "Password": "Mot de passe", "(at least 8 characters)": "(au moins 8 caractères)",
+  "Enter your password": "Votre mot de passe", "Show password": "Afficher le mot de passe", "Hide password": "Masquer le mot de passe",
+  "Create my account": "Créer mon compte", "Please check the fields and try again.": "Vérifiez les champs et réessayez.",
+  "No connection. Please try again.": "Pas de connexion. Réessayez.",
+  "Just looking? Try the demo with fictional people:": "Juste pour voir ? Essayez la démo avec des personnes fictives :",
+  "Try as a patient": "Essayer en patient", "Try as a doctor": "Essayer en médecin",
+  "New to Rafik?": "Nouveau sur Rafik ?", "or": "ou", "The demo uses fictional people.": "La démo utilise des personnes fictives.", "Your caring companion": "Votre compagnon attentionné",
+  "through every step of recovery": "à chaque étape de votre rétablissement", "Talk naturally": "Parlez naturellement",
+  "Get clear answers": "Des réponses claires", "Stay on track": "Gardez le cap", "Feel supported": "Sentez-vous soutenu",
+  "Rafik is a companion, not a doctor or an emergency service.": "Rafik est un compagnon, pas un médecin ni un service d'urgence.",
 } };
 
 let UI = (() => { try { return localStorage.getItem("rafik_lang"); } catch (e) { return null; } })() || "ar";
