@@ -177,7 +177,7 @@ T["ar"] = {
     "glucose_logged": ["يعطيك الصحة، سجّلت {value} {unit}.", "فهمت، {value} {unit}، تسجّلت.", "باهي، {value} {unit}، كتبتها."],
     "glucose_low": "القيمة هذي تحت 70 ميليغرام في الديسيلتر، وهذا يتحسب سكر طايح.",
     "glucose_high": "القيمة هذي فوق حدّ التنبيه اللي حطّو الطبيب متاعك، ماللا علّمت بيها الفريق اللي يتبّع فيك.",
-    "score_unclear": ["سامحني، تنجم تعطيني نمرة من 0 لـ 10؟", "نمرة برك من 0 لـ 10، اللي تحسّ بيها.", "سامحني، فاتتني. أما نمرة من 0 لـ 10؟"],
+    "score_unclear": ["فهمتك. باش نكتبها مليح، عطيني نمرة من 0 لـ 10.", "باهي. وكان نحطوها نمرة من 0 لـ 10، قدّاش تعطيها؟", "سامحني، ما شدّيتهاش مليح. نمرة برك من 0 لـ 10، اللي تحسّ بيها."],
     "lunch_intro": ["قرب وقت الغدا! شنوّة باش تاكل اليوم؟", "الغدا قرّب! شنوّة الماكلة اليوم؟", "نحبّ نعرف، شنوّة غداك اليوم؟"],
     "lunch_unknown": "يظهر بنين. ما لقيتوش في الليستة متاع الماكلة عندي، ماللا إذا تنجم، صوّر صحنك في تطبيقة رفيق ونشوفوه حسب البرنامج متاعك.",
     "lunch_photo": ["إذا تحبّ، صوّر صحنك في التطبيقة ونتفرّج فيه من قريب.", "تنجم زادة تبعثلي تصويرة صحنك في التطبيقة، ونشوفوه مليح."],
@@ -249,7 +249,11 @@ _NEG_LATIN = ["mazelet", "mezelt", "ma khditouch", "ma 5dhitouch", "ma khdhitouc
               "nsitou", "nsitha", "ma drabtouch"]
 NEG += _NEG_LATIN
 NO += ["lala", "la la", "mouch tawa"] + _NEG_LATIN
-LATER += ["mba3d", "men ba3d", "mbaad", "ba3d chwaya", "baad chwaya", "ba3d chwiya", "tawa nchrabou"]
+NO += ["ma3malt", "ma 3malt", "ma3maltech", "ma 3maltech", "ma9ist", "ma 9ist", "ma9istech", "ma 9istech", "ma qistech",
+       "ما عملتش", "ما عملت شي", "ما قستش", "ما قيستش", "ما قسيتش"]
+LATER += ["mba3d", "men ba3d", "mbaad", "ba3d chwaya", "baad chwaya", "ba3d chwiya", "tawa nchrabou",
+          "taw nechrbou", "tawa nechrbou", "taw nechrabou", "tawa nechrabou", "taw nochrbou", "taw nakhou", "tawa nakhou",
+          "taw nakhdhou", "tawa nakhdhou", "توا ناخذو", "توا نشربو", "توا ناخوه", "توا نشربو", "توّا ناخذو", "توا توا"]
 
 NUM_WORDS = {
     "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
@@ -285,9 +289,25 @@ def classify_taken(text: str) -> str:
     return (res or {}).get("answer", "unclear")
 
 
+ASK_BACK = ["and you", "how about you", "et toi", "et vous", "w enti", "wenti", "w inti", "winti", "w enta", "w inta",
+            "و انتي", "وانتي", "وإنتي", "و إنتي", "وانت", "وإنت", "و انت", "إنتي لاباس", "انتي لاباس", "inti labes", "enti labes",
+            "labes 3lik", "labes alik", "labess 3lik", "labes 3likom", "لاباس عليك", "لاباس عليكم", "ça va toi", "ca va toi"]
+ASK_BACK_REPLY = {"en": "I'm well, thank you for asking.", "fr": "Moi ça va, merci de demander.",
+                  "ar": "أنا لاباس الحمد لله، يعيشك على السؤال."}
+
+
+SITE_AR = {"abdomen": "الكرش", "thigh": "الفخذ", "arm": "الذراع", "left": "على اليسار", "right": "على اليمين"}
+
+
+def site_name(site: str | None, lang: str) -> str | None:
+    if lang != "ar" or not site:
+        return site
+    return " ".join(SITE_AR.get(w, w) for w in site.lower().split())
+
+
 def parse_score(text: str) -> int | None:
     n = normalize(text).translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
-    m = re.search(r"\b(10|[0-9])\b", n)
+    m = re.search(r"\b(10|[0-9])\b", rules.mask_arabizi(n))
     if m:
         return int(m.group(1))
     for w in re.findall(r"[\w']+", n):
@@ -401,9 +421,11 @@ BLOCKED = [
     r"ne vous inqui[eéè]tez", r"pas de souci", r"rien de grave", r"nothing serious", r"\bprobably\b", r"\bit'?s (just|only)\b", r"you (have|might have) (a|an)\b",
     r"\bstop taking\b", r"\bincrease\b", r"\bdecrease\b", r"\bskip\b",
     # Derja / Arabic script (checked on the text with its diacritics removed too)
-    r"دوا", r"دوز", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
+    r"(?<!\w)[وبلف]?(?:ال)?(?:دوا|دواء|ادوية|أدوية|دوزة|دوزات|دوز)(?:ك|ي|ه|ها|كم|تك|تي)?(?!\w)", r"جرعة", r"انسولين", r"إنسولين", r"أنسولين", r"كورتيزون", r"بريدنيزون", r"ميتفورمين", r"ميليغرام",
     r"تشخيص", r"علاج", r"وصفة", r"ما تخافش", r"ما تقلقش", r"ما تتقلقش", r"موش حاجة", r"حاجة خفيفة", r"هذا عادي", r"راهو عادي",
-    r"حاجة عادية", r"يمكن", r"على الأرجح", r"نقص", r"حبس", r"وقف",
+    r"حاجة عادية", r"على الأرجح",
+    # "lower / stop / quit" said as advice (whole words only, so وقفت، نقصت، حبسني stay allowed)
+    r"(?<!\w)(?:نقص|نقّص|نقصو|حبس|حبّس|حبسو|وقف|وقّف|وقفو|قص|قصّ)(?:ه|ها|و)?(?!\w)",
 ]
 BLOCKED_RE = re.compile("|".join(BLOCKED), re.I)
 RATING_SCALE_RE = re.compile(
@@ -563,13 +585,25 @@ LANG_NAMES = {"fr": "French", "en": "English",
                      "إن شاء الله، الحمد لله, and a kind 'يا' before their name")}
 
 
+DERJA_EXAMPLES = """
+How a Tunisian friend answers (match this tone and these words, never copy the lines word for word):
+They: "ahla, ça va labes 3lik?" -> You: "أهلا بيك! لاباس الحمد لله، وإنتي كيفاش حالك اليوم؟"
+They: "تعبان شوية، ما رقدتش مليح" -> You: "يا ربي، الليل الطويل يتعب برشا. شنوّة اللي فيّقك؟"
+They: "mriguel, ken el 7ala chwaya" -> You: "باهي، الحمد لله اللي مريڨل. شنوّة عملت اليوم؟"
+They: "jaw wledi lyoum" -> You: "ما أحلاها! الدار تعمر بالصغار. شنوّة طيّبتولهم؟"
+They: "je m'ennuie barcha" -> You: "نفهمك، الوحدة تقلق. تحب نحكيو شوية ولا تعيّط لحدّ تحبّو؟"
+Never write: "كيف حالك؟ أنا بخير" (that is not Derja), "ماذا", "لماذا", "الآن", "جيد", "حسنا", "سوف"."""
+
+
 def _system(call: dict, patient: dict) -> str:
     lang = call["context"]["lang"]
-    return PERSONA.format(me=ME_FEMALE if is_female(call) else ME_MALE,
+    return PERSONA.replace("{mixed}", "{mixed}" + (DERJA_EXAMPLES if lang == "ar" else "")).format(me=ME_FEMALE if is_female(call) else ME_MALE,
                           language=LANG_NAMES.get(lang, "English"), mixed=MIXED_SPEECH, avoid=AVOID_WORDS.get(lang, AVOID_WORDS["en"]),
                           name=patient.get("display_name", ""),
                           age=patient.get("age") or "", city=patient.get("city") or "Tunisia",
-                          facts=patient_facts(patient, call))
+                          facts=patient_facts(patient, call)) + (
+        f"\n\nAlways answer in {LANG_NAMES.get(lang, 'English')}, even when they speak another language or the notes "
+        "above are in English.")
 
 
 def _history(call: dict, text: str, turns: int = 14) -> list[dict]:
@@ -613,6 +647,33 @@ def _contradicts_positive(user_text: str, answer: str | None) -> bool:
     return "good" in patient_tags and bool((answer_tags - patient_tags) & negative)
 
 
+MSA_MARKERS = re.compile(r"(?<!\w)(?:ماذا|لماذا|الآن|سوف|حسنا|حسناً|جيد|هل|كيف حالك|أنا بخير|لا تقلق|يجب|لديك|لديّ|أيضا|أيضاً)(?!\w)")
+
+
+def wrong_language(text: str | None, lang: str) -> bool:
+    """True when a generated reply is not in the call's language (Derja in Arabic letters, French or English)."""
+    if not text:
+        return False
+    text = boards.TAG_RE.sub(" ", text)   # answer-board tags are not part of the spoken reply
+    arabic = len(re.findall(r"[\u0600-\u06FF]", text))
+    latin = len(re.findall(r"[A-Za-zÀ-ÿ]", text))
+    if lang == "ar":
+        return arabic < 2 * latin or bool(MSA_MARKERS.search(normalize(text)))
+    return arabic > 0
+
+
+def _llm(call: dict, system: str, history: list[dict], max_tokens: int) -> str | None:
+    """One reply from the model, retried once with a firm reminder when it comes out in the wrong language."""
+    lang = call["context"]["lang"]
+    out = llm.chat(system, history, max_tokens=max_tokens)
+    if wrong_language(out, lang):
+        out = llm.chat(system + f"\n\nIMPORTANT: your last answer was in the wrong language. Answer ONLY in "
+                       f"{LANG_NAMES.get(lang, 'English')}.", history, max_tokens=max_tokens)
+        if wrong_language(out, lang):
+            return None
+    return out
+
+
 def warm_ack(call: dict, patient: dict, text: str) -> str:
     """React to what the patient said, specifically and kindly, without asking a question
     (the call asks its next question right after)."""
@@ -622,7 +683,7 @@ def warm_ack(call: dict, patient: dict, text: str) -> str:
     sys = _system(call, patient) + ("\nNow reply in one short sentence that responds only to what they just said. "
                                     "Do not introduce a symptom, rating, advice, or topic that they did not mention. "
                                     "Do not ask a question; the app will ask its next question separately.")
-    out = llm.chat(sys, _history(call, text), max_tokens=200)
+    out = _llm(call, sys, _history(call, text), 200)
     # This is only an acknowledgement. If the model starts a new question or rating, use a grounded local line.
     if out and ("?" in out or "؟" in out or RATING_SCALE_RE.search(out) or _contradicts_positive(text, out)):
         out = None
@@ -638,7 +699,7 @@ def chat_reply(call: dict, patient: dict, text: str, extra: str = "") -> str:
     fallback = offline_reply(call, patient, text, ask=True)
     reply, kind, blocked = fallback, None, False
     if llm.available():
-        out, kind = boards.split_tag(llm.chat(_system(call, patient) + extra, _history(call, text), max_tokens=300))
+        out, kind = boards.split_tag(_llm(call, _system(call, patient) + extra, _history(call, text), 300))
         if (RATING_SCALE_RE.search(out) and not (RATING_SCALE_RE.search(text) or RATING_REQUEST_RE.search(text))) or _contradicts_positive(text, out):
             out, kind = None, None
         reply, blocked = filtered(out, fallback)
@@ -730,8 +791,8 @@ def _pill_intro(call: dict, patient: dict, med: dict) -> tuple[list[str], bool]:
     prescriber = patient.get("confirmed_by") or plan.get("prescriber") or "your doctor"
     out = [t(lang, key, time=ctx["slot"], med=med["name"], dose=_fmt(d["dose"]), unit=d["unit"], route=route,
              prescriber=prescriber)]
-    if med.get("instructions"):
-        out.append(med["instructions"])
+    if rules.loc(med, "instructions", lang):
+        out.append(rules.loc(med, "instructions", lang))
     if d.get("taper"):
         st = d["taper"]
         out.append(v(call, "taper_stage", day=st["day_in_stage"], stage=st["stage_number"], count=st["stage_count"], med=med["name"]))
@@ -879,6 +940,9 @@ def respond(call: dict, text: str) -> dict:
     else:
         memory.learn_words(patient, text, call["id"])   # their everyday Tunisian words, never their sentence
         out = _dispatch(call, patient, text)
+        if not call["state"].get("asked_back") and _has(normalize(text), ASK_BACK):
+            call["state"]["asked_back"] = True
+            out = [ASK_BACK_REPLY.get(lang, ASK_BACK_REPLY["en"])] + out
         if lang == "ar":
             out = memory.in_their_words(patient["id"], out)
 
@@ -916,7 +980,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if ans == "not_taken":
             _log_dose(call, patient, med, "not_taken")
             st["queue"].pop(0)
-            out = [v(call, "not_taken", missed=med["missed_dose_instruction"].rstrip("."))]
+            out = [v(call, "not_taken", missed=rules.loc(med, "missed_dose_instruction", lang).rstrip("."))]
             if med.get("is_insulin"):
                 db.add_event(patient["id"], "flag", {"label": "Insulin dose not taken", "severity": "clinician",
                                                      "utterance": text, "call_id": call["id"]},
@@ -941,7 +1005,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         if not site:
             st["retries"] = st.get("retries", 0) + 1
             if st["retries"] < 2:
-                return [v(call, "site_unclear", sites=", ".join(sites))]
+                return [v(call, "site_unclear", sites=", ".join(site_name(x, lang) for x in sites))]
             st["retries"] = 0
             st["queue"].pop(0)
             return _next_med(call, patient)
@@ -955,7 +1019,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         st["queue"].pop(0)
         st["retries"] = 0
         key = "site_same" if same else "site_logged"
-        return [t(lang, key, site=site, next=nxt["next"])] + _next_med(call, patient)
+        return [t(lang, key, site=site_name(site, lang), next=site_name(nxt["next"], lang))] + _next_med(call, patient)
 
     if step == "feeling":
         ex = extract_checkin(text)
@@ -1065,7 +1129,9 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
         n = normalize(text)
         # "That's all" or "bye" always ends the call. A bare "no" or "nothing" ends it only when it answers
         # "anything else?", not when it answers Rafik's own question (a "No" tapped on a yes/no board).
-        ending = ["that's all", "c'est tout", "bye", "au revoir", "beslema", "saha"]
+        ending = ["that's all", "c'est tout", "bye", "au revoir", "beslema", "saha",
+                  "la merci", "la y3aychek", "la ya3tik saha", "kahaw", "hedha lkol", "barra", "bslema",
+                  "بسلامة", "يعطيك الصحة", "كهو", "هذا الكل", "مع السلامة"]
         if not st.get("answering_question"):
             ending = NO + ["nothing", "rien"] + ending
         if not text or (_has(n, ending) and len(n.split()) <= 4):
@@ -1085,7 +1151,7 @@ def _dispatch(call: dict, patient: dict, text: str) -> list[str]:
                          source=f"call:{call['id']}")
         st["chat_turns"] += 1
         reply = v(call, "question_for_doctor") if q and not llm.available() else chat_reply(call, patient, text)
-        if st["chat_turns"] >= 5:
+        if st["chat_turns"] >= 12:
             st["step"] = "ended"
             return [reply, _bye(call, first)]
         st["step"] = "chat"
