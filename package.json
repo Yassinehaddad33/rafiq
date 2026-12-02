@@ -1,7 +1,7 @@
 {
   "name": "rafik",
   "version": "0.1.0",
-  "description": "RAFIK: a voice companion for type 2 diabetes and corticosteroid tapers (HackNHeal 2026)",
+  "description": "RAFIK: a voice companion for elderly patients (HackNHeal 2026)",
   "private": true,
   "license": "MIT",
   "scripts": {
