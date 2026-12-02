@@ -68,6 +68,9 @@
   .field .eye { position: absolute; inset-inline-end: 6px; width: 44px; height: 44px; border: 0; background: none; color: var(--ink-2); cursor: pointer; border-radius: 50%; display: grid; place-items: center; }
   .field:has(.eye) input { padding-inline-end: 56px; }
   input:focus, select:focus, button:focus-visible, a:focus-visible { outline: 3px solid var(--sage); outline-offset: 2px; }
+  /* touch: no grey/blue tap square, no 300ms double-tap wait, and a visible press instead (keyboard keeps the outline above) */
+  button, a, input, select { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  button:not(:disabled):active, .demo a:active { transform: scale(.97); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .go { display: flex; align-items: center; justify-content: center; gap: 14px; width: 100%; margin-top: 14px; min-height: 50px; font: inherit; font-size: 18px; font-weight: 600; border: 0; border-radius: 999px; background: #4b7452; color: #fff; cursor: pointer; box-shadow: 0 6px 16px rgba(63,99,69,.28); }
   .go:disabled { opacity: .6; cursor: wait; }
@@ -202,7 +205,16 @@
   $("#clock").textContent = new Date().toLocaleTimeString(LOCALE(), { hour: "numeric", minute: "2-digit" });
   const markLang = () => document.querySelectorAll(".langs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.l === UI));
   translatePage(); markLang();
-  document.querySelectorAll(".langs button").forEach(b => b.onclick = () => {
+  let mode = "in", role = "patient";
+  const setMode = m => {
+    mode = m;
+    $("#tabIn").setAttribute("aria-pressed", m === "in"); $("#tabUp").setAttribute("aria-pressed", m === "up");
+    $("#upOnly").classList.toggle("hidden", m === "in"); $("#pwHint").classList.toggle("hidden", m === "in");
+    $("#switchUp").classList.toggle("hidden", m === "up");
+    $("#pw").autocomplete = m === "in" ? "current-password" : "new-password";
+    $("#goText").textContent = tr(m === "in" ? "Sign in" : "Create my account");
+    $("#err").classList.remove("show");
+  };  document.querySelectorAll(".langs button").forEach(b => b.onclick = () => {
     setUiLang(b.dataset.l); translatePage(); markLang(); $("#lang").value = UI; setMode(mode);
   });
   $("#lang").value = UI;
@@ -215,16 +227,7 @@
     try { const r = await fetch("/api/me", { headers: { "X-Rafik-Token": saved } }); if (r.ok) return home((await r.json()).role); } catch (e) { }
     localStorage.removeItem("rafik_token");
   }
-  let mode = "in", role = "patient";
-  const setMode = m => {
-    mode = m;
-    $("#tabIn").setAttribute("aria-pressed", m === "in"); $("#tabUp").setAttribute("aria-pressed", m === "up");
-    $("#upOnly").classList.toggle("hidden", m === "in"); $("#pwHint").classList.toggle("hidden", m === "in");
-    $("#switchUp").classList.toggle("hidden", m === "up");
-    $("#pw").autocomplete = m === "in" ? "current-password" : "new-password";
-    $("#goText").textContent = tr(m === "in" ? "Sign in" : "Create my account");
-    $("#err").classList.remove("show");
-  };
+
   $("#tabIn").onclick = () => setMode("in");
   $("#tabUp").onclick = () => setMode("up");
   $("#toUp").onclick = () => { setMode("up"); $("#tabUp").focus(); };

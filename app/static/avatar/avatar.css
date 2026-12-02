@@ -16,7 +16,9 @@ body.av-3d .av-only { display: grid !important; }
 .r25 { position: absolute; left: 50%; bottom: 0; height: 100%; aspect-ratio: 616 / 621; transform: translateX(-50%); opacity: 0; transition: opacity .5s ease, transform .45s var(--ease); cursor: pointer;
   -webkit-mask-image: radial-gradient(ellipse 58% 88% at 50% 62%, #000 74%, transparent 100%); mask-image: radial-gradient(ellipse 58% 88% at 50% 62%, #000 74%, transparent 100%); }
 .r25.ready { opacity: 1; }
-.r25-move { position: absolute; inset: 0; transform-origin: 50% 100%; transform: translateY(var(--rise, 0)) scale(var(--breathe, 1)); }
+.r25-move { position: absolute; inset: 0; transform-origin: 50% 100%; animation: r25-breathe 3.93s ease-in-out infinite; }
+/* breathing runs on the compositor (it used to be CSS variables rewritten by script every frame, restyling the whole rig) */
+@keyframes r25-breathe { 0%, 50%, 100% { transform: none; } 25% { transform: translateY(-.25%) scale(1.006); } 75% { transform: translateY(.25%) scale(.994); } }
 .r25-body, .r25-pose, .r25-h, .r25-glasses { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .r25-pose { opacity: 0; }   /* no cross-fade: two sets of arms must never show at once */
 .r25-pose.on { opacity: 1; }
@@ -120,10 +122,13 @@ body.av-3d .av-only { display: grid !important; }
 .av-reset:disabled, .av-apply:disabled { opacity: .5; }
 .av-reset:active, .av-apply:active { transform: scale(.97); }
 
-@media (prefers-reduced-motion: reduce) { .av-host, .r25 { transition: none; } .r25-bubble, .r25-badge.pulse, .av-loading i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .av-host, .r25 { transition: none; } .r25-bubble, .r25-badge.pulse, .av-loading i, .r25-move { animation: none; } }
 
 /* framing per screen: the whole hair or hijab visible, room for the controls */
 .hero .r25 { height: 90%; }
+/* the home screen's slower, larger breathing (it used to animate each picture layer separately, leaving the glasses behind) */
+.hero .r25-move { transform-origin: 50% 40%; animation: breathe 7s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hero .r25-move { animation: none; } }
 .av-studio-stage .r25 { height: 88%; left: 58%; }
 .av-studio-stage.zoom .r25 { transform: translateX(-50%) translateY(20%) scale(1.55); }
 .av-brand { background: rgba(251,246,238,.92); padding: 6px 16px 6px 10px; border-radius: 999px; box-shadow: 0 4px 14px rgba(80,60,30,.12); font-size: 21px; }

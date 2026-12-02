@@ -15,7 +15,7 @@ function avatarState() {   // what the companion's body shows: speaking > thinki
 }
 addEventListener("rafik-avatar", e => {
   const d = e.detail || {};
-  if (d.type === "ready" || d.type === "restored") { document.body.classList.add("av-3d"); if (ME) AV("setUser", ME.id); if (CURRENT) AV("show", CURRENT); }
+  if (d.type === "ready" || d.type === "restored") { document.body.classList.add("av-3d"); const u = $("#avUnavailable"); if (u) u.hidden = true; if (ME) AV("setUser", ME.id); if (CURRENT) AV("show", CURRENT); }
   if (d.type === "unavailable" || d.type === "lost") { document.body.classList.remove("av-3d"); const u = $("#avUnavailable"); if (u) u.hidden = false; }
   if (d.type === "portrait" && d.url) {
     AVATAR = d.url;
@@ -77,17 +77,30 @@ async function init() {
   hydrateIcons();
   translatePage();
   const tick = () => { const d = new Date(); $("#clock").textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
-  tick(); setInterval(tick, 5000);
+  tick(); if (!init.started) setInterval(tick, 5000);
+  init.started = true;   // init can run again after a failed start: don't stack timers
   ME = await api("/api/me");
   if (ME.role !== "patient") { location.href = "/dashboard"; return; }
   window.RAFIK_ME_ID = ME.id; AV("setUser", ME.id);   // the companion's look is remembered per person
   FOODS = (await api("/api/foods")).foods;
   await refresh();
+  $("#brandList").innerHTML = "";
   for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
     $("#brandList").append(h("li", {}, icon("checkCircle", 20), t));
   go("home");
   if (!P.consent_at) consentSheet();
   setInterval(pollRinging, 3000);
+}
+// A failed start (bad network, server restarting) shows a retry over the app instead of wiping the page,
+// so the person never has to reload. Signed-out (401) is still handled by api() -> sign-in page.
+function start() {
+  init().catch(e => {
+    const box = h("div", { class: "boot-fail", role: "alertdialog", "aria-live": "assertive" },
+      h("h2", {}, "Can't open Rafik"), h("p", {}, (e && e.message) || "Something went wrong."),
+      h("button", { class: "btn", onclick: () => { box.remove(); start(); } }, "Try again"),
+      h("a", { href: "/" }, "Start page"));
+    document.body.append(box); translatePage(box); box.querySelector("button").focus();
+  });
 }
 async function refresh() {
   P = await api(`/api/patients/${ME.id}`);
@@ -883,16 +896,36 @@ async function renderFamily() {
 
 // ---------- Meal ----------
 let MEAL = null, MEAL_IMG = null;
+// Phone cameras give 12-50 MP photos. Shown and sent as they are, each one held 50-200 MB of decoded pixels
+// on the phone, uploaded slowly and could pass the server's 8 MB limit. One decode here shrinks it to at most
+// 1600 px (plenty to recognise food; re-encoding also drops the photo's location metadata).
+// If the browser can't do it, the original file is used, as before.
+async function shrinkPhoto(file, max = 1600) {
+  try {
+    const bmp = await createImageBitmap(file);   // honours the camera's EXIF rotation
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
+    const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.85));
+    c.width = c.height = 0;   // free the canvas memory now, not at the next garbage collection
+    return blob && blob.size < file.size ? blob : file;
+  } catch (e) { return file; }
+}
+function setMealImg(blob) { if (MEAL_IMG) URL.revokeObjectURL(MEAL_IMG); MEAL_IMG = blob ? URL.createObjectURL(blob) : null; }
 function renderMeal() {
   const body = $("#mealBody"); body.innerHTML = "";
   const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
-  file.onchange = () => { const f = file.files[0]; if (!f) return; MEAL_IMG = URL.createObjectURL(f); const fd = new FormData(); fd.append("photo", f); analyzeMeal(fd); };
-  if (MEAL_IMG) body.append(h("img", { class: "photo", src: MEAL_IMG, alt: "Your meal" }));
+  file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    const small = await shrinkPhoto(f); setMealImg(small);
+    const fd = new FormData(); fd.append("photo", small, small === f ? f.name : "meal.jpg"); analyzeMeal(fd);
+  };
+  if (MEAL_IMG) body.append(h("img", { class: "photo", src: MEAL_IMG, alt: "Your meal", decoding: "async" }));
   if (!MEAL) {
     body.append(h("div", { class: "lead" }, "Show Rafik your plate."),
       h("div", { class: "card muted", style: "font-size:14.5px" }, "Rafik lists what it sees and how sure it is. You fix anything wrong, then Rafik compares the meal with the targets your doctor set: carbohydrates, salt and protein, never calories alone."),
       h("button", { class: "btn primary", onclick: () => file.click() }, icon("camera", 22), "Take a photo"), file,
-      h("button", { class: "btn quiet", onclick: () => { MEAL_IMG = null; const fd = new FormData(); fd.append("demo", "1"); analyzeMeal(fd); } }, "Try the sample plate"));
+      h("button", { class: "btn quiet", onclick: () => { setMealImg(null); const fd = new FormData(); fd.append("demo", "1"); analyzeMeal(fd); } }, "Try the sample plate"));
     return;
   }
   if (MEAL.simulated) body.append(h("div", { style: "margin-bottom:10px" }, h("span", { class: "sim" }, "Sample plate (simulated detection)")));
@@ -920,7 +953,7 @@ function renderMeal() {
   const IC = { over: "alert", under: "alert", ok: "checkCircle", suggest: "leaf", check: "alert" };
   for (const f of MEAL.findings) verdict.append(h("div", { class: "find " + f.level }, icon(IC[f.level] || "spark", 18), h("span", {}, f.message, " ", whyChip(f.rule_id))));
   verdict.append(h("div", { class: "muted", style: "margin-top:10px;font-size:12.5px" }, "Photo estimates can be wrong, so please check the list. Numbers come from Rafik's food table."));
-  body.append(list, verdict, h("button", { class: "btn quiet", onclick: () => { MEAL = null; MEAL_IMG = null; renderMeal(); } }, "Scan another meal"));
+  body.append(list, verdict, h("button", { class: "btn quiet", onclick: () => { MEAL = null; setMealImg(null); renderMeal(); } }, "Scan another meal"));
   if (CALL && !CALL.ended) body.append(h("button", { class: "btn ghost", onclick: () => go("talk") }, icon("chat", 20), "Back to my call with Rafik"));
 }
 async function analyzeMeal(fd) {
@@ -928,4 +961,4 @@ async function analyzeMeal(fd) {
   try { MEAL = await api(`/api/patients/${ME.id}/meals`, { method: "POST", body: fd }); renderMeal(); } catch (e) { toast(e.message); MEAL = null; renderMeal(); }
 }
 
-init().catch(e => { document.body.innerHTML = `<div style="padding:40px;font-family:system-ui"><h2>Can't open Rafik</h2><p>${e.message}. Open it from the <a href="/">start page</a>.</p></div>`; });
+start();

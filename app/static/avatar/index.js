@@ -28,13 +28,13 @@ const url = (ch, file) => `${ART}/${ch}/${file}.webp?v=${ART_VERSION}`;
 // ---------------------------------------------------------------- images and recolouring
 const images = new Map();
 function loadImg(src) {
-  if (!images.has(src)) images.set(src, new Promise((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = () => no(new Error("missing " + src)); i.src = src; }));
+  if (!images.has(src)) images.set(src, new Promise((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = () => { images.delete(src); no(new Error("missing " + src)); }; i.src = src; }));
   return images.get(src);
 }
 // an image fully decoded (ready to paint in the same frame it is shown)
 const decodedSet = new Map();
 function decoded(src) {
-  if (!decodedSet.has(src)) decodedSet.set(src, loadImg(src).then(i => (i.decode ? i.decode().catch(() => { }) : null)).then(() => src));
+  if (!decodedSet.has(src)) decodedSet.set(src, loadImg(src).then(i => (i.decode ? i.decode().catch(() => { }) : null)).then(() => src, e => { decodedSet.delete(src); throw e; }));
   return decodedSet.get(src);
 }
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -50,7 +50,7 @@ function tint(data, w, h, jobs, tone) {
   for (const job of jobs) {
     // reference brightness of the area, so light and dark garments both take the new colour well
     let sum = [], n = 0;
-    for (let p = 0, i = 0; p < w * h; p++, i += 4) { const m = job.at(p, d[i], d[i + 1], d[i + 2], (p / w) | 0); if (m > 0.5 && (p & 7) === 0) { sum.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]); n++; } }
+    for (let p = 0, i = 0; p < w * h; p += 8, i += 32) { const m = job.at(p, d[i], d[i + 1], d[i + 2], (p / w) | 0); if (m > 0.5) { sum.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]); n++; } }
     sum.sort((a, b) => a - b);
     const ref = Math.max(30, n ? sum[Math.floor(n * 0.85)] : 200);
     const [tr, tg, tb] = job.color;
@@ -67,6 +67,20 @@ function tint(data, w, h, jobs, tone) {
   }
 }
 const layerCache = new Map();
+// Recoloured layers, newest last. Capped so trying many colours in the editor can't fill the phone's memory:
+// the oldest blob URL is revoked and its decoded picture released (a later request simply recolours again).
+const LAYER_CAP = 48;
+function remember(key, job) {
+  layerCache.set(key, job);
+  job.catch(() => layerCache.delete(key));
+  while (layerCache.size > LAYER_CAP) {
+    const [k, old] = layerCache.entries().next().value; layerCache.delete(k);
+    old.then(u => { URL.revokeObjectURL(u); images.delete(u); decodedSet.delete(u); }, () => { });
+  }
+}
+// one recolour per task (a few tens of ms each on a slow phone), so a burst of them never freezes the page
+let tintChain = Promise.resolve();
+function queued(fn) { const run = tintChain.then(() => new Promise(r => setTimeout(r))).then(fn); tintChain = run.catch(() => { }); return run; }
 /** URL of a layer with this look's colours ("head" or "body" or "gesture"), recoloured on a canvas when needed */
 async function layer(ch, kind, name, look) {
   const outfitHex = kind !== "head" && (find(OUTFIT_COLORS, look.outfitColor) || {}).color;
@@ -76,7 +90,7 @@ async function layer(ch, kind, name, look) {
   const src = url(ch, file);
   if (!outfitHex && !hijabHex && !tone) return src;
   const key = [ch, file, outfitHex, hijabHex, look.skin].join("|");
-  if (layerCache.has(key)) return layerCache.get(key);
+  if (layerCache.has(key)) { const hit = layerCache.get(key); layerCache.delete(key); layerCache.set(key, hit); return hit; }   // most recently used last
   const job = (async () => {
     const img = await loadImg(src), w = img.naturalWidth, h = img.naturalHeight;
     const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -90,11 +104,12 @@ async function layer(ch, kind, name, look) {
       const chan = kind === "head" ? 0 : 1;
       jobs.push({ color: hex(hijabHex), at: p => m[p * 4 + chan] / 255 });
     }
-    tint(data, w, h, jobs, tone);
-    g.putImageData(data, 0, 0);
-    return await new Promise(ok => c.toBlob(b => ok(URL.createObjectURL(b)), "image/webp", 0.92));
+    await queued(() => { tint(data, w, h, jobs, tone); g.putImageData(data, 0, 0); });
+    const blob = await new Promise(ok => c.toBlob(ok, "image/webp", 0.92));
+    if (!blob) throw new Error("could not recolour " + file);   // canvas too large / out of memory
+    return URL.createObjectURL(blob);
   })();
-  layerCache.set(key, job);
+  remember(key, job);
   return job;
 }
 
@@ -133,9 +148,10 @@ class Rafiq25D {
       </div><div class="r25-fx" aria-hidden="true"></div>`;
     this.move = r.querySelector(".r25-move"); this.body = r.querySelector(".r25-body"); this.pose = r.querySelector(".r25-pose");
     this.head = r.querySelector(".r25-head"); this.heads = [...r.querySelectorAll(".r25-h")]; this.front = 0;
-    this.glasses = r.querySelector(".r25-glasses"); this.fx = r.querySelector(".r25-fx");
+    this.glasses = r.querySelector(".r25-glasses"); this.fx = r.querySelector(".r25-fx"); this._props = {};
     r.addEventListener("click", () => { if (!this.gesture && this.state !== "speaking") { this.play(["wave", "laugh", "thumbsUp", "nod"][Math.floor(Math.random() * 4)]); emit("tap"); } });
     requestAnimationFrame(t => this._frame(t));
+    addEventListener("online", () => { if (!this.ok) this._refresh(true); });
   }
 
   // ---------------------------------------------------------------- looks
@@ -202,6 +218,7 @@ class Rafiq25D {
       this.lookKey = token;
       if (swap && !reduceMQ.matches) { this._swapIn(); this.play("wave"); }
       this.rig.classList.add("ready");
+      this._recovered();
       this._preload(ch, look);
       if (portrait) this._makePortrait();
     } catch (e) { console.warn("[rafik] avatar art could not load:", e && e.message); this._fail(); }
@@ -226,7 +243,7 @@ class Rafiq25D {
   // called every frame with the head the state wants; one change at a time, the latest wish wins
   async _setHead(name) {
     this.wantHead = name;
-    if (this._headBusy || name === this.headName) return;
+    if (this._headBusy || name === this.headName || performance.now() < (this._headRetryAt || 0)) return;
     this._headBusy = true;
     try {
       while (this.wantHead !== this.headName) {
@@ -236,7 +253,7 @@ class Rafiq25D {
         if (token !== this.lookKey) break;            // the look changed meanwhile: _refresh shows the right head
         this._showHeadNow(src, n);
       }
-    } catch (e) { /* keep the current head */ }
+    } catch (e) { this._headRetryAt = performance.now() + 3000; }   // keep the current head; don't re-request a missing one every frame
     this._headBusy = false;
   }
   _glasses(ch, kind) {
@@ -257,8 +274,26 @@ class Rafiq25D {
       ${kind === "sun" ? `<path d="M ${lx - r * 0.5} ${ly - r * 0.45} q ${r * 0.3} ${-r * 0.2} ${r * 0.6} 0" stroke="rgba(255,255,255,.35)" stroke-width="${r * 0.09}" fill="none"/><path d="M ${rx - r * 0.5} ${ry - r * 0.45} q ${r * 0.3} ${-r * 0.2} ${r * 0.6} 0" stroke="rgba(255,255,255,.35)" stroke-width="${r * 0.09}" fill="none"/>` : ""}`;
   }
   _swapOut() { return this.move.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(.82) translateY(6%)", opacity: 0 }], { duration: 260, easing: "ease-in", fill: "forwards" }).finished.catch(() => { }); }
-  _swapIn() { this.move.animate([{ transform: "scale(.82) translateY(6%)", opacity: 0 }, { transform: "scale(1.04)", opacity: 1, offset: 0.7 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "ease-out", fill: "forwards" }); }
-  _fail() { this.ok = false; window.RafikAvatar = null; for (const h of Object.values(HOSTS)) document.getElementById(h)?.closest(".av-scope")?.classList.remove("is-3d"); emit("unavailable"); }
+  _swapIn() {
+    const a = this.move.animate([{ transform: "scale(.82) translateY(6%)", opacity: 0 }, { transform: "scale(1.04)", opacity: 1, offset: 0.7 }, { transform: "scale(1)", opacity: 1 }], { duration: 420, easing: "ease-out", fill: "forwards" });
+    // it ends at rest: drop every held swap animation (overlapping swaps leave several) so the breathing shows again
+    a.finished.then(() => { for (const x of this.move.getAnimations()) if (x.playState === "finished" && x.effect?.getTiming().fill === "forwards") x.cancel(); }, () => { });
+  }
+  _fail() {
+    const was = this.ok;
+    this.ok = false; window.RafikAvatar = null; for (const h of Object.values(HOSTS)) document.getElementById(h)?.closest(".av-scope")?.classList.remove("is-3d");
+    if (was) emit("unavailable");
+    // the photo face stands in meanwhile; try again by itself (back off up to a minute, sooner when the network returns)
+    clearTimeout(this._retryT);
+    this._retryMs = Math.min(60000, (this._retryMs || 2500) * 2);
+    this._retryT = setTimeout(() => this._refresh(true), this._retryMs);
+  }
+  _recovered() {
+    if (this.ok) return;
+    this.ok = true; this._retryMs = 0; clearTimeout(this._retryT);
+    window.RafikAvatar = this;
+    emit("restored");   // patient.js shows the companion again on the current screen
+  }
 
   // ---------------------------------------------------------------- behaviour
   setState(s) { if (["idle", "listening", "thinking", "speaking"].includes(s)) { this.state = s; this._bubble(s === "thinking" ? "💭" : null); } }
@@ -363,7 +398,7 @@ class Rafiq25D {
   // ---------------------------------------------------------------- loop: blinking, breathing, lip-sync
   _frame(ms) {
     requestAnimationFrame(t => this._frame(t));
-    if (!this._visible() || !this.rig.classList.contains("ready")) return;
+    if (!this.ok || !this._visible() || !this.rig.classList.contains("ready")) return;
     const s = (ms - this.t0) / 1000, voice = window.RafikVoiceSync;
     if (s > this.nextBlink) { this.blinkUntil = ms + 150; this.nextBlink = s + 2.6 + Math.random() * 3.2; }
     if (this.state === "speaking" && voice) {
@@ -372,17 +407,17 @@ class Rafiq25D {
       if (want !== this.shape && (s - this.shapeSince > 0.07 || want === "mbp")) { this.shape = want; this.shapeSince = s; }
     } else { this.shape = "rest"; this.level *= 0.9; }
     this._setHead(this._wantedHead());
+    // breathing is a CSS animation (avatar.css); only the head's tilt and nod follow the voice here
     if (!reduceMQ.matches) {
-      const breathe = Math.sin(s * 1.6), sway = Math.sin(s * 0.45);
-      this.rig.style.setProperty("--breathe", (1 + 0.006 * breathe).toFixed(4));
-      this.rig.style.setProperty("--rise", (-0.25 * breathe).toFixed(3) + "%");
       const talk = this.state === "speaking" ? this.level : 0;
-      const tilt = 0.5 * sway + (this.state === "listening" ? 0.9 : 0) + talk * 0.4 * Math.sin(s * 2.3);
+      const tilt = 0.5 * Math.sin(s * 0.45) + (this.state === "listening" ? 0.9 : 0) + talk * 0.4 * Math.sin(s * 2.3);
       const still = this.shown.ch === "female";   // the hijab continues on the body picture: the head never moves on its own
-      this.rig.style.setProperty("--tilt", still ? "0deg" : Math.max(-1.2, Math.min(1.2, tilt)).toFixed(3) + "deg");
-      this.rig.style.setProperty("--nod", still ? "0%" : (talk * 0.35).toFixed(3) + "%");
+      this._prop("--tilt", still ? "0deg" : Math.max(-1.2, Math.min(1.2, tilt)).toFixed(2) + "deg");
+      this._prop("--nod", still ? "0%" : (talk * 0.35).toFixed(2) + "%");
     }
   }
+  // set on the head only, and only when the value changes: a custom property set on the whole rig restyled every layer each frame
+  _prop(k, v) { if (this._props[k] !== v) { this._props[k] = v; this.head.style.setProperty(k, v); } }
 
   // a picture of the face for chat bubbles and the incoming-call screen
   async _makePortrait() {
