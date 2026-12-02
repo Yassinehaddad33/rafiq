@@ -20,6 +20,15 @@ def _local_day(ts: str) -> str:
     return datetime.fromisoformat(ts).astimezone(TZ).date().isoformat()
 
 
+def _call_id(e: dict) -> str | None:
+    """The conversation an entry came from, so every line in the brief links back to it."""
+    src = e.get("source") or ""
+    return e["data"].get("call_id") or (src[5:] if src.startswith("call:") else None)
+
+
+QUOTE_NOTES = {"shared": "Shared", "wellbeing": "How they feel", "grief": "Grief"}  # questions have their own list
+
+
 def build(patient: dict, days: int = 14) -> dict:
     today = datetime.now(TZ).date()
     start = today - timedelta(days=days - 1)
@@ -39,13 +48,13 @@ def build(patient: dict, days: int = 14) -> dict:
         final = list(by_slot.values())
         c = Counter(e["data"]["status"] for e in final)
         expected = len(final)
-        missed = sorted(((_local_day(e["ts"]), e["data"].get("slot"), e["data"]["status"]) for e in final
-                         if e["data"]["status"] in MISSED | {"later"}))
+        missed = sorted(((_local_day(e["ts"]), e["data"].get("slot"), e["data"]["status"], _call_id(e)) for e in final
+                         if e["data"]["status"] in MISSED | {"later"}), key=lambda m: (m[0], m[1] or "", m[2]))
         adherence[mid] = {"name": m["name"], "logged": expected, "taken": c.get("taken", 0),
                           "rate": round(100 * c.get("taken", 0) / expected) if expected else None,
                           "by_status": dict(c), "slots": sorted(m.get("times") or []),
                           "grid": {f"{d}|{sl}": e["data"]["status"] for (d, sl), e in by_slot.items()},
-                          "missed": [{"day": d, "slot": s, "status": st} for d, s, st in missed]}
+                          "missed": [{"day": d, "slot": s, "status": st, "call_id": cid} for d, s, st, cid in missed]}
 
     # symptoms per day
     sym = defaultdict(lambda: defaultdict(list))
@@ -59,7 +68,7 @@ def build(patient: dict, days: int = 14) -> dict:
                       for k in ("fatigue", "pain", "mood", "sleep")}
     symptom_notes = [{"ts": e["ts"], "day": _local_day(e["ts"]), "notes": e["data"].get("notes"),
                       "scores": {k: e["data"].get(k) for k in ("fatigue", "pain", "mood", "sleep")},
-                      "simulated": bool(e["simulated"])}
+                      "simulated": bool(e["simulated"]), "call_id": _call_id(e)}
                      for e in events if e["kind"] == "symptom" and e["data"].get("notes")]
 
     glucose = [{"ts": e["ts"], "day": _local_day(e["ts"]), "mg_dl": e["data"]["mg_dl"], "context": e["data"].get("context"),
@@ -74,11 +83,29 @@ def build(patient: dict, days: int = 14) -> dict:
              for e in events if e["kind"] == "meal"]
 
     flags = sorted([{"id": e["id"], "ts": e["ts"], "day": _local_day(e["ts"]), **e["data"], "rule_ids": e["rule_ids"],
-                     "simulated": bool(e["simulated"])} for e in events if e["kind"] == "flag"],
+                     "simulated": bool(e["simulated"]), "call_id": _call_id(e)} for e in events if e["kind"] == "flag"],
                    key=lambda f: f["ts"], reverse=True)
 
-    questions = [{"ts": e["ts"], "day": _local_day(e["ts"]), "text": e["data"]["text"]}
+    questions = [{"ts": e["ts"], "day": _local_day(e["ts"]), "text": e["data"]["text"], "call_id": _call_id(e)}
                  for e in events if e["kind"] == "note" and e["data"].get("kind") == "question_for_doctor"]
+
+    # The patient's own words, quoted as logged (never rewritten), newest first, each with the entry it came from.
+    quotes, seen = [], set()
+    for e in reversed(events):
+        d = e["data"]
+        if e["kind"] == "flag":
+            text, label = d.get("utterance"), "Safety flag"
+        elif e["kind"] == "symptom":
+            text, label = d.get("notes"), "Check-in"
+        elif e["kind"] == "note" and d.get("kind") in QUOTE_NOTES:
+            text, label = d.get("text"), QUOTE_NOTES[d["kind"]]
+        else:
+            continue
+        key = (text or "").strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            quotes.append({"ts": e["ts"], "day": _local_day(e["ts"]), "text": text.strip(), "label": label,
+                           "call_id": _call_id(e), "simulated": bool(e["simulated"])})
 
     inj = [e for e in events if e["kind"] == "injection"]
     injections = {"count": len(inj), "same_site_repeats": sum(1 for e in inj if e["data"].get("same_as_last")),
@@ -120,7 +147,7 @@ def build(patient: dict, days: int = 14) -> dict:
                     "plan_status": patient.get("plan_status"), "confirmed_by": patient.get("confirmed_by")},
         "period": {"start": start.isoformat(), "end": today.isoformat(), "days": day_list},
         "highlights": highlights, "adherence": adherence, "symptoms": symptom_series, "symptom_notes": symptom_notes[-10:],
-        "glucose": glucose, "meals": meals, "flags": flags, "questions": questions, "injections": injections,
+        "glucose": glucose, "meals": meals, "flags": flags, "questions": questions, "quotes": quotes[:12], "injections": injections,
         "calls_missed": calls_missed,
         "data_note": {"events": len(events), "simulated_events": n_sim,
                       "text": "Patient-reported data collected by RAFIK. Not a diagnosis; symptom scores describe lived experience, not disease activity."},

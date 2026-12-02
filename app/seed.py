@@ -15,7 +15,7 @@ from . import config, db, rules
 TZ = ZoneInfo(config.TIMEZONE)
 
 # Bump when the demo personas change: an older demo database is then re-seeded on start.
-SEED_VERSION = "4-derja"
+SEED_VERSION = "5-brief"
 
 CLINICIAN = {"id": "clin_demo", "name": "Dr. Hela Gharbi (fictional)", "token": "demo-clinician"}
 
@@ -79,6 +79,23 @@ def _at(day, hhmm: str, jitter_min: int = 0, rng=None) -> str:
     return dt.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
+def _seed_call(pid: str, day, at: str, kind: str, turns) -> str:
+    """A past conversation the doctor can open; seeded entries from it carry its id (data.call_id)."""
+    call = db.create_call(pid, kind, "web", {"date": day.isoformat(), "lang": "en", "kind": kind})
+    t0 = datetime.fromisoformat(_at(day, at))
+    call.update(status="ended", created_at=t0.isoformat(), started_at=t0.isoformat(),
+                ended_at=(t0 + timedelta(minutes=4)).isoformat(), state={"step": "done"},
+                transcript=[{"who": w, "text": x, "ts": (t0 + timedelta(seconds=25 * i)).isoformat()} for i, (w, x) in enumerate(turns)])
+    db.restore_call(call)
+    return call["id"]
+
+
+def _safety_call(pid: str, day, at: str, name: str, said: str, script: str, plan: dict) -> str:
+    from . import safety
+    return _seed_call(pid, day, at, "checkin", [("rafik", f"Hello {name}, it's Rafik! How are you feeling?"), ("patient", said),
+                                                 ("rafik", safety.script_text(script, "en", plan))])
+
+
 def _history_amira(pid: str, plan: dict, today):
     rng = random.Random(42)
     sites = plan["medications"][1]["injection_sites"]
@@ -111,10 +128,12 @@ def _history_amira(pid: str, plan: dict, today):
                      ts=_at(day, "10:40", 30, rng), source="seed", simulated=True)
         fasting = round(rng.gauss(145, 22))
         if back == 4:
+            said = "I feel shaky and sweaty"
+            cid = _safety_call(pid, day, "19:07", "Amira", said, "urgent_hypo", plan)
             db.add_event(pid, "glucose", {"value": 64, "unit": "mg/dL", "mg_dl": 64, "context": "before_meal", "level": "hypo_l1"},
                          rule_ids=["GLU-HYPO-L1", "GLU-UNIT-01"], ts=_at(day, "19:10"), source="seed", simulated=True)
             db.add_event(pid, "flag", {"label": "Symptoms that can mean low blood sugar", "severity": "urgent",
-                                       "utterance": "I feel shaky and sweaty", "layer": "rules", "script": "urgent_hypo"},
+                                       "utterance": said, "layer": "rules", "script": "urgent_hypo", "call_id": cid},
                          rule_ids=["SAFE-HYPO-01"], ts=_at(day, "19:08"), source="seed", simulated=True)
         db.add_event(pid, "glucose", {"value": fasting, "unit": "mg/dL", "mg_dl": fasting, "context": "fasting",
                                       "level": rules.evaluate_glucose(fasting, plan)["level"]},
@@ -163,9 +182,10 @@ def _history_karim(pid: str, plan: dict, today):
                 3: "Better week, went back to the gym lightly."}.get(back, "")
         db.add_event(pid, "symptom", {"fatigue": fat, "pain": pain, "mood": mood, "sleep": sleep, "notes": note, "extracted_by": "seed"},
                      ts=_at(day, "11:20", 30, rng), source="seed", simulated=True)
+    said = "I'm tired of the prednisone, I want to stop the steroids"
+    cid = _safety_call(pid, today - timedelta(days=9), "11:24", "Karim", said, "steroid_stop", plan)
     db.add_event(pid, "flag", {"label": "Wants to stop corticosteroids abruptly", "severity": "clinician",
-                               "utterance": "I'm tired of the prednisone, I want to stop the steroids", "layer": "rules",
-                               "script": "steroid_stop"},
+                               "utterance": said, "layer": "rules", "script": "steroid_stop", "call_id": cid},
                  rule_ids=["SAFE-STEROID-STOP-01"], ts=_at(today - timedelta(days=9), "11:25"), source="seed", simulated=True)
     db.add_event(pid, "note", {"kind": "question_for_doctor", "text": "Why do I feel more hungry since the cortisone?"},
                  ts=_at(today - timedelta(days=6), "11:30"), source="seed", simulated=True)
@@ -277,6 +297,11 @@ def _history_everyday(pid: str, plan: dict, today, doctor: str) -> None:
     meds = {m["id"]: m for m in plan["medications"]}
     now = db.now_iso()
 
+    first = db.get_patient(pid)["display_name"].split()[0]
+    convo = {back: _seed_call(pid, today - timedelta(days=back), at, kind,
+                              [(w, x.format(name=first, doctor=doctor.replace("Dr. ", ""))) for w, x in turns])
+             for back, kind, at, turns in CONVOS}
+
     def add(kind, data, ts):  # today is filled only up to now, so the daily bilan has today's entries
         if ts <= now:
             db.add_event(pid, kind, data, ts=ts, source="seed")
@@ -297,8 +322,10 @@ def _history_everyday(pid: str, plan: dict, today, doctor: str) -> None:
         note = {11: "Rainy day, knee very stiff, stayed home.", 6: "Woke up three times because of the knee.",
                 3: "Quiet day, daughter didn't call, felt alone.", 1: "Daughter and grandchildren visited, walked to the mosque.",
                 0: "Slept a bit better, knee okay this morning."}.get(back, "")
-        add("symptom", {"fatigue": fat, "pain": pain, "mood": mood, "sleep": sleep, "notes": note, "extracted_by": "seed"},
-            _at(day, "10:45", 30, rng))
+        sym = {"fatigue": fat, "pain": pain, "mood": mood, "sleep": sleep, "notes": note, "extracted_by": "seed"}
+        if note and back in convo:
+            sym["call_id"] = convo[back]
+        add("symptom", sym, _at(day, "10:45", 30, rng))
     db.add_event(pid, "note", {"kind": "question_for_doctor", "text": "Can I take something to sleep better, or is it the knee pain waking me?"},
                  ts=_at(today - timedelta(days=6), "10:50"), source="seed")
     db.add_event(pid, "note", {"kind": "question_for_doctor", "text": "Is it normal that I forget my evening pills? Can my daughter help?"},
@@ -308,16 +335,6 @@ def _history_everyday(pid: str, plan: dict, today, doctor: str) -> None:
                              ("Walks to the mosque when the knee allows", "routine", "I walked to the mosque")):
         db.add_event(pid, "memory", {"text": text, "category": cat, "quote": quote, "confidence": 0.9, "status": "confirmed"},
                      ts=_at(today - timedelta(days=1), "17:20"), source="seed")
-    first = db.get_patient(pid)["display_name"].split()[0]
-    for back, kind, at, turns in CONVOS:
-        day = today - timedelta(days=back)
-        call = db.create_call(pid, kind, "web", {"date": day.isoformat(), "lang": "en", "kind": kind})
-        t0 = datetime.fromisoformat(_at(day, at))
-        call.update(status="ended", created_at=t0.isoformat(), started_at=t0.isoformat(),
-                    ended_at=(t0 + timedelta(minutes=4)).isoformat(), state={"step": "done"},
-                    transcript=[{"who": w, "text": x.format(name=first, doctor=doctor.replace("Dr. ", "")),
-                                 "ts": (t0 + timedelta(seconds=25 * i)).isoformat()} for i, (w, x) in enumerate(turns)])
-        db.restore_call(call)
 
 
 def seed_accounts() -> None:

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rafik, safety rules</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png"><link rel="stylesheet" href="/static/app.css">
+<style>
+  .sum { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .sum .v { font-size: 30px; font-weight: 700; }
+  .rule .row { gap: 10px; flex-wrap: wrap; align-items: center; }
+  .script { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; margin-top: 8px; font-size: 14px; }
+  .script [lang="ar"] { direction: rtl; text-align: right; display: block; margin-top: 6px; }
+  .pass { color: var(--good-ink); font-weight: 700; white-space: nowrap; } .fail { color: var(--critical-ink); font-weight: 700; white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  @media (max-width: 700px) { main { padding-left: 16px; padding-right: 16px; } header.top { padding: 10px 16px; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img class="face" src="/static/icons/icon-192.png" alt="">RAFIK</a>
+  <span class="muted">Safety rules and live tests</span><span class="spacer"></span>
+</header>
+<main id="main"><p class="muted">Running the safety tests…</p></main>
+<script src="/static/common.js"></script>
+<script>
+const GROUP_HELP = {
+  "escalates": "Alarming phrases (English, French, Derja) must switch Rafik to a fixed script and flag the care team.",
+  "stays calm": "Ordinary talk must not trigger a false alarm.",
+  "most severe wins": "When two rules fire, the most serious script plays.",
+  "never diagnoses or advises": "Any AI-written sentence with a diagnosis, a dose change or reassurance is replaced by a fixed line before it is spoken.",
+  "scripts never reassure": "Fixed scripts never say \"don't worry\", and the emergency ones always give SAMU 190.",
+};
+const LANG = { en: "English", fr: "French", derja: "Derja (Latin)", derja_ar: "Derja (Arabic)" };
+(async () => {
+  const main = $("#main");
+  let R;
+  try { R = await api("/api/safety/report"); }
+  catch (e) { main.innerHTML = ""; main.append(h("div", { class: "card", role: "alert" }, h("h2", {}, "Couldn't run the tests"), h("p", {}, e.message + ". Reload the page to try again."))); return; }
+  main.innerHTML = "";
+  const allOk = R.passed === R.total;
+  main.append(h("div", { class: "card" },
+    h("div", { class: "sum" },
+      h("div", {}, h("div", { class: "v " + (allOk ? "pass" : "fail") }, `${allOk ? "✓" : "✗"} ${R.passed} / ${R.total}`), h("div", { class: "small muted" }, "safety tests passed, run just now on this server")),
+      h("span", { class: "spacer", style: "flex:1" }),
+      h("span", { class: "badge" }, "Rules " + R.version)),
+    h("p", { style: "margin:12px 0 0" }, "Every patient sentence is checked against these rules before any AI reply. When one fires, Rafik reads a fixed script, never improvised, and flags the care team. Rafik does not diagnose, give doses or reassure."),
+    h("p", { class: "small muted", style: "margin:6px 0 0" }, "The tests below are the same cases as the project's automated test suite (app/rules/safety_cases.yaml), run here with the phrase rules only. Sources are quoted from the rule file. No rule has had clinical review yet: see the status column of docs/MEDICAL_VERIFICATION.md.")));
+
+  main.append(h("h2", {}, `Red-flag rules (${R.categories.length})`));
+  for (const c of R.categories) {
+    const n = Object.values(c.phrases).reduce((a, b) => a + b, 0);
+    main.append(h("div", { class: "card rule" },
+      h("div", { class: "row" }, severityTag(c.severity), h("b", {}, c.label), h("code", { class: "small" }, c.id)),
+      h("p", { class: "small", style: "margin:8px 0 4px" }, h("b", {}, "Source: "), c.source_text),
+      h("p", { class: "small muted", style: "margin:0" }, `${n} trigger phrases: ` + Object.entries(c.phrases).map(([l, k]) => `${LANG[l] || l} ${k}`).join(" · ")),
+      h("details", { class: "small", style: "margin-top:6px" }, h("summary", {}, "Example phrases"),
+        h("ul", {}, ...Object.entries(c.examples).map(([l, ex]) => h("li", {}, h("span", { class: "muted" }, (LANG[l] || l) + ": "), h("span", { lang: l === "derja_ar" ? "ar" : null, dir: l === "derja_ar" ? "rtl" : null }, ex.join(" · ")))))),
+      h("div", { class: "script" }, h("div", { class: "small muted" }, `Fixed "${c.script}" script Rafik reads:`),
+        h("div", {}, c.script_text.en), c.script_text.ar ? h("span", { lang: "ar", dir: "rtl" }, c.script_text.ar) : null,
+        c.script_text.ar ? h("div", { class: "small muted", style: "margin-top:4px" }, "Derja wording still needs native-speaker and clinical review.") : null)));
+  }
+
+  main.append(h("h2", {}, "Test cases"));
+  const groups = [...new Set(R.results.map(r => r.group))];
+  for (const g of groups) {
+    const rows = R.results.filter(r => r.group === g), ok = rows.filter(r => r.pass).length;
+    main.append(h("div", { class: "card" },
+      h("h2", {}, `${g[0].toUpperCase() + g.slice(1)} `, h("span", { class: ok === rows.length ? "pass" : "fail" }, `${ok}/${rows.length}`)),
+      h("p", { class: "small muted", style: "margin-top:0" }, GROUP_HELP[g] || ""),
+      h("div", { class: "tablewrap" }, h("table", {},
+        h("tr", {}, h("th", {}, "Input"), h("th", {}, "Expected"), h("th", {}, "Result"), h("th", {}, "")),
+        ...rows.map(r => h("tr", {}, h("td", {}, r.input), h("td", {}, r.expected), h("td", {}, r.got),
+          h("td", {}, h("span", { class: r.pass ? "pass" : "fail" }, r.pass ? "✓ pass" : "✗ fail"))))))));
+  }
+
+  main.append(h("details", { class: "card" }, h("summary", {}, `Other traceable rules (${R.other_rules.length}): glucose, meals, injections, taper, labs, plan`),
+    h("div", { class: "tablewrap" }, h("table", { style: "margin-top:10px" }, h("tr", {}, h("th", {}, "ID"), h("th", {}, "Rule"), h("th", {}, "Source")),
+      ...R.other_rules.map(r => h("tr", {}, h("td", {}, h("code", {}, r.id)), h("td", {}, r.rule), h("td", { class: "small" }, r.source_text)))))));
+})();
+</script>
+</body>
+</html>

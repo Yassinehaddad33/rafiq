@@ -1,6 +1,6 @@
 // Shared dashboard. Doctor: linked patients, timeline and daily bilan, plan entry and confirmation,
 // conversations, access log. Patient: the same timeline, bilan and conversations about themself, read-only.
-let ME = null, PATIENTS = [], CUR = null, TAB = "summary", DAYS = 1;
+let ME = null, PATIENTS = [], CUR = null, TAB = "summary", DAYS = 1, FOCUS_CALL = null;
 const COND = { t2d: "Type 2 diabetes", steroid_taper: "Corticosteroid taper", general: "Everyday care" };
 const condText = p => (p.plan?.problems?.length ? p.plan.problems : (p.plan?.conditions || p.conditions || []).map(c => COND[c] || c)).join(", ");
 statusBadges($("#badges"));
@@ -50,8 +50,8 @@ for (const b of $$(".tabs button")) b.onclick = () => show(b.dataset.tab);
 function show(tab) {
   TAB = tab;
   for (const b of $$(".tabs button")) b.classList.toggle("active", b.dataset.tab === tab);
-  for (const t of ["summary", "plan", "calls", "audit"]) $("#tab-" + t).classList.toggle("hidden", t !== tab);
-  ({ summary: renderSummary, plan: renderPlan, calls: renderCalls, audit: renderAudit })[tab]();
+  for (const t of ["summary", "brief", "plan", "calls", "audit"]) $("#tab-" + t).classList.toggle("hidden", t !== tab);
+  ({ summary: renderSummary, brief: renderBrief, plan: renderPlan, calls: renderCalls, audit: renderAudit })[tab]();
 }
 $("#reset").onclick = async () => { await api("/api/demo/reset", { method: "POST" }); await loadPatients(); select(CUR.id); };
 
@@ -120,6 +120,56 @@ async function renderSummary() {
   if (S.injections.count) el.append(h("div", { class: "card" }, h("h2", {}, "Insulin injection sites"),
     h("p", {}, Object.entries(S.injections.sites).map(([k, v]) => `${k}: ${v}`).join(" · ")),
     S.injections.repeats.length ? h("p", { class: "small" }, "Same site twice in a row on: " + S.injections.repeats.map(r => `${fmtDay(r.day)} (${r.site})`).join(", "), " ", ruleChips(["INJ-ROT-01"])) : null));
+}
+
+// ---------------- visit brief ----------------
+// One printable page for the next appointment. Every line is a logged entry (fixed wording, no AI) and links to
+// the conversation it came from, so the doctor can check it in one click.
+const BRIEF_DAYS = 30;
+const MISS_LABEL = { not_taken: "not taken", no_answer: "reminder not answered", unconfirmed: "not confirmed", unclear: "answer unclear", unknown_stage: "no prescribed stage" };
+function srcLink(cid) {
+  return cid ? h("button", { class: "chip", type: "button", title: "Open the conversation this comes from", onclick: () => { FOCUS_CALL = cid; show("calls"); } }, "↗ conversation")
+    : null;   // entered in the app or seeded: nothing to open
+}
+async function renderBrief() {
+  const el = $("#tab-brief"); el.innerHTML = "<p class='muted'>Loading…</p>";
+  const S = await api(`/api/patients/${CUR.id}/summary?days=${BRIEF_DAYS}`);
+  el.innerHTML = "";
+  const appt = (CUR.plan?.appointments || []).filter(a => a.date >= S.period.end).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const flags = S.flags.slice(0, 8);
+  const missed = Object.values(S.adherence).map(a => ({ ...a, miss: a.missed.filter(m => m.status !== "later") })).filter(a => a.miss.length);
+  const card = (title, ...kids) => h("div", { class: "card" }, h("h2", {}, title), ...kids);
+  el.append(
+    h("div", { class: "card" },
+      h("div", { class: "row" },
+        h("div", { style: "flex:1" }, h("h2", { style: "margin:0" }, `Visit brief: ${S.patient.name}${S.patient.age ? ", " + S.patient.age : ""}`),
+          h("div", { class: "muted small" }, `${fmtDay(S.period.start)} to ${fmtDay(S.period.end)} (${BRIEF_DAYS} days) · ${condText(CUR) || "no plan yet"} · plan ${S.patient.plan_status}${S.patient.confirmed_by ? " by " + S.patient.confirmed_by : ""}`),
+          appt ? h("div", { class: "small", style: "margin-top:4px" }, `Next appointment: ${fmtDay(appt.date)} ${appt.time || ""} · ${appt.what || ""} ${appt.with ? "with " + appt.with : ""}`) : null),
+        S.data_note.simulated_events ? h("span", { class: "badge sim" }, `${S.data_note.simulated_events} of ${S.data_note.events} entries simulated`) : null,
+        h("button", { class: "noprint", onclick: () => print() }, "🖨 Print / save as PDF")),
+      h("p", { class: "small muted", style: "margin:8px 0 0" }, "Built from the logged entries with fixed rules; no AI writes this page. Patient-reported, not a diagnosis. Each line links to the conversation it came from.")),
+    card("Flagged changes",
+      S.highlights.length ? h("ul", { style: "margin:0 0 8px;padding-left:20px" }, ...S.highlights.map(x => h("li", {}, x))) : h("p", { class: "muted" }, "Nothing notable in this period."),
+      ...flags.map(f => h("div", { class: "flag " + (f.severity === "clinician" ? "clinician" : "") },
+        h("div", { class: "row" }, severityTag(f.severity), h("b", {}, f.label), h("span", { class: "muted small" }, fmtTime(f.ts)), f.simulated ? h("span", { class: "badge sim" }, "simulated") : null),
+        f.utterance ? h("div", { class: "small", style: "margin-top:4px" }, `Patient said: "${f.utterance}"`) : null,
+        h("div", { class: "small muted" }, ruleChips(f.rule_ids), srcLink(f.call_id)))),
+      S.flags.length > flags.length ? h("p", { class: "small muted" }, `${S.flags.length - flags.length} older flag(s) in the Bilan tab.`) : null),
+    card("Missed doses",
+      missed.length ? h("div", {}, ...missed.map(a => h("div", { style: "margin-bottom:8px" },
+        h("b", {}, `${a.name}: ${a.miss.length} of ${a.logged} logged doses missed or unconfirmed`),
+        h("ul", { class: "small", style: "margin:4px 0 0;padding-left:20px" }, ...a.miss.slice(-10).reverse().map(m => h("li", {}, `${fmtDay(m.day)}${m.slot ? " " + m.slot : ""}: ${MISS_LABEL[m.status] || m.status} `, srcLink(m.call_id)))),
+        a.miss.length > 10 ? h("div", { class: "small muted" }, `and ${a.miss.length - 10} earlier`) : null)))
+        : h("p", { class: "muted" }, "No missed doses logged.")),
+    h("div", { class: "grid2" },
+      card("In the patient's own words",
+        S.quotes.length ? h("ul", { style: "padding-left:20px;margin:0" }, ...S.quotes.map(q => h("li", { style: "margin:4px 0" }, `"${q.text}" `,
+          h("span", { class: "muted small" }, `${q.label}, ${fmtDay(q.day)} `), q.simulated ? h("span", { class: "badge sim" }, "simulated") : null, srcLink(q.call_id))))
+          : h("p", { class: "muted" }, "Nothing recorded yet."),
+        h("p", { class: "small muted" }, "Quoted as logged, never rewritten.")),
+      card("Questions the patient wants to ask you",
+        S.questions.length ? h("ul", { style: "padding-left:20px;margin:0" }, ...S.questions.map(q => h("li", { style: "margin:4px 0" }, `"${q.text}" `, h("span", { class: "muted small" }, fmtDay(q.day) + " "), srcLink(q.call_id))))
+          : h("p", { class: "muted" }, "None."))));
 }
 
 // ---------------- plan ----------------
@@ -217,12 +267,16 @@ async function renderCalls() {
   const el = $("#tab-calls"); el.innerHTML = "";
   const calls = await api(`/api/patients/${CUR.id}/calls`);
   if (!calls.length) { el.append(h("div", { class: "card" }, h("p", { class: "muted" }, ME.role === "patient" ? "No conversations yet. Talk to Rafik from the home screen." : "No conversations yet. Start one from the Prescribed plan tab or the patient's app."))); return; }
+  const focus = FOCUS_CALL; FOCUS_CALL = null;
+  if (focus && !calls.some(c => c.id === focus)) { try { calls.unshift(await api(`/api/calls/${focus}`)); } catch (e) { /* gone */ } }
   for (const c of calls) {
     const esc = c.state?.escalated;
-    el.append(h("details", { class: "card" },
+    el.append(h("details", { class: "card", id: "call-" + c.id, open: c.id === focus ? "" : null },
       h("summary", { style: "cursor:pointer" }, h("b", {}, { pill: "Medicine reminder", checkin: "Check-in", lunch: "Lunchtime" }[c.kind]), ` · ${fmtTime(c.created_at)} · ${c.status}${c.transcript?.length ? ` · ${c.transcript.length} messages` : ""}`, esc ? h("span", { style: "margin-left:8px" }, ruleChips([esc])) : null),
       h("div", { class: "transcript small", style: "margin-top:8px" }, ...(c.transcript || []).map(t => h("div", { class: t.who === "rafik" ? "r" : "" }, h("b", {}, t.who === "rafik" ? "Rafik: " : CUR.display_name + ": "), t.text)))));
   }
+  const target = focus && document.getElementById("call-" + focus);
+  if (target) { target.scrollIntoView({ block: "start" }); target.querySelector("summary").focus(); }
 }
 
 // ---------------- audit ----------------

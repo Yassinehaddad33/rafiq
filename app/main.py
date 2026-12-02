@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import accounts, boards, config, conversation, db, labs, llm, meal, memory, rules, scheduler, seed, summary, telephony, voice
+from . import accounts, boards, config, conversation, db, labs, llm, meal, memory, rules, safety, scheduler, seed, summary, telephony, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
@@ -255,6 +255,17 @@ def remove_link(other_id: str, who: dict = Depends(actor)):
 @app.get("/api/rules")
 def rule_list():
     return {"version": rules.rules()["version"], "rules": rules.rule_index(), "sources": rules.rules()["sources"]}
+
+
+@app.get("/safety")
+def safety_page():
+    """Public verification page: every escalation rule, its source, and the safety tests run live."""
+    return FileResponse(config.STATIC_DIR / "safety.html")
+
+
+@app.get("/api/safety/report")
+def safety_report():
+    return safety.report()
 
 
 @app.get("/api/foods")

@@ -2,6 +2,8 @@
 
 Status of every medical rule RAFIK applies. "Reviewed by" stays empty until a real clinician, pharmacist or medical student reviews it; the spec asks that domain feedback be genuine, so nothing here is pre-filled.
 
+The red-flag rules, their sources and the safety test cases (`app/rules/safety_cases.yaml`, shared with `tests/test_safety.py`) are also shown and run live on the public `/safety` page.
+
 | Rule ID | What RAFIK does | Source | Status | Checked how | Reviewed by | Correction made |
 |---|---|---|---|---|---|---|
 | PLAN-CONFIRM-01 | Patient-entered plans are labelled unconfirmed until a clinician confirms | Project | Assumption | Test `test_patient_entered_plan_is_unconfirmed...` | | |

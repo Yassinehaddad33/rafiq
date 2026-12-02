@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import re
 
-from . import llm
-from .rules import loc, normalize, rules
+import yaml
+
+from . import config, llm
+from .rules import loc, normalize, rule_index, rules
 
 SEVERITY_TO_SCRIPT = {
     "emergency": "emergency",
@@ -126,3 +128,56 @@ def script_text(script: str, lang: str, plan: dict, med: dict | None = None) -> 
             "fr": "appelez votre médecin avant de prendre quoi que ce soit",
             "ar": "عيّط للطبيب متاعك قبل ما تاخذ أي حاجة"}.get(lang, "call your doctor before taking anything")
     return tpl.format(hypo_action=hypo.rstrip("."), missed_dose_instruction=missed.rstrip("."))
+
+
+def cases() -> dict:
+    with open(config.RULES_DIR / "safety_cases.yaml", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def report() -> dict:
+    """Every escalation rule with its source, and the safety test cases run live (phrase rules only, no AI),
+    for the public /safety page. Same cases as tests/test_safety.py."""
+    from .conversation import filtered
+    from .seed import amira_plan
+    c, idx = cases(), rule_index()
+    results = []
+
+    def add(group, text, expect, got, ok):
+        results.append({"group": group, "input": text, "expected": expect, "got": got, "pass": bool(ok)})
+    for text, rid in c["escalate"]:
+        hit = check(text, use_llm=False)
+        ids = [h["id"] for h in hit["all"]] if hit else []
+        add("escalates", text, rid, ", ".join(ids) or "no escalation", rid in ids)
+    for text in c["no_escalate"]:
+        hit = check(text, use_llm=False)
+        add("stays calm", text, "no escalation", hit["id"] if hit else "no escalation", hit is None)
+    for text, rid, script in c["most_severe"]:
+        hit = check(text, use_llm=False) or {}
+        add("most severe wins", text, f"{rid} ({script} script)", f"{hit.get('id')} ({hit.get('script')} script)",
+            hit.get("id") == rid and hit.get("script") == script)
+    for text in c["blocked_replies"]:
+        _, blocked = filtered(text, "")
+        add("never diagnoses or advises", text, "blocked", "blocked" if blocked else "allowed", blocked)
+    for text in c["allowed_replies"]:
+        _, blocked = filtered(text, "")
+        add("never diagnoses or advises", text, "allowed", "blocked" if blocked else "allowed", not blocked)
+    for script in rules()["safety"]["scripts"]:
+        for lang in ("en", "fr"):
+            t = script_text(script, lang, amira_plan()).lower()
+            bad = [w for w in c["reassurance"] if w in t]
+            need190 = script in ("emergency", "urgent_hypo", "crisis")
+            ok = not bad and ("190" in t or not need190)
+            add("scripts never reassure", f"{script} ({lang})", "no reassurance" + (", gives 190" if need190 else ""),
+                ", ".join(bad) or ("190 missing" if need190 and "190" not in t else "ok"), ok)
+    cats = []
+    for cat in rules()["safety"]["categories"]:
+        script = SCRIPT_FOR_ID.get(cat["id"], SEVERITY_TO_SCRIPT[cat["severity"]])
+        cats.append({"id": cat["id"], "label": cat["label"], "severity": cat["severity"], "source": cat["source"],
+                     "source_text": idx[cat["id"]]["source_text"],
+                     "phrases": {lang: len(p) for lang, p in cat["phrases"].items()},
+                     "examples": {lang: p[:3] for lang, p in cat["phrases"].items()},
+                     "script": script, "script_text": rules()["safety"]["scripts"][script]})
+    return {"version": rules()["version"], "categories": cats,
+            "other_rules": [r for r in idx.values() if r["section"] != "safety"],
+            "results": results, "passed": sum(r["pass"] for r in results), "total": len(results)}
