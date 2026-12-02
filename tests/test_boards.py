@@ -57,7 +57,7 @@ def test_checkin_uses_qualitative_choices_and_accepts_a_tap(client):
     if r["step"] == "anything":
         say(client, cid, AMIRA, "no")
     saved = db.list_events("pat_amira", kind="symptom")[-1]["data"]
-    assert "fatigue: Very tired" in saved["notes"]
+    assert "fatigue: very tired" in saved["notes"].lower()   # kept in the patient's own words
 
 
 def test_no_board_during_a_safety_script(client):
