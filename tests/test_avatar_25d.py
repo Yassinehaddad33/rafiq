@@ -105,7 +105,7 @@ def test_calm_during_safety_messages_and_reduced_motion():
 
 def test_call_flow_drives_the_companion():
     pj = _read("patient.js")
-    for needle in ('AV("show", view)', 'AV("play", "greet")', 'AV("play", "goodbye")', "avatarState()", "voice: persona()", 'AV("setUser", ME.id)'):
+    for needle in ('AV("show", view)', 'AV("play", "greet")', 'AV("play", "goodbye")', "avatarState()", "companion: persona()", 'AV("setUser", ME.id)'):
         assert needle in pj, needle
     assert "const AV = (method, ...args) => { const A = window.RafikAvatar; return A && typeof A[method]" in pj
 

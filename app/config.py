@@ -50,20 +50,31 @@ SCHEDULER_ENABLED = os.environ.get("RAFIK_SCHEDULER", "0" if ON_VERCEL else "1")
 CRON_SECRET = os.environ.get("RAFIK_CRON_SECRET", "")
 SCHEDULER_TICK_SECONDS = int(os.environ.get("RAFIK_TICK", "20"))
 
-# ElevenLabs voice for Rafik. Empty key = the browser's (or Twilio's) built-in voice.
+# ElevenLabs voices. Empty key = the browser's (or Twilio's) built-in voice.
 ELEVENLABS_API_KEY = os.environ.get("ELEVENLABS_API_KEY", "").strip()
-# Default: "Brian", a premade deep, calm and comforting male voice.
-ELEVENLABS_VOICE_ID = os.environ.get("ELEVENLABS_VOICE_ID", "nPczCjzI2devNBz1zQrb")
-# Optional: another ElevenLabs voice for Derja (pick one with scripts/voice_audition.py --derja). Empty = same voice.
-ELEVENLABS_VOICE_ID_AR = os.environ.get("ELEVENLABS_VOICE_ID_AR", "").strip() or ELEVENLABS_VOICE_ID
-# The female companion's voice (the person picks the character in "My Rafik"). Default: "Matilda", a premade
-# warm female voice. If it fails, the app falls back to the default voice above.
-ELEVENLABS_VOICE_ID_FEMALE = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE", "XrExE9yKIg1WjnnlVkGX").strip()
-ELEVENLABS_VOICE_ID_FEMALE_AR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_AR", "").strip() or ELEVENLABS_VOICE_ID_FEMALE
-# Optional: native French voices. Brian and Matilda are English voices and keep an English accent in French.
-# Pick ones with scripts/voice_audition.py --french <voice ids>. Empty = the voices above.
-ELEVENLABS_VOICE_ID_FR = os.environ.get("ELEVENLABS_VOICE_ID_FR", "").strip()
-ELEVENLABS_VOICE_ID_FEMALE_FR = os.environ.get("ELEVENLABS_VOICE_ID_FEMALE_FR", "").strip()
+
+
+def _env(*names: str) -> str:
+    """The first of these variables that is set (the new name first, then the older one it replaces)."""
+    return next((v for v in (os.environ.get(n, "").strip() for n in names) if v), "")
+
+
+# One voice per language, the same whether Rafik or Rafika is speaking (choose them with
+# scripts/voice_audition_v4.py). The older per-character names are read as a fallback.
+# No Derja or French voice set = no ElevenLabs voice in that language (the browser's or Twilio's own
+# voice speaks), never an English voice with an English accent. English defaults to the premade
+# "Brian", the voice the app already used.
+ELEVENLABS_VOICES = {
+    "ar": _env("ELEVENLABS_VOICE_DERJA", "ELEVENLABS_VOICE_ID_AR", "ELEVENLABS_VOICE_ID_FEMALE_AR"),
+    "en": _env("ELEVENLABS_VOICE_EN", "ELEVENLABS_VOICE_ID", "ELEVENLABS_VOICE_ID_FEMALE") or "nPczCjzI2devNBz1zQrb",
+    "fr": _env("ELEVENLABS_VOICE_FR", "ELEVENLABS_VOICE_ID_FR", "ELEVENLABS_VOICE_ID_FEMALE_FR"),
+}
+# The app's voice: Eleven v4 Turbo, streamed through the Text to Dialogue WebSocket (browser only).
+ELEVENLABS_MODEL_ID = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or "eleven_v4_turbo"
+# 0 = don't stream; the app then uses the per-sentence HTTP voice below (a quick way back if v4 sounds wrong).
+ELEVENLABS_STREAMING = os.environ.get("ELEVENLABS_STREAMING", "1").strip().lower() not in ("0", "false", "no")
+# The HTTP text-to-speech model: phone calls (Twilio plays a file) and the fallback when streaming fails.
+# v4 is not available on that endpoint.
 ELEVENLABS_MODEL = os.environ.get("ELEVENLABS_MODEL", "eleven_multilingual_v2")
 # How text-to-speech should spell Rafik's name so it is said "ra-FEEK" (stress on the
 # second syllable) and not "RAA-fik". Only the spoken audio changes, never the text shown.

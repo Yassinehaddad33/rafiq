@@ -59,11 +59,35 @@ Abbreviations live in `app/rules/pronunciation.yaml` (`en:` and `fr:` tables): a
 | style | 0.0 | 0.1 | A touch of warmth; higher adds latency and can sound theatrical |
 | speed | 0.9 | 0.92 | Still slower than normal speech for older ears, without dragging |
 
-These follow ElevenLabs' guidance and have not been checked by ear yet. Derja settings are unchanged: they need a native listener. The model stays `eleven_multilingual_v2`
-(the most natural for French and Arabic; the faster Flash/Turbo models trade quality for latency).
+These follow ElevenLabs' guidance and have not been checked by ear yet. Derja settings are unchanged: they need a native listener.
+They apply to the HTTP voice (`ELEVENLABS_MODEL`, default `eleven_multilingual_v2`), which is now used for phone calls and as the
+fallback. The streaming voice (section 8) only accepts `stability` and `similarity`, taken from the same table; `style` and
+`speed` are not available there, so the 0.92 speed for older ears does not apply to it.
 
-French voice: Brian and Matilda are English voices and keep an English accent in French.
-`ELEVENLABS_VOICE_ID_FR` / `ELEVENLABS_VOICE_ID_FEMALE_FR` select native French voices (empty = unchanged).
+## 4b. Voices: one per language, shared by Rafik and Rafika (`app/config.py`, `voice.voice_for(lang)`)
+
+The voice follows the language only. Rafik and Rafika have their own personality, wording and avatar, but in
+one language they speak with the same voice.
+
+| Variable | Language | Older names still read when it is empty | Unset |
+|---|---|---|---|
+| `ELEVENLABS_VOICE_DERJA` | Tunisian Derja (`ar`) | `ELEVENLABS_VOICE_ID_AR`, `ELEVENLABS_VOICE_ID_FEMALE_AR` | no ElevenLabs voice: the browser's (or Twilio's) own voice |
+| `ELEVENLABS_VOICE_FR` | French | `ELEVENLABS_VOICE_ID_FR`, `ELEVENLABS_VOICE_ID_FEMALE_FR` | same |
+| `ELEVENLABS_VOICE_EN` | English | `ELEVENLABS_VOICE_ID`, `ELEVENLABS_VOICE_ID_FEMALE` | premade "Brian" |
+
+A missing Derja or French voice is never replaced by the English one: an English voice speaks French and Derja
+with an English accent. `/api/tts` and `/api/tts/stream` answer 422 for that language, no ElevenLabs request is
+made, and the browser voice says the answer; the other languages keep ElevenLabs. `/api/status` →
+`voice_languages` shows which languages have a voice. The older `ELEVENLABS_VOICE_ID` used to be every
+language's voice; it is now read for English only.
+
+**Choosing the three voices.** `.venv/bin/python scripts/voice_audition_v4.py` (or `... ar`, `... fr <voice_id>`)
+makes every candidate of a language say the same everyday lines through the app's own v4 Turbo path, and writes
+`data/voices/audition/index.html` with a player per voice. Candidates were picked from ElevenLabs metadata
+(Tunisian accent for Derja, native French accent, conversational style). Metadata can't judge naturalness, so
+the choice is made by ear. Voice Library voices work by ID without being added to the account. Their first use
+takes 7–10 s to start (a one-off warm-up; under 1 s afterwards). Add the chosen voices to "My Voices" so the
+owner can't withdraw them from under the app.
 
 Listen before deciding (needs `ELEVENLABS_API_KEY`, writes `data/voices/`):
 
@@ -111,11 +135,66 @@ A "No" tapped (or said) in answer to Rafik's own question no longer ends the cal
 | Chrome's own voice stops long utterances after about 15 s | Parts are at most 180 characters |
 
 Each part carries `previous_text`/`next_text` so ElevenLabs keeps one intonation across parts (request stitching);
-if a plan refuses those fields, the request is retried without them. There is no WebSocket or streaming endpoint
-in this app; streaming (`/stream/with-timestamps`) would cut the first-word delay further but needs a streaming
-player in the browser.
+if a plan refuses those fields, the request is retried without them. This per-part HTTP path is now the fallback
+for the streaming voice below.
+
+## 8. Streaming voice: Eleven v4 Turbo over the Text to Dialogue WebSocket
+
+```
+patient.js speak() ─► POST /api/tts/stream {texts, lang}               (signed-in user only)
+                        └─ voice.stream_session: the language's voice, speech-ready text,
+                           language_code, single-use token (POST /v1/single-use-token/ttd_websocket)
+                   ◄─ {url: wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input?...single_use_token=…,
+                       voice_id, voice_settings, texts}
+patient.js ─► WebSocket (browser → ElevenLabs directly)
+              {"voices":[id], "voice_settings":…}, one {"inputs":[{text, voice_id}]} per part, {"flush":true}, {"close_socket":true}
+           ◄─ {"audio": base64 MP3, "alignment": per-chunk timings} … {"is_final_audio_for_turn":true} {"is_final":true}
+              MP3 appended to the existing <audio> player through MediaSource; playback starts at 0.25 s buffered
+```
+
+- **Key safety.** The API key never leaves the server. The browser gets a single-use token (valid 15 minutes,
+  consumed on connect; a reused token is refused). The token type is `ttd_websocket`: the API refuses
+  `tts_websocket` tokens on this endpoint. That was checked against the live API in December 2026; the token
+  docs did not list it then. Vercel can't host a WebSocket proxy, so the browser connects directly.
+- **One voice per connection** (v4 Turbo). Each answer opens its own connection with its language's voice,
+  resolved on the server before the token is made, so switching language never mixes voices in one session.
+- **Language.** `language_code` is pinned to the patient's language only when the answer is in one script. A Derja
+  answer containing French or English words in Latin letters (`rendez-vous`, `ça va`) is left to auto-detection,
+  because forcing `ar` reads the French as Arabic. The same applies to French or English answers containing Arabic.
+- **Interruptions.** `stopSpeech()` (hang-up, a new answer, a tap) bumps the turn counter, pauses the player and
+  closes the socket; chunks that still arrive for the old turn are dropped.
+- **Timeouts.** The whole answer is sent at once, followed by `close_socket`, so the 20 s inactivity timeout and
+  `keep_alive` don't come into play. No sound within 12 s, an error message, or a socket closed early before any
+  sound: the per-part HTTP voice says the answer. Lost mid-answer: what arrived plays to its end, then the per-part
+  voice says the parts that never arrived. Each new answer opens a new connection, which is how it reconnects.
+- **Lip-sync.** Alignment timings arrive per chunk, starting at 0. They are shifted to the chunk's place in the
+  stream and fed to `voice-sync.js` as before.
+- **Where it runs.** Browsers with MP3 MediaSource: Chrome/Edge on desktop and Android, Firefox, desktop Safari.
+  iPhone Safari has no `MediaSource` and keeps the per-part HTTP voice. Twilio phone calls keep the HTTP voice,
+  because Twilio plays a finished file.
+- **Switch off** with `ELEVENLABS_STREAMING=0` (the per-part HTTP voice comes back). `/api/status` shows `voice_streaming`.
+- **Cost.** It uses the same daily character cap (`RAFIK_TTS_DAILY_CHARS`). Each open connection holds one of the
+  plan's concurrent "dialogue sessions"; when they are all in use, new connections are refused and the fallback speaks.
+
+### Testing the three languages
+
+1. Server side: `.venv/bin/python scripts/voice_audition_v4.py` (see 4b). The configured voice is always the
+   first sample of its language.
+2. In the browser (the real player, on a desktop and on an Android phone): sign in as a patient, open
+   **My Rafik**, tap **Hear Rafik say hello**, then choose Rafika and tap again: the voice must be the same.
+   Switch the app language (Derja, English, French) and repeat: the voice changes with the language. Then start
+   a call, and while the companion is talking, hang up or tap to interrupt: the sound must stop at once and
+   nothing from the old answer may play afterwards.
+3. Check `/api/status` → `voice_streaming` reads `eleven_v4_turbo … (working)` and `voice_languages` shows the
+   three languages as `set`. In DevTools → Network → WS you should see `text-to-dialogue/stream-input` with a
+   `single_use_token`, and never `xi_api_key`.
 
 ## Not done yet
+
+- Nobody has chosen the three voices by ear yet (`scripts/voice_audition_v4.py`). Derja on v4 Turbo needs a native Tunisian listener: listen for
+  MSA or Gulf pronunciation and for how the French words sound inside Derja sentences.
+- The streaming player has been checked in Node with fake browser objects (`tests/js/voice-stream.test.mjs`),
+  but not yet in a real Chrome or on an Android phone.
 
 - Nobody has listened to the new settings, the normalized French or the part-by-part playback yet; do that
   with a key before deploying.

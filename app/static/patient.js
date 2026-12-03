@@ -472,7 +472,7 @@ async function fetchVoice(text, before, after) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
     try {
       const r = await fetch("/api/tts", { method: "POST", signal: ctl.signal, headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, lang: LANG, timing: true, voice: persona(), previous_text: before || "", next_text: after || "" }) });
+        body: JSON.stringify({ text, lang: LANG, timing: true, previous_text: before || "", next_text: after || "" }) });
       if (r.ok) {
         // audio plus when each character is spoken, so the face can mouth the sounds
         const j = await r.json(), bin = atob(j.audio), bytes = new Uint8Array(bin.length);
@@ -483,12 +483,106 @@ async function fetchVoice(text, before, after) {
       // 503: ElevenLabs is off for good (no key, no credits): the browser voice from now on.
       // 502: too slow this once: the browser says this part, the next part tries ElevenLabs again.
       if (r.status === 503 || r.status === 404) { EL_VOICE = false; console.warn("[rafik] ElevenLabs voice unavailable:", await r.text()); return null; }
-      if (r.status === 502) return null;
+      if (r.status === 502 || r.status === 422) return null;   // 422: no ElevenLabs voice for this language
     } catch (e) { if (e && e.name === "AbortError") return null; }   // no answer in time: never leave Rafik frozen
     finally { clearTimeout(timer); }
     await new Promise(ok => setTimeout(ok, 600));
   }
   return null;
+}
+// ---- streaming: Eleven v4 Turbo, the whole answer on one Text to Dialogue WebSocket ----
+// Our server hands out a single-use token, so the ElevenLabs key never reaches the browser. The MP3 is
+// appended to the same <audio> player as it arrives (MediaSource): Rafik starts talking after a fraction
+// of a second, and the face's lip-sync, its loudness meter and the phone's audio unlock all keep working.
+// Browsers without MP3 MediaSource (iPhone Safari) keep the per-part voice.
+// Interrupted (stopSpeech changes GEN): the socket is closed and late chunks are dropped.
+// Fails before the first sound: the per-part voice says the answer. Fails mid-answer: what arrived
+// plays to its end, then the per-part voice says the parts that never arrived.
+let EL_STREAM = !!(window.MediaSource && MediaSource.isTypeSupported && MediaSource.isTypeSupported("audio/mpeg")), STREAM = null;
+const STREAM_START_S = 0.25;   // audio buffered before playback starts, to ride over the first network jitter
+// which part is being said at character i of the spoken text (starts: where each part begins)
+const partAt = (starts, i) => { let k = 0; while (k + 1 < starts.length && starts[k + 1] <= i) k++; return k; };
+async function streamParts(parts, gen, revealTo, fromPart) {
+  let s = null;
+  try {
+    const r = await fetch("/api/tts/stream", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
+      body: JSON.stringify({ texts: parts.map(p => p.text), lang: LANG }) });
+    if (r.ok) s = await r.json();
+    else if (r.status === 503 || r.status === 404) { EL_STREAM = false; console.warn("[rafik] streaming voice unavailable:", await r.text()); }
+  } catch (e) { }
+  if (gen !== GEN) return;
+  if (!s) return fromPart(0);
+  const starts = []; let n = 0; for (const t of s.texts) { starts.push(n); n += t.length + 1; }   // +1: the space sent after each part
+  const align = { chars: "", start: [], end: [] }, queue = [], ms = new MediaSource(), ws = new WebSocket(s.url), st = STREAM = { ws };
+  let sb = null, started = false, ended = false, over = false, resumeAt = parts.length, saying = 0, wait = null, guard = null;
+  const stop = () => { clearTimeout(wait); clearTimeout(guard); try { ws.close(); } catch (e) { } if (STREAM === st) STREAM = null; };
+  const finish = () => {
+    if (over) return; over = true; stop();
+    if (gen !== GEN) return;
+    if (resumeAt < parts.length) return fromPart(resumeAt);
+    revealTo(Infinity); finishSpeech(gen);
+  };
+  const fail = () => {
+    if (ended || over || gen !== GEN) return;
+    ended = true; stop();
+    if (!started) { over = true; return fromPart(0); }
+    resumeAt = s.texts.findIndex((t, k) => starts[k] + t.length > align.chars.length);
+    if (resumeAt < 0) resumeAt = parts.length;
+    pump();   // ends the stream: what arrived plays out, then finish() hands over
+  };
+  const start = () => {
+    started = true; revealTo(parts[0].upto);
+    const p = PLAYER.play(); p && p.catch(() => { if (!over && gen === GEN) { over = true; stop(); fromPart(0); } });
+  };
+  const pump = () => {
+    if (!sb || sb.updating || gen !== GEN || ms.readyState !== "open") return;
+    const buffered = sb.buffered.length ? sb.buffered.end(sb.buffered.length - 1) : 0;
+    if (!started && (ended || buffered >= STREAM_START_S)) start();
+    const c = queue.shift();
+    if (c) {
+      // each chunk's timings start at 0: shift them to where the chunk lands in the stream
+      const a = c.a, at = buffered * 1000;
+      if (a && a.chars) a.chars.forEach((ch, i) => { align.chars += ch; align.start.push(at + a.char_start_times_ms[i]); align.end.push(at + a.char_start_times_ms[i] + a.char_durations_ms[i]); });
+      try { sb.appendBuffer(c.bytes); } catch (e) { fail(); }
+    } else if (ended) {
+      try { ms.endOfStream(); } catch (e) { }
+      const d = PLAYER.duration;   // some phones never fire "ended": don't let the call get stuck waiting for it
+      if (isFinite(d)) guard = setTimeout(finish, (d - PLAYER.currentTime + 2.5) * 1000);
+    }
+  };
+  if (PLAYER._url) URL.revokeObjectURL(PLAYER._url);
+  AUDIO = PLAYER; PLAYER._url = URL.createObjectURL(ms); PLAYER.src = PLAYER._url;
+  window.RAFIK_SPEECH = { align, text: s.texts.join(" "), player: true };   // for the face's lip-sync
+  PLAYER.onloadedmetadata = null;
+  PLAYER.ontimeupdate = () => {
+    if (gen !== GEN || !align.start.length) return;
+    const t = PLAYER.currentTime * 1000; let i = 0;
+    while (i < align.start.length && align.start[i] <= t) i++;
+    saying = partAt(starts, i); revealTo(parts[saying].upto);
+  };
+  PLAYER.onended = () => { if (gen === GEN) finish(); };
+  PLAYER.onerror = () => { if (gen !== GEN) return; if (!started) fail(); else { ended = true; resumeAt = saying; finish(); } };   // say the broken part again
+  ms.addEventListener("sourceopen", () => {
+    if (gen !== GEN) return;
+    try { sb = ms.addSourceBuffer("audio/mpeg"); sb.mode = "sequence"; } catch (e) { return fail(); }
+    sb.addEventListener("updateend", pump); pump();
+  }, { once: true });
+  ws.onopen = () => {
+    // one voice per connection on v4 Turbo; the whole answer at once, then flush and close
+    ws.send(JSON.stringify({ voices: [s.voice_id], voice_settings: s.voice_settings }));
+    s.texts.forEach(t => { if (t) ws.send(JSON.stringify({ inputs: [{ text: t + " ", voice_id: s.voice_id }] })); });
+    ws.send(JSON.stringify({ flush: true })); ws.send(JSON.stringify({ close_socket: true }));
+  };
+  ws.onmessage = e => {
+    if (gen !== GEN) return stop();
+    let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+    if (m.error) { console.warn("[rafik] streaming voice error:", m.error, m.message); return fail(); }
+    if (m.audio) queue.push({ bytes: Uint8Array.from(atob(m.audio), ch => ch.charCodeAt(0)), a: m.alignment });
+    if (m.is_final) ended = true;
+    pump();
+  };
+  ws.onclose = () => { if (!ended) fail(); };   // closed before the end (network, timeout): see fail()
+  wait = setTimeout(() => { if (!started) fail(); }, VOICE_WAIT_MS);   // no sound in time: never leave Rafik frozen
 }
 function speak(sentences, ended, perSentence) {
   stopSpeech(); stopTurn(); const gen = GEN;   // mic off while Rafik talks
@@ -513,7 +607,8 @@ function speak(sentences, ended, perSentence) {
     if (k + 1 < parts.length) get(k + 1);                       // fetch the next part while this one plays
     playPart(blob, parts[k].text, gen, () => play(k + 1), () => browserParts(parts, k, gen, revealTo));
   };
-  play(0);
+  if (EL_VOICE && EL_STREAM) streamParts(parts, gen, revealTo, play);   // falls back to play(k) on its own
+  else play(0);
 }
 function finishSpeech(gen) {
   if (gen !== GEN) return;
@@ -585,6 +680,7 @@ else u.pitch = persona() === "female" ? 1.1 : .8;
 }
 function stopSpeech() {
   GEN++; speaking = false; window.RAFIK_SPEECH = null;
+  if (STREAM) { try { STREAM.ws.close(); } catch (e) { } STREAM = null; }   // an interrupted answer: no more of its audio
   if (AUDIO) { try { AUDIO.pause(); AUDIO.ontimeupdate = AUDIO.onended = AUDIO.onerror = AUDIO.onloadedmetadata = null; } catch (e) { } AUDIO = null; }
   try { speechSynthesis.cancel(); } catch (e) { }
   $("#stage").classList.remove("speaking"); avatarState();

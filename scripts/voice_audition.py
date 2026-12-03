@@ -2,10 +2,11 @@
 
 Run from the rafik folder:  .venv\\Scripts\\python scripts\\voice_audition.py
 Derja samples (same voices, a Tunisian line in Arabic script):  ... voice_audition.py --derja
-Put the ID of the voice you like best in .env as ELEVENLABS_VOICE_ID_AR.
+For Eleven v4 Turbo (the app's voice) use scripts/voice_audition_v4.py instead; this script uses the HTTP model.
+Put the ID of the voice you like best in .env as ELEVENLABS_VOICE_DERJA.
 French samples (current voices plus any voice ids you add, e.g. native French voices from your
 ElevenLabs Voice Library):  ... voice_audition.py --french <voice_id> <voice_id> ...
-Put the best one in .env as ELEVENLABS_VOICE_ID_FR (or ELEVENLABS_VOICE_ID_FEMALE_FR).
+Put the best one in .env as ELEVENLABS_VOICE_FR.
 Old vs new voice settings on the same lines (English and French):  ... voice_audition.py --settings
 Writes data/voices/*.mp3 and data/voices/playlist.m3u (plays them all in order).
 Never prints the API key.
@@ -78,7 +79,7 @@ def main():
                     made.append((f"settings-{lang}{n}-{label}.mp3", audio, err))
         return _save(made)
     if "--french" in sys.argv:
-        ids = {"Brian": VOICES["1-Brian"], "Matilda": config.ELEVENLABS_VOICE_ID_FEMALE}
+        ids = {"Brian": VOICES["1-Brian"], "Matilda": "XrExE9yKIg1WjnnlVkGX"}
         ids.update({f"extra{n}": vid for n, vid in enumerate(extra, 1)})
         for label, vid in ids.items():
             for n, line in enumerate(SAMPLES["fr"], 1):

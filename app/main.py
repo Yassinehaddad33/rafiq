@@ -148,7 +148,8 @@ def status():
     ai_status = "configured" if llm.available() else "offline (rule-based fallback, simulated meal detection)"
     return {"ai_status": ai_status,
             "model": llm.model_name() if llm.available() else None, "ai_provider": llm.provider() if llm.available() else None,
-            "voice": voice.status(),
+            "voice": voice.status(), "voice_streaming": voice.stream_status(),
+            "voice_languages": voice.voices_status(),
             "listening": "ElevenLabs speech to text" if voice.stt_enabled() else "browser speech recognition",
             "phone_calls": "twilio" if config.TWILIO_ENABLED else "simulated (in-app call screen)",
             "rules_version": rules.rules()["version"], "foods_version": rules.foods()["version"],
@@ -541,7 +542,6 @@ class TtsBody(BaseModel):
     text: str
     lang: str = "en"
     timing: bool = False     # also return when each character is spoken (for the face's lip-sync)
-    voice: str = "male"      # which companion is speaking ("male" | "female"), chosen in "My Rafik"
     previous_text: str = ""  # the sentences around this one, so an answer spoken in parts keeps one intonation
     next_text: str = ""
 
@@ -550,21 +550,42 @@ class TtsBody(BaseModel):
 async def tts(body: TtsBody, who: dict = Depends(actor)):
     """Rafik's ElevenLabs voice for one part of an answer.
     503: ElevenLabs is off (no key, bad key, no credits, today's cap): use the browser voice from now on.
-    502: it did not answer in time this once: the browser says this part, the next part tries ElevenLabs again."""
+    502: it did not answer in time this once: the browser says this part, the next part tries ElevenLabs again.
+    422: no ElevenLabs voice set for this language: the browser says this answer (other languages unaffected).
+    The voice follows the language only: Rafik and Rafika sound the same in one language."""
     if max(len(body.text), len(body.previous_text), len(body.next_text)) > 2000:
         raise HTTPException(400, "text too long")
-    persona = body.voice if body.voice in voice.PERSONAS else "male"
-    until = voice.deadline()   # one time limit for both tries below, well inside the server's 30 s
-    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, persona,
-                                  body.previous_text, body.next_text, until)
-    if not out and persona == "female":   # the female voice failed (not on this account?): the default voice still speaks
-        out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing, "male",
-                                      body.previous_text, body.next_text, until)
+    if not voice.voice_for(body.lang):
+        raise HTTPException(422, f"no ElevenLabs voice set for {body.lang!r}")
+    out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing,
+                                  body.previous_text, body.next_text, voice.deadline())
     if not out:
         raise HTTPException(503 if not voice.enabled() or voice.over_budget() else 502, voice.status())
     if body.timing:
         return {"audio": base64.b64encode(out[1]).decode(), "alignment": voice.alignment(out[0])}
     return Response(out[1], media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+class TtsStreamBody(BaseModel):
+    texts: list[str]         # the answer's spoken parts, in order (patient.js speechParts)
+    lang: str = "en"
+
+
+@app.post("/api/tts/stream")
+async def tts_stream(body: TtsStreamBody, who: dict = Depends(actor)):
+    """A one-time ticket for the browser to stream one answer with Eleven v4 Turbo (Text to Dialogue
+    WebSocket): the URL holds a single-use token, never the API key.
+    503: streaming is off or failing: the browser uses /api/tts (per-sentence HTTP voice) instead.
+    422: no ElevenLabs voice set for this language: the browser voice says this answer."""
+    if not body.texts or len(body.texts) > 40 or any(len(t) > 2000 for t in body.texts) \
+            or sum(map(len, body.texts)) > 6000:
+        raise HTTPException(400, "text too long")
+    if not voice.voice_for(body.lang):
+        raise HTTPException(422, f"no ElevenLabs voice set for {body.lang!r}")
+    s = await asyncio.to_thread(voice.stream_session, body.texts, body.lang)
+    if not s:
+        raise HTTPException(503, voice.stream_status())
+    return JSONResponse(s, headers={"Cache-Control": "no-store"})
 
 
 HELLO = "Hello, I'm Rafik. I'm here with you, every day."

@@ -1,7 +1,9 @@
-"""Rafik's voice through ElevenLabs text-to-speech.
+"""Rafik's and Rafika's voice through ElevenLabs.
 
-The key stays on the server: the browser asks /api/tts for audio and Twilio
-plays /voice/<id>.mp3. If the key is missing or ElevenLabs fails, callers fall
+The key stays on the server. In the app, the browser streams each answer with Eleven v4 Turbo over the
+Text to Dialogue WebSocket, using a single-use token from /api/tts/stream (stream_session). If that is
+unavailable it asks /api/tts for per-sentence audio (synth, HTTP text-to-speech, ELEVENLABS_MODEL), and
+Twilio plays /voice/<id>.mp3 made the same way. If the key is missing or ElevenLabs fails, callers fall
 back to the browser's speech synthesis or Twilio <Say>.
 """
 import base64
@@ -10,6 +12,7 @@ import re
 import threading
 import time
 from collections import OrderedDict
+from urllib.parse import urlencode
 
 import httpx
 
@@ -96,27 +99,18 @@ def pronounce(text: str, lang: str = "ar") -> str:
     return text
 
 
-PERSONAS = ("male", "female")
+def voice_for(lang: str) -> str:
+    """The ElevenLabs voice for a language (ELEVENLABS_VOICE_DERJA / _EN / _FR), whichever companion speaks.
+    "" = none set for that language: ElevenLabs stays silent there rather than speak it with another accent."""
+    return config.ELEVENLABS_VOICES.get(lang, "")
 
 
-def voice_for(lang: str, persona: str = "male") -> str:
-    """The ElevenLabs voice for a language and the companion the person chose (male by default).
-    French can have its own native voice (ELEVENLABS_VOICE_ID_FR / _FEMALE_FR); empty = the English one."""
-    if persona == "female" and config.ELEVENLABS_VOICE_ID_FEMALE:
-        if lang == "ar":
-            return config.ELEVENLABS_VOICE_ID_FEMALE_AR
-        if lang == "fr":
-            return config.ELEVENLABS_VOICE_ID_FEMALE_FR or config.ELEVENLABS_VOICE_ID_FEMALE
-        return config.ELEVENLABS_VOICE_ID_FEMALE
-    if lang == "ar":
-        return config.ELEVENLABS_VOICE_ID_AR
-    if lang == "fr":
-        return config.ELEVENLABS_VOICE_ID_FR or config.ELEVENLABS_VOICE_ID
-    return config.ELEVENLABS_VOICE_ID
+def voices_status() -> dict:
+    return {lang: "set" if vid else "not set: browser voice" for lang, vid in config.ELEVENLABS_VOICES.items()}
 
 
-def key_for(text: str, lang: str, persona: str = "male") -> str:
-    raw = f"{voice_for(lang, persona)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
+def key_for(text: str, lang: str) -> str:
+    raw = f"{voice_for(lang)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -143,7 +137,7 @@ def _parse_alignment(a) -> dict | None:
     return None
 
 
-def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male",
+def synth(text: str, lang: str = "en", timed: bool = False,
           previous_text: str = "", next_text: str = "", until: float | None = None) -> tuple[str, bytes] | None:
     """Return (key, mp3 bytes), or None if ElevenLabs is off, failed, or could not answer before `until`
     (a time.monotonic() deadline, default TTS_DEADLINE from now).
@@ -152,20 +146,14 @@ def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male
     keeps one natural intonation (ElevenLabs request stitching)."""
     until = until or deadline()
     text = spoken((text or "").strip(), lang)
-    if not text or not enabled():
+    if not text or not enabled() or not voice_for(lang):
         return None
-    persona = persona if persona in PERSONAS else "male"
-    k = key_for(text, lang, persona)
+    k = key_for(text, lang)
     hit = cached(k)
     if hit:
         return k, hit
-    if config.TTS_DAILY_CHARS:
-        day = time.strftime("%Y-%m-%d")
-        if _budget["day"] != day:
-            _budget.update(day=day, used=0)
-        if _budget["used"] + len(text) > config.TTS_DAILY_CHARS:
-            return None  # over today's cap: the browser voice takes over
-        _budget["used"] += len(text)
+    if not _spend(len(text)):
+        return None  # over today's cap: the browser voice takes over
     body = {"text": text, "model_id": config.ELEVENLABS_MODEL, "voice_settings": SETTINGS_AR if lang == "ar" else SETTINGS}
     if lang in LANG_CODES and config.ELEVENLABS_MODEL.startswith(("eleven_turbo_v2_5", "eleven_flash_v2_5")):
         body["language_code"] = LANG_CODES[lang]
@@ -185,7 +173,7 @@ def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male
             if not _slots.acquire(timeout=left):
                 break
             try:
-                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang, persona)}{path}?output_format={FORMATS[_fmt['i']]}",
+                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang)}{path}?output_format={FORMATS[_fmt['i']]}",
                                headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
                                json=body, timeout=min(REQUEST_TIMEOUT, left))
             finally:
@@ -239,6 +227,91 @@ def synth(text: str, lang: str = "en", timed: bool = False, persona: str = "male
             while len(_align) > MAX_CACHE:
                 _align.popitem(last=False)
     return k, audio
+
+
+def _spend(chars: int) -> bool:
+    """Count `chars` against today's cap (RAFIK_TTS_DAILY_CHARS). False = over the cap, nothing counted."""
+    if not config.TTS_DAILY_CHARS:
+        return True
+    day = time.strftime("%Y-%m-%d")
+    if _budget["day"] != day:
+        _budget.update(day=day, used=0)
+    if _budget["used"] + chars > config.TTS_DAILY_CHARS:
+        return False
+    _budget["used"] += chars
+    return True
+
+
+# ---- streaming: Eleven v4 Turbo over the Text to Dialogue WebSocket, opened by the browser ----
+TTD_WS = "wss://api.elevenlabs.io/v1/text-to-dialogue/stream-input"
+# Token type checked against the live API (Dec 2026): this endpoint rejects "tts_websocket" tokens.
+TTD_TOKEN = f"{API}/single-use-token/ttd_websocket"
+STREAM_FORMAT = "mp3_44100_128"   # the browser appends it to the <audio> element as it arrives (MediaSource)
+_stream = {"ok": None, "detail": "not used yet"}
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+_LATIN = re.compile(r"[A-Za-zÀ-ÿ]")
+
+
+def language_code(texts: list[str], lang: str) -> str | None:
+    """The language to pin for one spoken answer, or None to let the model detect it per sentence.
+    Pinned only when the answer is in one script: a Derja answer with French or English words in Latin
+    letters is not forced to "ar" (that reads the French as Arabic), nor French with Arabic words to "fr"."""
+    text = " ".join(texts)
+    if lang == "ar":
+        return None if _LATIN.search(text) else "ar"
+    if lang in ("en", "fr"):
+        return None if _ARABIC.search(text) else lang
+    return None
+
+
+def stream_enabled() -> bool:
+    return config.ELEVENLABS_STREAMING and enabled() and _stream["ok"] is not False
+
+
+def stream_session(texts: list[str], lang: str = "en") -> dict | None:
+    """Everything the browser needs to stream one answer itself, without ever seeing the API key:
+    a WebSocket URL carrying a single-use token (valid 15 minutes, consumed on connect), the voice to
+    register (one per connection on v4 Turbo), its settings, and each part's text as it should be spoken.
+    None = use the HTTP voice instead (streaming off or failing, ElevenLabs off, today's cap reached,
+    no voice set for this language)."""
+    if not stream_enabled() or not voice_for(lang):
+        return None
+    spoken_texts = [spoken((t or "").strip(), lang) for t in texts]
+    if not any(spoken_texts) or not _spend(sum(map(len, spoken_texts))):
+        return None
+    try:
+        r = httpx.post(TTD_TOKEN, headers={"xi-api-key": config.ELEVENLABS_API_KEY}, timeout=REQUEST_TIMEOUT)
+    except httpx.HTTPError as e:
+        _stream["detail"] = f"network: {type(e).__name__}"
+        return None
+    if r.status_code != 200:
+        if r.status_code in (401, 402, 403):   # this key can't make tokens: stop streaming until restart
+            _stream.update(ok=False, detail=f"HTTP {r.status_code} {_detail(r)}")
+        return None
+    try:
+        token = r.json()["token"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    _stream.update(ok=True, detail="ok")
+    query = {"model_id": config.ELEVENLABS_MODEL_ID, "output_format": STREAM_FORMAT, "sync_alignment": "true",
+             "single_use_token": token}
+    code = language_code(spoken_texts, lang)
+    if code:
+        query["language_code"] = code
+    s = SETTINGS_AR if lang == "ar" else SETTINGS
+    return {"url": f"{TTD_WS}?{urlencode(query)}", "voice_id": voice_for(lang),
+            "voice_settings": {"stability": s["stability"], "similarity": s["similarity_boost"]},
+            "texts": spoken_texts}
+
+
+def stream_status() -> str:
+    if not config.ELEVENLABS_STREAMING:
+        return "off (ELEVENLABS_STREAMING=0)"
+    if not enabled():
+        return status()
+    if _stream["ok"] is False:
+        return f"off (ElevenLabs refused a streaming token: {_stream['detail']})"
+    return f"{config.ELEVENLABS_MODEL_ID} over the Text to Dialogue WebSocket" + (" (working)" if _stream["ok"] else " (not tested yet)")
 
 
 # Derja speakers mix in French (and Latin-letter Derja), so for "ar" Scribe detects the language itself
@@ -307,6 +380,7 @@ def reset():
     _state.update(ok=None, detail="not checked", checked_at=0.0)
     _fmt["i"] = 0
     _stt.update(ok=None, detail="not used yet", day="", count=0)
+    _stream.update(ok=None, detail="not used yet")
     with _lock:
         _cache.clear()
         _align.clear()

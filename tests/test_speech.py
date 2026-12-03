@@ -128,16 +128,11 @@ def test_elevenlabs_gets_the_spoken_text_and_warm_settings(client, monkeypatch):
     assert voice.SETTINGS_AR["stability"] == 0.5   # Derja settings unchanged: they need a native listener
 
 
-def test_french_can_have_its_own_native_voice(monkeypatch):
-    monkeypatch.setattr(config, "ELEVENLABS_VOICE_ID", "brian")
-    monkeypatch.setattr(config, "ELEVENLABS_VOICE_ID_FEMALE", "matilda")
-    monkeypatch.setattr(config, "ELEVENLABS_VOICE_ID_FR", "")
-    monkeypatch.setattr(config, "ELEVENLABS_VOICE_ID_FEMALE_FR", "")
-    assert voice.voice_for("fr") == "brian" and voice.voice_for("fr", "female") == "matilda"
-    monkeypatch.setattr(config, "ELEVENLABS_VOICE_ID_FR", "french-male")
-    monkeypatch.setattr(config, "ELEVENLABS_VOICE_ID_FEMALE_FR", "french-female")
-    assert voice.voice_for("fr") == "french-male" and voice.voice_for("fr", "female") == "french-female"
-    assert voice.voice_for("en") == "brian" and voice.voice_for("en", "female") == "matilda"
+def test_french_has_its_own_native_voice_never_the_english_one(monkeypatch):
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "", "en": "brian", "fr": ""})
+    assert voice.voice_for("fr") == "" and voice.voice_for("ar") == ""   # unset: no English accent in French
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "", "en": "brian", "fr": "french"})
+    assert voice.voice_for("fr") == "french" and voice.voice_for("en") == "brian"
 
 
 # ---------- the companion prompt ----------
