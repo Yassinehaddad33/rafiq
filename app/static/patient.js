@@ -47,6 +47,11 @@ async function explainRule(id, e) {
   screen.append(pop); setTimeout(() => document.addEventListener("click", () => pop.parentNode && pop.parentNode.removeChild(pop), { once: true }), 0);
 }
 const fmtDate = d => new Date(d + "T12:00:00").toLocaleDateString(LOCALE(), { weekday: "short", day: "numeric", month: "short" });
+// first appointment today or later (seeded demo dates go stale)
+function nextAppt() {
+  const t = new Date().toLocaleDateString("en-CA");
+  return (P.plan?.appointments || []).filter(a => a.date >= t).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+}
 function relDay(d) {
   const today = new Date(); today.setHours(12, 0, 0, 0);
   const diff = Math.round((new Date(d + "T12:00:00") - today) / 86400000);
@@ -139,7 +144,7 @@ async function refresh() {
   $("#greet2").textContent = tr("How are you feeling today?");
   const next = nextDose();
   $("#tileMed").textContent = !P.today.length ? tr("Your doctor adds them") : next ? `${next.name} · ${next.time}` : tr("All done today");
-  const appt = (P.plan?.appointments || [])[0];
+  const appt = nextAppt();
   $("#tileAppt").textContent = appt ? `${relDay(appt.date)} · ${appt.time}` : tr("None planned");
 }
 function doseState(m, t) {
@@ -819,7 +824,7 @@ function renderCare() {
   }
   if (P.next_injection_site?.next) medCard.append(h("div", { class: "result ok", style: "margin-top:14px" }, "Next insulin site: ", h("b", {}, P.next_injection_site.next), " ", whyChip("INJ-ROT-01")));
   body.append(h("div", { class: "lead" }, tr("Here's your day, {name}.", { name: first(P.display_name) })), medCard);
-  const appt = (P.plan.appointments || [])[0];
+  const appt = nextAppt();
   if (appt) body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic blue big" }, icon("calendar", 28)),
     h("div", { style: "flex:1" }, h("h3", {}, "Next Appointment"), h("div", { class: "muted" }, `${relDay(appt.date)} · ${appt.time}`), h("div", { class: "muted" }, appt.with)))));
   if (P.plan.diet?.notes) body.append(h("div", { class: "card tip" }, icon("bell", 24), h("div", {}, h("b", {}, "From your plan: "), P.plan.diet.notes)));
@@ -947,7 +952,7 @@ async function renderFamily() {
   if (!fam.sharing) { body.append(h("div", { class: "card muted" }, tr("Sharing is off. {name} sees nothing until you turn it on.", { name: fam.name }))); return; }
   let rate = "–"; const last = P.last_checkin;
   try { const S = await api(`/api/patients/${ME.id}/summary?days=7`); const a = Object.values(S.adherence); const t = a.reduce((x, y) => x + (y.taken || 0), 0), l = a.reduce((x, y) => x + (y.logged || 0), 0); rate = l ? Math.round(100 * t / l) + "%" : "–"; } catch (e) { }
-  const appt = (P.plan.appointments || [])[0];
+  const appt = nextAppt();
   const item = (cls, ic, t, s) => h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic " + cls }, icon(ic)), h("div", {}, h("h3", {}, t), h("div", { class: "muted" }, s))));
   const quote = last ? (last.notes ? `"${String(last.notes).split("|")[0].trim()}"` : tr("Mood {m}/10, fatigue {f}/10", { m: last.mood ?? "–", f: last.fatigue ?? "–" })) : "No check-in yet";
   body.append(

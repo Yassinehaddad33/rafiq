@@ -212,15 +212,17 @@ def _wipe(patient_ids, clinician_ids) -> None:
 def seed(force: bool = False) -> None:
     """(Re)create the two fictional demo patients and the demo doctor."""
     c = db.conn()
+    today = datetime.now(TZ).date()
+    # demo dates (appointments, taper stage, history) are relative to the seed day: reseed once a day so they never go stale
+    stamp = f"{SEED_VERSION}|{today.isoformat()}"
     row = c.execute("SELECT value FROM meta WHERE key='seed_version'").fetchone()
-    if not force and row and row["value"] == SEED_VERSION and db.get_patient(DEMO_PATIENTS[0]):
+    if not force and row and row["value"] == stamp and db.get_patient(DEMO_PATIENTS[0]):
         return
-    # several serverless instances can cold-start at once after a new version: only one reseeds (else the
+    # several serverless instances can cold-start at once after a new version or day: only one reseeds (else the
     # demo history is written once per instance)
-    if not force and not db.claim_trigger(f"seed|{SEED_VERSION}"):
+    if not force and not db.claim_trigger(f"seed|{stamp}"):
         return
     _wipe(DEMO_PATIENTS, [CLINICIAN["id"]])
-    today = datetime.now(TZ).date()
     db.upsert_clinician(CLINICIAN["id"], CLINICIAN["name"], CLINICIAN["token"], DEMO_INVITE_CODE)
     consent = db.now_iso()
     db.upsert_patient({"id": "pat_amira", "display_name": "Amira", "age": 58, "city": "Sfax", "language": "ar",
@@ -234,7 +236,7 @@ def seed(force: bool = False) -> None:
     with db.batched_events():
         _history_amira("pat_amira", amira_plan(), today)
         _history_karim("pat_karim", karim_plan(today), today)
-    db._upsert("meta", {"key": "seed_version", "value": SEED_VERSION}, key="key")
+    db._upsert("meta", {"key": "seed_version", "value": stamp}, key="key")
 
 
 # --------------------------------------------------------------------------

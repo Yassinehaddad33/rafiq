@@ -23,7 +23,7 @@ from . import accounts, boards, config, conversation, db, labs, llm, meal, memor
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
 
-_ready = {"done": False}
+_ready = {"done": False, "day": None}
 
 
 @asynccontextmanager
@@ -47,7 +47,7 @@ app = FastAPI(title="RAFIK", version="0.1.0", lifespan=lifespan)
 @app.middleware("http")
 async def ensure_ready(request, call_next):
     """Serverless hosts may skip the startup hook: make sure the demo data exists."""
-    if not _ready["done"]:
+    if not _ready["done"] or _ready["day"] != seed.datetime.now(seed.TZ).date():  # reseed demo data once a day
         try:
             db.conn()
             seed.seed()
@@ -56,7 +56,7 @@ async def ensure_ready(request, call_next):
             logging.exception("startup failed")
             first = str(e).strip().splitlines()[0][:200] if str(e).strip() else ""
             return JSONResponse({"detail": f"database unavailable ({type(e).__name__}: {first})"}, status_code=503)
-        _ready["done"] = True
+        _ready["done"], _ready["day"] = True, seed.datetime.now(seed.TZ).date()
     return await call_next(request)
 app.include_router(telephony.router)
 app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
