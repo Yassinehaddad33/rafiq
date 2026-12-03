@@ -9,7 +9,7 @@ export const ART_VERSION = "2026-12-01";
 
 // geometry of each character's art (pixels of the stored layers, see art/<character>/manifest.json)
 export const CHARACTERS = {
-  male: { id: "male", label: "Male", defaultOutfit: "jebba_white", size: [616, 621], neck: [277, 444], eyes: [[213, 238], [337, 241]], headTop: 30 },
+  male: { id: "male", label: "Male", defaultOutfit: "jebba_white", size: [616, 621], neck: [277, 444], eyes: [[252, 234], [359, 234]], headTop: 30 },
   female: { id: "female", label: "Female", defaultOutfit: "dress_cream", size: [616, 621], neck: [303, 378], eyes: [[244, 214], [356, 212]], headTop: 40 },
 };
 
