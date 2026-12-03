@@ -3,8 +3,8 @@
 // Every line here needs a native speaker's read before real use.
 const I18N = { ar: {
   // page and brand
-  "Rafik · your caring companion": "رفيق · صاحبك اللي يتهلّا بيك", "Rafik": "رفيق", "Rafik, sign in": "رفيق، الدخول",
-  "Your caring companion": "صاحبك اللي يتهلّا بيك", "through every step of recovery": "في كل خطوة متاع الشفاء",
+  "Rafik · your caring companion": "رفيق · صاحبك إلي يتلهى بيك", "Rafik": "رفيق", "Rafik, sign in": "رفيق، الدخول",
+  "Your caring companion": "صاحبك إلي يتلهى بيك", "through every step of recovery": "في كل خطوة متاع الشفاء",
   "My dashboard": "ملخّص أيّامي", "Sign out": "اخرج من الحساب",
   "Rafik supports the plan the doctor prescribed; it does not diagnose or change treatment. Alarming answers get a fixed safety script and SAMU 190.":
     "رفيق يعاونك تتبّع البرنامج اللي كتبو الطبيب؛ ما يشخّصش وما يبدّلش العلاج. كي يسمع حاجة خطيرة، يقول كلام أمان ثابت ويوجّهك للسامو 190.",
