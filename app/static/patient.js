@@ -909,6 +909,28 @@ async function renderReports() {
       h("button", { class: "btn quiet", onclick: () => { LAB = null; renderReports(); } }, "Upload another report"));
   }
   try {
+    const events = await api(`/api/patients/${ME.id}/events?days=36500&kind=note`);
+    const reports = events.filter(e => e.data?.kind === "lab_report").sort((a, b) => b.ts.localeCompare(a.ts));
+    body.append(h("div", { class: "card", style: "margin-top:16px" }, h("h3", {}, "Previous lab reports"),
+      reports.length ? h("p", { class: "muted small" }, "Select a report to view its saved results and details.") : h("p", { class: "muted" }, "Your uploaded reports will appear here.")));
+    for (const report of reports) {
+      const d = report.data || {}, vals = d.values || [];
+      const title = vals.length
+        ? `${vals.slice(0, 2).map(v => v.name).join(", ")}${vals.length > 2 ? ` + ${vals.length - 2} more` : ""}`
+        : "Lab report";
+      const info = h("div", { style: "margin-top:10px" },
+        d.report_date || d.laboratory || d.patient_name ? h("p", { class: "muted small" }, [d.report_date && `Report date: ${d.report_date}`, d.laboratory && `Laboratory: ${d.laboratory}`, d.patient_name && `Patient: ${d.patient_name}`].filter(Boolean).join(" · ")) : null);
+      if (vals.length) for (const it of vals) info.append(h("div", { class: "lab" },
+        h("div", { class: "nm" }, h("span", {}, it.name), h("span", { class: "lv " + (it.level || "info") }, ({ above: "Above your target", below: "Below your range", within: "Within your target", info: "Ask your doctor" })[it.level] || it.level || "Ask your doctor")),
+        it.reference_range ? h("div", { class: "muted small" }, `Printed reference range: ${it.reference_range}`) : null,
+        h("div", { style: "margin-top:4px" }, it.text || `${it.name}: ${it.value} ${it.unit}.`),
+        ...(it.rule_ids || []).map(whyChip)));
+      else info.append(h("p", {}, d.text || "No extracted results were saved for this report."));
+      if (d.simulated) info.append(h("p", { class: "sim" }, "Demo or simulated extraction"));
+      body.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer" }, h("b", {}, title), ` · ${fmtTime(report.ts)}`), info));
+    }
+  } catch (e) { toast("Couldn't load previous lab reports."); }
+  try {
     const S = await api(`/api/patients/${ME.id}/summary?days=14`);
     const adh = Object.values(S.adherence); const taken = adh.reduce((a, x) => a + (x.taken || 0), 0), logged = adh.reduce((a, x) => a + (x.logged || 0), 0);
     const chk = (S.symptoms && Object.values(S.symptoms)[0] || []).filter(x => x && x.value != null || typeof x === "number").length;
