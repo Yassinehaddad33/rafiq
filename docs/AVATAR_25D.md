@@ -36,7 +36,7 @@ which were rejected.
 | Actions | Wave, thumbs up, celebrate, thank you (drawn poses on the white and burgundy jebbas; motion and effects elsewhere), laugh, nod, clap, dance, think, surprise, encourage, goodbye. Tapping Rafiq makes him react. |
 | Apply / Reset | Changes show at once on a draft; **Apply changes** saves (this device, per person, `rafik_avatar_v3:<patient id>`), **Reset** returns to the saved look; leaving with unsaved changes asks first. |
 | Call | idle → smile and blinks; listening → listening face, head tilt; thinking → thinking face and 💭; speaking → lip-sync and small nods; greeting → wave; end of call → goodbye; safety message → concerned face, no playful gestures. |
-| Voice | The female companion asks `/api/tts` for the female ElevenLabs voice (`ELEVENLABS_VOICE_ID_FEMALE`), falling back to the default voice. |
+| Voice | `/api/tts` and `/api/tts/stream` receive `companion` (`male` / `female`) and use that companion's ElevenLabs voice for the language (`ELEVENLABS_VOICE_RAFIK_*` / `ELEVENLABS_VOICE_RAFIKA_*`); a missing one falls back to the browser voice, never to the other companion's. |
 | Accessibility | Text labels on everything, large targets, Derja translations, RTL, reduced motion (no sway, gestures only on request), loads nothing from the internet. |
 
 ## Files

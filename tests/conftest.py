@@ -17,9 +17,9 @@ def client(tmp_path, monkeypatch):
     from app import config, db, seed
     monkeypatch.setattr(config, "DB_PATH", str(tmp_path / "test.db"))
     monkeypatch.setattr(config, "RAFIK_OFFLINE", True)
-    # one fake voice per language, whatever .env holds (tests that need a missing voice remove one)
-    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "voice-ar", "en": "voice-en", "fr": "voice-fr"})
-    monkeypatch.setattr(config, "ELEVENLABS_COMPANION_VOICES", {"male": {}, "female": {}})
+    # one fake voice per companion and language, whatever .env holds (tests that need a missing voice remove one)
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"male": {"ar": "voice-ar", "en": "voice-en", "fr": "voice-fr"},
+                                                      "female": {"ar": "voice-ar-f", "en": "voice-en-f", "fr": "voice-fr-f"}})
     db.reset_connection()
     from fastapi.testclient import TestClient
     from app.main import app

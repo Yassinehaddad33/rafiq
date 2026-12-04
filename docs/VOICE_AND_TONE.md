@@ -64,24 +64,25 @@ They apply to the HTTP voice (`ELEVENLABS_MODEL`, default `eleven_multilingual_v
 fallback. The streaming voice (section 8) only accepts `stability` and `similarity`, taken from the same table; `style` and
 `speed` are not available there, so the 0.92 speed for older ears does not apply to it.
 
-## 4b. Voices: one per language, shared by Rafik and Rafika (`app/config.py`, `voice.voice_for(lang)`)
+## 4b. Voices: one per companion and language (`app/config.py`, `voice.voice_for(lang, companion)`)
 
-The voice follows the language only. Rafik and Rafika have their own personality, wording and avatar, but in
-one language they speak with the same voice.
+Rafik and Rafika each have their own voice in each language. The page sends `companion` (`male` / `female`,
+the character on screen) to `/api/tts` and `/api/tts/stream`; nothing sent = Rafik (pages from before);
+any other value = 422 (the browser voice speaks, nothing is guessed).
 
-| Variable | Language | Older names still read when it is empty | Unset |
-|---|---|---|---|
-| `ELEVENLABS_VOICE_DERJA` | Tunisian Derja (`ar`) | `ELEVENLABS_VOICE_ID_AR`, `ELEVENLABS_VOICE_ID_FEMALE_AR` | no ElevenLabs voice: the browser's (or Twilio's) own voice |
-| `ELEVENLABS_VOICE_FR` | French | `ELEVENLABS_VOICE_ID_FR`, `ELEVENLABS_VOICE_ID_FEMALE_FR` | same |
-| `ELEVENLABS_VOICE_EN` | English | `ELEVENLABS_VOICE_ID`, `ELEVENLABS_VOICE_ID_FEMALE` | premade "Brian" |
+| Companion | Derja (`ar`) | French | English | Fallbacks while migrating, in order | Unset |
+|---|---|---|---|---|---|
+| Rafik | `ELEVENLABS_VOICE_RAFIK_DERJA` | `ELEVENLABS_VOICE_RAFIK_FR` | `ELEVENLABS_VOICE_RAFIK_EN` | shared `ELEVENLABS_VOICE_DERJA` / `_FR` / `_EN`, then `ELEVENLABS_VOICE_ID_AR` / `_ID_FR` / `_ID` | browser voice; English: premade "Brian" |
+| Rafika | `ELEVENLABS_VOICE_RAFIKA_DERJA` | `ELEVENLABS_VOICE_RAFIKA_FR` | `ELEVENLABS_VOICE_RAFIKA_EN` | shared `ELEVENLABS_VOICE_DERJA` / `_FR` / `_EN`, then `ELEVENLABS_VOICE_ID_FEMALE_AR` / `_FEMALE_FR` / `_FEMALE` | browser voice (no default: Brian is male) |
 
-A missing Derja or French voice is never replaced by the English one: an English voice speaks French and Derja
-with an English accent. `/api/tts` and `/api/tts/stream` answer 422 for that language, no ElevenLabs request is
-made, and the browser voice says the answer; the other languages keep ElevenLabs. `/api/status` →
-`voice_languages` shows which languages have a voice. The older `ELEVENLABS_VOICE_ID` used to be every
-language's voice; it is now read for English only.
+The older `ELEVENLABS_VOICE_ID_FEMALE*` names were Rafika's and are read for her only; before this change
+they could become the shared voice and so Rafik's. A missing voice is never replaced by another language's
+voice (wrong accent) or the other companion's (wrong character): the endpoints answer 422 for it, no
+ElevenLabs request is made, the browser voice says the answer, and the other voices keep ElevenLabs.
+`/api/status` → `voice_languages` shows all six and which variable each comes from, never the IDs. Phone
+calls (Twilio) still speak as Rafik.
 
-**Choosing the three voices.** `.venv/bin/python scripts/voice_audition_v4.py` (or `... ar`, `... fr <voice_id>`)
+**Choosing the six voices.** `.venv/bin/python scripts/voice_audition_v4.py` (or `... ar`, `... fr <voice_id>`)
 makes every candidate of a language say the same everyday lines through the app's own v4 Turbo path, and writes
 `data/voices/audition/index.html` with a player per voice. Candidates were picked from ElevenLabs metadata
 (Tunisian accent for Derja, native French accent, conversational style). Metadata can't judge naturalness, so

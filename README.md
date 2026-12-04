@@ -248,7 +248,7 @@ More detail, including AI bounds, the data model and costs, is in [docs/ARCHITEC
 - **Backend:** Python, FastAPI, Pydantic, and YAML rule files.
 - **Data:** SQLite for local development, or Supabase Postgres in production, with pg_cron driving the scheduled calls.
 - **Front end:** a mobile-first web app in plain HTML, CSS and JavaScript, using the browser's Web Speech API as a fallback.
-- **Voice:** ElevenLabs, streamed with Eleven v4 Turbo and with one voice per language.
+- **Voice:** ElevenLabs, streamed with Eleven v4 Turbo, with a voice of their own for Rafik and for Rafika in each language.
 - **AI (optional):** Claude through the Anthropic SDK, or Google Gemini.
 - **Telephony (optional):** Twilio Programmable Voice.
 - **Hosting and CI:** Vercel and GitHub Actions.
@@ -300,7 +300,7 @@ Open http://localhost:8000 and click **Try as a patient** or **Try as a doctor**
 
 **It works with no keys at all.** Calls ring in the app, you can talk with the microphone in Chrome or type, and understanding uses rules. Copy `.env.example` to `.env` to add keys:
 
-- `ELEVENLABS_API_KEY` adds the natural voices of Rafik and Rafika, with one voice per language (`ELEVENLABS_VOICE_DERJA`, `_FR`, `_EN`). Test it with `npm run voice-check`.
+- `ELEVENLABS_API_KEY` adds the natural voices of Rafik and Rafika, with one voice per companion and language (`ELEVENLABS_VOICE_RAFIK_DERJA`, `_FR`, `_EN` and `ELEVENLABS_VOICE_RAFIKA_DERJA`, `_FR`, `_EN`). Test it with `npm run voice-check`.
 - `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` adds natural conversation, AI understanding, the AI safety screen, and real photo and report reading. Test it with `python scripts/llm_check.py`.
 - `TWILIO_*` and `PUBLIC_BASE_URL` add real phone calls.
 - `DATABASE_URL` switches from local SQLite to Supabase Postgres.

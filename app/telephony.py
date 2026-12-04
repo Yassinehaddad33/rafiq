@@ -61,7 +61,8 @@ def _speak(target, s: str, lang: str, companion: str = "male"):
 def _twiml(call: dict, sentences: list[str], ended: bool) -> Response:
     from twilio.twiml.voice_response import Gather, VoiceResponse
     lang = call["context"]["lang"]
-    who = (call.get("state") or {}).get("companion") or call["context"].get("companion") or "male"
+    who = (call.get("state") or {}).get("companion") or call["context"].get("companion")
+    who = "female" if who == "female" else "male"   # the voice table knows only these two
     vr = VoiceResponse()
     if ended:
         for s in sentences:

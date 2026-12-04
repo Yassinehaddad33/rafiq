@@ -129,9 +129,9 @@ def test_elevenlabs_gets_the_spoken_text_and_warm_settings(client, monkeypatch):
 
 
 def test_french_has_its_own_native_voice_never_the_english_one(monkeypatch):
-    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "", "en": "brian", "fr": ""})
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"male": {"ar": "", "en": "brian", "fr": ""}})
     assert voice.voice_for("fr") == "" and voice.voice_for("ar") == ""   # unset: no English accent in French
-    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "", "en": "brian", "fr": "french"})
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"male": {"ar": "", "en": "brian", "fr": "french"}})
     assert voice.voice_for("fr") == "french" and voice.voice_for("en") == "brian"
 
 
@@ -158,9 +158,9 @@ def test_every_word_the_model_is_told_to_avoid_is_one_the_filter_blocks():
 
 
 def test_each_companion_can_have_its_own_voice(monkeypatch):
-    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "shared-ar", "en": "brian", "fr": ""})
-    monkeypatch.setattr(config, "ELEVENLABS_COMPANION_VOICES",
-                        {"male": {"ar": "rafik-ar", "fr": ""}, "female": {"ar": "rafika-ar", "fr": "rafika-fr"}})
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"male": {"ar": "rafik-ar", "fr": "", "en": "brian"},
+                                                      "female": {"ar": "rafika-ar", "fr": "rafika-fr", "en": ""}})
     assert voice.voice_for("ar") == "rafik-ar" and voice.voice_for("ar", "female") == "rafika-ar"
-    assert voice.voice_for("fr", "female") == "rafika-fr" and voice.voice_for("fr", "male") == ""   # no shared FR
-    assert voice.voice_for("en", "female") == "brian"                                               # falls back
+    assert voice.voice_for("fr", "female") == "rafika-fr" and voice.voice_for("fr", "male") == ""
+    assert voice.voice_for("en", "female") == ""          # never Rafik's Brian for Rafika: the browser voice speaks
+    assert voice.voice_for("ar", "robot") == ""           # unknown companion: no voice, nothing guessed
