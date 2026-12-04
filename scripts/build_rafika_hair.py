@@ -32,6 +32,38 @@ TOP = B.GEOM["female"]["template"]     # the top of the head: lines each express
 G = B.GEOM["female"]
 
 
+EYE_HOLES = [(244, 214), (356, 212)]     # catalog.js CHARACTERS.female.eyes (layer pixels): never tinted as skin
+
+
+def hair_mask(a):
+    """her hair: dark warm brown, grown into its lighter strands (only those touching the dark core)"""
+    hsv = cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2HSV)
+    strong = (hsv[..., 2] < 110) & (hsv[..., 0] <= 25) & (hsv[..., 1] > 90)   # black clothes are far less saturated
+    weak = (hsv[..., 2] < 140) & (hsv[..., 0] <= 25) & (hsv[..., 1] > 70)
+    n, lab = cv2.connectedComponents(weak.astype(np.uint8))
+    keep = np.intersect1d(np.unique(lab[strong]), np.unique(lab[:250]))   # connected to the top of her head
+    keep = keep[keep > 0]
+    out = cv2.dilate(np.isin(lab, keep).astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool)
+    out[505:] = False                       # her hair ends above the chest: below is clothing, even black
+    return out
+
+
+def skin_weight(a, region):
+    """B channel of the masks: where a skin tone applies (soft), inside `region` (the face, the neck)"""
+    hsv = cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2HSV).astype(float)
+    hh, ss, vv = hsv[..., 0], hsv[..., 1] / 255, hsv[..., 2] / 255
+    # all of the region is skin except brows, lashes, the eyes and teeth (shine and lips take the tone too)
+    yy = np.mgrid[0:a.shape[0], 0:a.shape[1]][0]
+    teeth = (ss < 0.10) & (vv > 0.8) & (yy > 290) & (yy < 380)        # shine on the forehead stays skin
+    m = region & (vv > 0.35) & ~teeth
+    eyes = np.zeros(m.shape, np.uint8)
+    for x, y in EYE_HOLES:
+        cv2.ellipse(eyes, (x, y), (36, 26), 0, 0, 360, 1, -1)
+    m &= eyes == 0
+    m = cv2.morphologyEx(m.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    return cv2.GaussianBlur(m * 255, (0, 0), 1.2).astype(np.uint8)
+
+
 def face_mask(al):
     """the face, ears and neck of one cell (the skin, filled), cut under the neck"""
     a = np.asarray(al).astype(float)
@@ -66,7 +98,17 @@ def heads(ref):
         alpha *= np.clip((G["cut"] + 20 - yy) / 8, 0, 1)
         rgba = np.dstack([np.asarray(al), (alpha * 255).astype(np.uint8)])
         B.save(Image.fromarray(rgba, "RGBA"), ART / f"head_{n}_hair.webp", q=90)
+    head_skin(cells.keys())
     return smile
+
+
+def head_skin(names):
+    """headmask_<name>_hair.webp: B = skin (for the skin tone), on the stored head layer"""
+    for n in names:
+        rgba = np.asarray(Image.open(ART / f"head_{n}_hair.webp").convert("RGBA")).astype(float)
+        m = np.zeros(rgba.shape[:2] + (3,), np.uint8)
+        m[..., 2] = skin_weight(rgba[..., :3], rgba[..., 3] > 20)
+        Image.fromarray(m).save(ART / f"headmask_{n}_hair.webp", "WEBP", quality=85, method=6)
 
 
 def mouths():
@@ -98,6 +140,7 @@ def mouths():
                   Image.fromarray((m * np.asarray(head.getchannel("A")) / 255).astype("uint8")))
         out.save(ART / f"head_m-{shape}_hair.webp", "WEBP", quality=90, method=6)
         print(f"mouth {shape}: match {score:.2f}")
+    head_skin([f"m-{shape}" for shape in GM.SHAPES])
 
 
 def bodies(smile):
@@ -114,24 +157,51 @@ def bodies(smile):
         for n, cell in zip(names, B.cells(name + "_hair", cols, rows)):
             al, _, score = B.align(cell, smile, EYES)
             outfits.append((n, al if n in ("hoodie_cream", "dress_white", "tunic_white") else B.match_backdrop(al, ref_bg), score))   # cream clothes pass for backdrop there
-    yy = np.mgrid[0:h, 0:w][0]
+    yy, xx = np.mgrid[0:h, 0:w]
     for n, im, score in outfits:
         big = im.resize((w, h), Image.LANCZOS)
         big.filter(ImageFilter.UnsharpMask(1.4, 55, 2)).save(ART / f"body_{n}_hair.webp", "WEBP", quality=88, method=6)
         a = np.asarray(big).astype(float)
-        hsv = cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2HSV)
-        hair = (hsv[..., 2] < 110) & (hsv[..., 0] <= 25) & (hsv[..., 1] > 60)
-        clothes = B.silhouette(big, g) & (yy > g["cut"] - 6) & ~B.skin_mask(a) & ~hair
-        clothes = cv2.morphologyEx(clothes.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+        hair = hair_mask(a)
+        sil = B.silhouette(big, g)
+        near = cv2.dilate(sil.astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool)
+        sil |= near & (np.sqrt(((a - np.array(B.bg_color(big))) ** 2).sum(-1)) > 22)   # pale clothes at the edges
+        # her neck: the skin connected to the face (a camel or sand garment is skin-coloured but not connected)
+        k, lab = cv2.connectedComponents(B.skin_mask(a).astype(np.uint8))
+        ids = np.unique(lab[: g["cut"] - 6][lab[: g["cut"] - 6] > 0])
+        neck = np.isin(lab, ids) & (np.abs(xx - g["cx"]) < 75) & (yy < 480)
+        neck = cv2.dilate(neck.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        clothes = sil & (yy > g["cut"] - 6) & ~hair & ~neck
+        clothes = cv2.morphologyEx(clothes.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)).astype(bool) & ~hair & ~neck
+        k, lab, st, _ = cv2.connectedComponentsWithStats(clothes.astype(np.uint8))
+        clothes = np.isin(lab, [i for i in range(1, k) if st[i, cv2.CC_STAT_AREA] > 600])   # no specks on the neck
         m = np.zeros((h, w, 3), np.uint8)
-        m[..., 0] = cv2.GaussianBlur(clothes * 255, (5, 5), 0)
+        m[..., 0] = cv2.GaussianBlur(clothes.astype(np.uint8) * 255, (5, 5), 0)
+        oval = ((xx - 302) / 118.0) ** 2 + ((yy - 262) / 175.0) ** 2 < 1      # her face, not the backdrop beside the hair
+        face = sil & oval & (yy < g["cut"] - 6) & ~hair
+        m[..., 2] = skin_weight(a, (neck | face) & ~clothes & ~hair)
         Image.fromarray(m).save(ART / f"mask_{n}_hair.webp", "WEBP", quality=80, method=6)
         print(f"body {n}: match {score:.2f}")
     return len(outfits)
 
 
+def hijab_head_skin():
+    """headskin_<name>.webp: B = skin of the hijab look's heads (the face inside the scarf), for the skin tone"""
+    for p in sorted(ART.glob("head_*.webp")):
+        n = p.stem[5:]
+        if n.endswith("_hair"):
+            continue
+        rgba = np.asarray(Image.open(p).convert("RGBA")).astype(float)
+        scarf = np.asarray(Image.open(ART / f"headmask_{n}.webp").convert("L")) > 100
+        scarf = cv2.dilate(scarf.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        m = np.zeros(rgba.shape[:2] + (3,), np.uint8)
+        m[..., 2] = skin_weight(rgba[..., :3], (rgba[..., 3] > 20) & ~scarf)
+        Image.fromarray(m).save(ART / f"headskin_{n}.webp", "WEBP", quality=85, method=6)
+
+
 def main():
     ref = B.cells("female_core", 3, 2)[0]          # the hijab reference: same layer geometry for both looks
+    hijab_head_skin()
     smile = heads(ref)
     mouths()
     n = bodies(smile)
