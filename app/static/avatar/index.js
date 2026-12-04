@@ -40,7 +40,7 @@ function paint(cv, img, from = null, alpha = 1) {
 // A talking head: the base face with only an oval around the mouth taken from a mouth-shape head.
 // The drawn mouth-shape heads also widen the eyes, lift the brows and reshape the beard; showing them
 // whole made the entire face jump on every syllable. Cached per pair of pictures (they are per look).
-const MOUTH_HEADS = new Set(["ah", "ee", "oh"]), mouthCache = new Map();
+const MOUTH_HEADS = new Set(["ah", "ee", "oh", "m-mbp", "m-a", "m-o", "m-u", "m-e", "m-cons", "m-fv"]), mouthCache = new Map();
 function mouthOn(base, shape, [x, y, rx, ry]) {
   const key = base.src + "|" + shape.src;
   if (mouthCache.has(key)) return mouthCache.get(key);
@@ -144,7 +144,8 @@ async function layer(ch, kind, name, look) {
 }
 
 // ---------------------------------------------------------------- the rig (DOM)
-const HEADS_BY_VISEME = { rest: "smile", mbp: "smile", a: "ah", o: "oh", u: "oh", e: "ee", cons: "smile", fv: "ee" };   // cons: half-way loud consonants with no vowel near (no half-open drawing yet)
+// one drawn mouth per sound group, all on the smile face (scripts/gen_mouths.py)
+const HEADS_BY_VISEME = { rest: "smile", mbp: "m-mbp", a: "m-a", o: "m-o", u: "m-u", e: "m-e", cons: "m-cons", fv: "m-fv" };
 const STATE_HEAD = { idle: "smile", listening: "listening", thinking: "thinking", speaking: "smile" };
 // gestures: which drawn pose shows it (when the outfit has one), the face, and how the body moves
 const GESTURE = {
@@ -260,7 +261,7 @@ class Rafiq25D {
     } catch (e) { console.warn("[rafik] avatar art could not load:", e && e.message); this._fail(); }
   }
   _preload(ch, look) {   // every head of this look, decoded ahead, so lip-sync and expressions never wait
-    for (const n of ["blink", "ah", "oh", "ee", "listening", "thinking", "happy", "laughing", "concerned", "surprised", "encouraging"]) layer(ch, "head", n, look).then(decoded).catch(() => { });
+    for (const n of ["blink", ...Object.values(HEADS_BY_VISEME), "listening", "thinking", "happy", "laughing", "concerned", "surprised", "encouraging"]) layer(ch, "head", n, look).then(decoded).catch(() => { });
   }
   // the next head replaces the current one in a single step, once decoded (two faces never show at once)
   _showHeadNow(img, name, fade = false) {

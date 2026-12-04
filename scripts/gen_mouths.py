@@ -1,0 +1,156 @@
+"""Make Rafik's (and Rafika's) talking mouths: one head per mouth shape, on the SAME face.
+
+The drawn "ah/ee/oh" heads also changed the eyes, brows and beard, so the whole face jumped while he talked.
+This asks Gemini to redraw only the mouth of the smile head, lines each answer up with the smile head
+(template matching on the eyes and nose, which never change), and keeps ONLY a soft oval around the mouth
+from it: everything else is the smile head, pixel for pixel.
+
+Run on the owner's computer (needs the Gemini key, which is never printed):
+    pip install numpy pillow opencv-python
+    python scripts/gen_mouths.py --env PATH/TO/.env            (all shapes, both characters; skips ones made)
+    python scripts/gen_mouths.py --env PATH/TO/.env --only male:a --force
+    python scripts/gen_mouths.py --build                       (no Gemini: rebuild heads from design/avatar25d/mouths/)
+Raw answers go to design/avatar25d/mouths/<character>_<shape>.png; heads to app/static/avatar/art/<character>/head_m-<shape>.webp
+"""
+import base64, json, os, shutil, sys, time, urllib.error, urllib.request
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parents[1]
+ART = ROOT / "app" / "static" / "avatar" / "art"
+RAW = ROOT / "design" / "avatar25d" / "mouths"
+MODELS = ["gemini-2.5-flash-image", "gemini-3-pro-image-preview"]
+BACKDROP = (241, 230, 214)
+# mouth oval [cx, cy, rx, ry] per character, same as catalog.js; eyes+nose box used to line answers up
+CHAR = {"male": {"mouth": (306, 356, 50, 44), "anchor": (200, 190, 412, 320), "who": "the bearded man"},
+        "female": {"mouth": (300, 322, 48, 36), "anchor": (190, 175, 410, 290), "who": "the woman"}}
+SHAPES = {   # the sound groups voice-sync.js uses
+    "mbp": "lips gently pressed together and closed, as when saying 'm', 'b' or 'p'; relaxed, not smiling widely",
+    "cons": "mouth slightly open, relaxed and neutral, lips a little apart with only a hint of the upper teeth, as in the middle of saying 't', 'd', 'n' or 's'",
+    "a": "mouth open wide in a relaxed way, jaw dropped, as when saying 'aah'; tongue low, upper teeth visible",
+    "e": "mouth open and spread sideways, teeth visible, as when saying 'ee' or 'eh'",
+    "o": "lips rounded into an open 'O', as when saying 'oh'",
+    "u": "lips pushed forward and rounded into a small tight circle, as when saying 'oo'",
+    "fv": "upper front teeth resting lightly on the lower lip, as when saying 'f' or 'v'",
+}
+KEEP = ("Change ONLY the mouth and lips (and the jaw just as much as that mouth needs). Keep EVERYTHING else exactly "
+        "identical: the same eyes, eyelids and gaze, the same eyebrows, the same nose, hair, {beard}head angle, size and "
+        "position, the same lighting, colours and stylised 3D animated-film rendering, the same plain background. "
+        "Do not crop, zoom, shift or rotate. Square image.")
+
+
+def key_from(env_path):
+    k = os.environ.get("GEMINI_API_KEY")
+    if k:
+        return k.strip()
+    if env_path:
+        for line in Path(env_path).read_text(encoding="utf-8").splitlines():
+            if line.strip().startswith("GEMINI_API_KEY") and "=" in line:
+                return line.split("=", 1)[1].strip().strip('"').strip("'") or None
+    return None
+
+
+def call(model, key, png, prompt):
+    body = {"contents": [{"parts": [{"inline_data": {"mime_type": "image/png", "data": base64.b64encode(png).decode()}}, {"text": prompt}]}],
+            "generationConfig": {"responseModalities": ["IMAGE"], "imageConfig": {"aspectRatio": "1:1"}}}
+    req = urllib.request.Request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                                 data=json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": key})
+    with urllib.request.urlopen(req, timeout=180) as r:
+        data = json.load(r)
+    for c in data.get("candidates", []):
+        for p in c.get("content", {}).get("parts", []):
+            d = p.get("inlineData") or p.get("inline_data")
+            if d and d.get("data"):
+                return base64.b64decode(d["data"])
+    raise RuntimeError("no image in the answer: " + json.dumps(data)[:300])
+
+
+def base_rgb(ch):
+    """the smile head on the plain backdrop, padded to a square (what Gemini sees)"""
+    head = Image.open(ART / ch / "head_smile.webp").convert("RGBA")
+    side = max(head.size)
+    sq = Image.new("RGB", (side, side), BACKDROP)
+    sq.paste(head, (0, 0), head)
+    return head, sq
+
+
+def line_up(answer, ref, box):
+    """scale and move the answer so its eyes and nose land on the reference's (multi-scale template match)"""
+    a = np.asarray(answer.convert("RGB").resize(ref.size, Image.LANCZOS))
+    g, gr = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), cv2.cvtColor(np.asarray(ref), cv2.COLOR_RGB2GRAY)
+    x0, y0, x1, y1 = box
+    tpl = gr[y0:y1, x0:x1]
+    best = (-2, 1.0, 0, 0)
+    for s in np.arange(0.90, 1.105, 0.005):
+        gs = cv2.resize(g, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
+        if gs.shape[0] < tpl.shape[0] or gs.shape[1] < tpl.shape[1]:
+            continue
+        _, mx, _, loc = cv2.minMaxLoc(cv2.matchTemplate(gs, tpl, cv2.TM_CCOEFF_NORMED))
+        if mx > best[0]:
+            best = (mx, s, loc[0], loc[1])
+    score, s, lx, ly = best
+    M = np.float32([[s, 0, x0 - lx], [0, s, y0 - ly]])
+    out = cv2.warpAffine(a, M, ref.size, flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    return Image.fromarray(out), float(score)
+
+
+def build(ch, shape):
+    raw = RAW / f"{ch}_{shape}.png"
+    if not raw.exists():
+        return print("missing", raw.name)
+    head, sq = base_rgb(ch)
+    lined, score = line_up(Image.open(raw), sq, CHAR[ch]["anchor"])
+    if score < 0.8:
+        print(f"WARNING {ch} {shape}: the answer's face doesn't match the smile head (score {score:.2f}); check it or --force a new one")
+    cx, cy, rx, ry = CHAR[ch]["mouth"]
+    m = Image.new("L", sq.size, 0)
+    ImageDraw.Draw(m).ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=255)
+    m = m.filter(ImageFilter.GaussianBlur(9))
+    out = head.copy()
+    patch = lined.convert("RGBA").crop((0, 0) + head.size)
+    out.paste(patch, (0, 0), Image.fromarray((np.asarray(m.crop((0, 0) + head.size)) * (np.asarray(head.getchannel("A")) / 255)).astype("uint8")))
+    dst = ART / ch / f"head_m-{shape}.webp"
+    out.save(dst, "WEBP", quality=90, method=6)
+    mask = ART / ch / "headmask_smile.webp"   # same head outline: the hijab recolouring mask is the smile's
+    if mask.exists():
+        shutil.copyfile(mask, ART / ch / f"headmask_m-{shape}.webp")
+    print(f"built {dst.relative_to(ROOT)} (match {score:.2f})")
+
+
+def main():
+    args = sys.argv[1:]
+    jobs = [(c, s) for c in CHAR for s in SHAPES]
+    if "--only" in args:
+        jobs = [tuple(j.split(":")) for j in args[args.index("--only") + 1].split(",")]
+    RAW.mkdir(parents=True, exist_ok=True)
+    if "--build" not in args:
+        key = key_from(args[args.index("--env") + 1] if "--env" in args else None)
+        if not key:
+            sys.exit("No GEMINI_API_KEY found (environment or --env file)")
+        model_ok = None
+        for ch, shape in jobs:
+            dst = RAW / f"{ch}_{shape}.png"
+            if dst.exists() and "--force" not in args:
+                print("skip", dst.name); continue
+            _, sq = base_rgb(ch)
+            buf = __import__("io").BytesIO(); sq.save(buf, "PNG")
+            beard = "beard, moustache, " if ch == "male" else "hijab, "
+            prompt = f"Redraw {CHAR[ch]['who']}'s mouth: {SHAPES[shape]}. " + KEEP.format(beard=beard)
+            for model in ([model_ok] if model_ok else MODELS):
+                try:
+                    dst.write_bytes(call(model, key, buf.getvalue(), prompt)); model_ok = model
+                    print("ok", dst.name, "with", model); break
+                except urllib.error.HTTPError as e:
+                    print("fail", dst.name, model, e.code, e.read().decode(errors="replace")[:300].replace(key, "***"))
+                except Exception as e:
+                    print("fail", dst.name, model, str(e)[:300].replace(key, "***"))
+            time.sleep(2)
+    for ch, shape in jobs:
+        build(ch, shape)
+
+
+if __name__ == "__main__":
+    main()
