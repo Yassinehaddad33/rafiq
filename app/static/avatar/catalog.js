@@ -4,13 +4,13 @@
 // design/avatar25d/README.md for how it is made).
 
 export const ART = "/static/avatar/art";
-// bump when the pictures change (2026-12-04: Rafika without the hijab by default), so no phone keeps the old ones
-export const ART_VERSION = "2026-12-04g";
+// bump when the pictures change (2026-12-05: lip-sync mouths rebuilt, his beard kept beside the moustache), so no phone keeps the old ones
+export const ART_VERSION = "2026-12-05a";
 
 // geometry of each character's art (pixels of the stored layers, see art/<character>/manifest.json)
 export const CHARACTERS = {
-  male: { id: "male", label: "Male", defaultOutfit: "jebba_white", size: [616, 621], neck: [277, 444], eyes: [[252, 234], [359, 234]], headTop: 30, mouth: [306, 356, 50, 44] },
-  female: { id: "female", label: "Female", defaultOutfit: "dress_cream", size: [616, 621], neck: [303, 378], eyes: [[244, 214], [356, 212]], headTop: 40, mouth: [300, 322, 48, 36] },
+  male: { id: "male", label: "Male", defaultOutfit: "jebba_white", size: [616, 621], neck: [277, 444], eyes: [[252, 234], [359, 234]], headTop: 30, mouth: [312, 366, 64, 62] },
+  female: { id: "female", label: "Female", defaultOutfit: "dress_cream", size: [616, 621], neck: [303, 378], eyes: [[244, 214], [356, 212]], headTop: 40, mouth: [302, 326, 58, 44] },
 };
 
 export const CATEGORIES = [

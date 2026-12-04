@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MAPS = ROOT / "design" / "avatar25d" / "colourmaps"
 ART = ROOT / "app" / "static" / "avatar" / "art" / "female"
 EYES = (210, 180, 398, 308)                  # eyes and nose, layer pixels
-MOUTH = {"female": (300, 322, 48, 36), "male": (306, 356, 50, 44)}   # gen_mouths.py CHAR.<ch>.mouth
+MOUTH = {"female": (302, 326, 58, 44), "male": (312, 366, 64, 62)}   # gen_mouths.py CHAR.<ch>.mouth
 SHAPES = ["a", "cons", "e", "fv", "mbp", "o", "u"]
 CORE = B.SHEETS["female"]["core"][3]
 
