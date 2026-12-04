@@ -178,7 +178,7 @@ const I18N = { ar: {
   "Keep your changes?": "تحبّ تخلّي التغييرات؟", "Leave without saving": "اخرج من غير ما تسجّل", "Tap an expression to see it on Rafik.": "انقر على تعبير باش تشوفو على رفيق.",
   "Rafik's pictures could not load. Your choices are saved and the call works as usual.": "تصاور رفيق ما تحلّوش. اختياراتك محفوظة والمكالمة تخدم عادي.",
   "Summer": "صيفي", "Formal": "رسمي", "Outfit colour": "لون اللبسة", "Hijab colour": "لون الحجاب", "Chechia colour": "لون الشاشية",
-  "Classic red": "أحمر تقليدي", "Summer cream": "كريمي صيفي", "No glasses": "بلاش مناظر", "Sunglasses": "مناظر شمس", "Lighter": "أفتح",
+  "Classic red": "أحمر تقليدي", "Summer cream": "كريمي صيفي", "No glasses": "بلاش مناظر", "No hijab": "بلاش حجاب", "Hijab": "حجاب", "Sunglasses": "مناظر شمس", "Lighter": "أفتح",
   "Content": "مرتاح", "Listening": "يسمع", "Surprised": "متعجّب", "Thinking": "يخمّم", "Encouraging": "يشجّع", "Happy": "فرحان",
   "Concerned": "مهموم عليك", "Laughing": "يضحك", "Speaking": "يحكي",
   "White jebba": "جبّة بيضاء", "Burgundy jebba": "جبّة عنّابي", "Sand jebba": "جبّة رملي", "Teal jebba": "جبّة زرقاء خضراء",

@@ -43,3 +43,13 @@ public or commercial release (likeness, cultural details, quality on real device
 Gesture poses for the other outfits and for the female character: those outfits act gestures out with
 head expressions, motion and small effects instead. To add them, generate a 4×2 sheet like
 `male_gestures_a.png`, add it to `SHEETS` in the build script, and list the poses in `catalog.js` (`gestures`).
+
+## Rafika without the hijab (2026-12-04)
+
+Rafika shows her hair by default; the hijab is an accessory in the editor (`HEADWEAR` in `catalog.js`).
+`hair/kontext_dress_cream.jpg` is `body_dress_cream` edited with FLUX.1 Kontext [dev] (free Hugging Face
+Space, prompt: remove only the hijab, shoulder-length wavy dark brown hair, same face, framing and style).
+`scripts/build_rafika_hair.py` puts that hair and neck on every outfit (plain round neckline in the
+outfit's colour where the hijab covered it) and cuts every head down to the face, so expressions and
+mouth shapes are the drawn ones. The model is under the FLUX.1 [dev] Non-Commercial Licence; check its
+terms for outputs before any commercial release.

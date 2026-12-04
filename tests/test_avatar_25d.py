@@ -147,3 +147,18 @@ def test_lip_sync_shapes_in_node():
     r = subprocess.run(["node", str(ROOT / "tests" / "js" / "voice-sync.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "voice sync checks passed" in r.stdout
+
+
+def test_rafika_hair_by_default_hijab_as_accessory():
+    """She shows her hair unless the hijab accessory is chosen: every body and head has its hair layer."""
+    cat = _read(AV / "catalog.js")
+    assert 'headwear: "none"' in cat and '{ id: "hijab", label: "Hijab" }' in cat
+    man = json.loads((ART / "female" / "manifest.json").read_text())
+    heads = [p.stem[5:] for p in (ART / "female").glob("head_*.webp") if not p.stem.endswith("_hair")]
+    for b in man["bodies"]:
+        for f in (f"body_{b}_hair", f"mask_{b}_hair"):
+            assert _webp_size(ART / "female" / f"{f}.webp") == tuple(man["size"]), f
+    for n in heads:
+        assert _webp_size(ART / "female" / f"head_{n}_hair.webp") == tuple(man["size"]), n
+    assert 'look.headwear !== "hijab"' in _read(AV / "index.js")
+    assert "HEADWEAR" in _read(AV / "studio.js") and "headwear" in _read(AV / "prefs.js")

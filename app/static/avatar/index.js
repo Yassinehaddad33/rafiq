@@ -15,8 +15,8 @@
 //   beginEdit() draft setDraft(patch) setDraftCharacter(id) applyDraft() resetDraft() cancelEdit() dirty
 //   portrait                    data: URL of the face, for chat bubbles (event "rafik-avatar" type "portrait")
 //   layers(look, char)          {body, head} image URLs for picture cards
-import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=7";
-import * as Prefs from "./prefs.js?v=7";
+import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=8";
+import * as Prefs from "./prefs.js?v=8";
 
 const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
 const HOSTS = { home: "avHomeHost", talk: "avTalkHost", avatar: "avStudioHost" };
@@ -114,9 +114,10 @@ function queued(fn) { const run = tintChain.then(() => new Promise(r => setTimeo
 /** URL of a layer with this look's colours ("head" or "body" or "gesture"), recoloured on a canvas when needed */
 async function layer(ch, kind, name, look) {
   const outfitHex = kind !== "head" && (find(OUTFIT_COLORS, look.outfitColor) || {}).color;
-  const hijabHex = ch === "female" && (find(HIJAB_COLORS, look.hijab) || {}).color;
+  const hair = ch === "female" && look.headwear !== "hijab";   // no hijab: the hair layers (face-only heads, bodies with hair)
+  const hijabHex = ch === "female" && !hair && (find(HIJAB_COLORS, look.hijab) || {}).color;
   const tone = (find(SKIN_TONES, look.skin) || {}).id !== "original" ? find(SKIN_TONES, look.skin).tone : null;
-  const file = kind === "head" ? `head_${name}` : kind === "body" ? `body_${name}` : `gesture_${name}`;
+  const file = (kind === "head" ? `head_${name}` : kind === "body" ? `body_${name}` : `gesture_${name}`) + (hair && kind !== "gesture" ? "_hair" : "");
   const src = url(ch, file);
   if (!outfitHex && !hijabHex && !tone) return src;
   const key = [ch, file, outfitHex, hijabHex, look.skin].join("|");
@@ -128,7 +129,7 @@ async function layer(ch, kind, name, look) {
     const data = g.getImageData(0, 0, w, h);
     const masks = async file => { const m = await loadImg(url(ch, file)); const mc = document.createElement("canvas"); mc.width = w; mc.height = h; const mg = mc.getContext("2d", { willReadFrequently: true }); mg.drawImage(m, 0, 0, w, h); return mg.getImageData(0, 0, w, h).data; };
     const jobs = [];
-    if (outfitHex) { const m = await masks(kind === "body" ? `mask_${name}` : `gmask_${name}`); jobs.push({ color: hex(outfitHex), at: p => m[p * 4] / 255 }); }
+    if (outfitHex) { const m = await masks(kind === "body" ? `mask_${name}${hair ? "_hair" : ""}` : `gmask_${name}`); jobs.push({ color: hex(outfitHex), at: p => m[p * 4] / 255 }); }
     if (hijabHex) {
       const m = await masks(kind === "head" ? `headmask_${name}` : kind === "body" ? `mask_${name}` : `gmask_${name}`);
       const chan = kind === "head" ? 0 : 1;
@@ -451,7 +452,7 @@ class Rafiq25D {
     if (!reduceMQ.matches) {
       const talk = this.state === "speaking" ? this.level : 0;
       const tilt = 0.5 * Math.sin(s * 0.45) + (this.state === "listening" ? 0.9 : 0) + talk * 0.4 * Math.sin(s * 2.3);
-      const still = this.shown.ch === "female";   // the hijab continues on the body picture: the head never moves on its own
+      const still = this.shown.ch === "female";   // the hijab or hair continues on the body picture: the head never moves on its own
       this._prop("--tilt", still ? "0deg" : Math.max(-1.2, Math.min(1.2, tilt)).toFixed(2) + "deg");
       this._prop("--nod", still ? "0%" : (talk * 0.35).toFixed(2) + "%");
     }
