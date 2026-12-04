@@ -68,7 +68,7 @@
   const put = (chars, v) => { for (const c of chars) V[c] = v; };
   put("aàâäáã", "a"); put("eéèêëiîïíyÿ", "e"); put("oôöó", "o"); put("uùûüúw", "u");
   put("mbp", "mbp"); put("fv", "fv");
-  put("اآأإىةعحهء", "a"); put("يئ", "e"); put("وؤ", "u"); put("بم", "mbp"); put("ف", "fv"); put("شج", "u");
+  put("اآأإىة", "a");   // ع ح ه ء are throat consonants, not open vowels put("يئ", "e"); put("وؤ", "u"); put("بم", "mbp"); put("ف", "fv"); put("شج", "u");
   const visemeAt = (text, i) => {
     const c = (text[i] || " ").toLowerCase(), n = (text[i + 1] || "").toLowerCase(), p = (text[i - 1] || "").toLowerCase();
     if (/[ً-ْـ]/.test(c)) return i > 0 ? visemeAt(text, i - 1) : "rest";   // Arabic vowel marks, tatweel: keep the letter's shape
@@ -78,6 +78,20 @@
     if (c === "h" && /[cs]/.test(p)) return "u";                                     // ch, sh: rounded lips
     if (c === "p" && n === "h") return "fv";                                         // ph
     return V[c] || (/[\p{L}\p{N}]/u.test(c) ? "cons" : "rest");
+  };
+  // A consonant takes the lips of the vowel next to it in the same word (coarticulation): the mouth
+  // moves about once a syllable instead of on every letter. "cons" = no written vowel near (Arabic
+  // script usually leaves short vowels out): viseme() then opens and closes with the voice's loudness.
+  const VOWEL = new Set(["a", "e", "o", "u"]);
+  const shapeAt = (text, i) => {
+    const v = visemeAt(text, i);
+    if (v !== "cons") return v;
+    for (const k of [i + 1, i + 2, i - 1]) {
+      const w = k >= 0 && k < text.length ? visemeAt(text, k) : "rest";
+      if (VOWEL.has(w)) return w;
+      if (w === "rest" && k > i) break;                                           // end of the word
+    }
+    return "cons";
   };
   // index of the character being said right now
   let ptr = 0;
@@ -95,7 +109,7 @@
       const i = Math.floor(p.currentTime / p.duration * sp.text.length);
       return { text: sp.text, i };
     }
-    if (sp.est && sp.at) {                                                          // browser voice: ~13 letters/s from the last word
+    if (sp.est && sp.at && sp.bound) {                                              // only voices that report each word                                                          // browser voice: ~13 letters/s from the last word
       const i = sp.from + Math.floor((performance.now() - sp.at) / 1000 * 13);
       const end = sp.text.slice(sp.from).search(/\s|$/) + sp.from;                 // don't run past the current word
       return { text: sp.text, i: Math.min(i, end) };
@@ -107,9 +121,10 @@
   const viseme = level => {
     const at = speechIndex();
     let want;
-    if (at && at.i >= 0) want = visemeAt(at.text, at.i);
+    if (at && at.i >= 0) want = shapeAt(at.text, at.i);
     else if (at) want = "rest";
-    else want = level < 0.07 ? "rest" : level < 0.25 ? "cons" : level < 0.55 ? "e" : "a";   // no text known: follow loudness
+    else want = "cons";                                                             // no text known: follow loudness
+    if (want === "cons") want = level < 0.12 ? "rest" : level < 0.4 ? "cons" : "a";
     if (want !== "rest" && want !== "mbp" && level < 0.03 && realLevel() !== null) want = "rest";
     return want;
   };

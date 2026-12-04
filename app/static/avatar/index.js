@@ -15,8 +15,8 @@
 //   beginEdit() draft setDraft(patch) setDraftCharacter(id) applyDraft() resetDraft() cancelEdit() dirty
 //   portrait                    data: URL of the face, for chat bubbles (event "rafik-avatar" type "portrait")
 //   layers(look, char)          {body, head} image URLs for picture cards
-import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=6";
-import * as Prefs from "./prefs.js?v=6";
+import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=7";
+import * as Prefs from "./prefs.js?v=7";
 
 const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
 const HOSTS = { home: "avHomeHost", talk: "avTalkHost", avatar: "avStudioHost" };
@@ -28,12 +28,35 @@ const url = (ch, file) => `${ART}/${ch}/${file}.webp?v=${ART_VERSION}`;
 // ---------------------------------------------------------------- images and recolouring
 const images = new Map();
 // replace a canvas's picture in one step (sized to the art on first use)
-function paint(cv, img) {
-  const w = img.naturalWidth, h = img.naturalHeight;
+// (from: the previous picture, kept fully drawn underneath while the new one fades in to `alpha`)
+function paint(cv, img, from = null, alpha = 1) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const g = cv.getContext("2d");
-  g.clearRect(0, 0, w, h); g.drawImage(img, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (from && alpha < 1) { g.drawImage(from, 0, 0); g.globalAlpha = alpha; }
+  g.drawImage(img, 0, 0); g.globalAlpha = 1;
 }
+// A talking head: the base face with only an oval around the mouth taken from a mouth-shape head.
+// The drawn mouth-shape heads also widen the eyes, lift the brows and reshape the beard; showing them
+// whole made the entire face jump on every syllable. Cached per pair of pictures (they are per look).
+const MOUTH_HEADS = new Set(["ah", "ee", "oh"]), mouthCache = new Map();
+function mouthOn(base, shape, [x, y, rx, ry]) {
+  const key = base.src + "|" + shape.src;
+  if (mouthCache.has(key)) return mouthCache.get(key);
+  const c = document.createElement("canvas"); c.width = base.naturalWidth; c.height = base.naturalHeight;
+  const g = c.getContext("2d");
+  g.drawImage(shape, 0, 0);
+  g.globalCompositeOperation = "destination-in";   // keep the mouth oval, its edge feathered
+  g.setTransform(rx, 0, 0, ry, x, y);
+  const r = g.createRadialGradient(0, 0, 0, 0, 0, 1.2); r.addColorStop(0.75, "#000"); r.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = r; g.fillRect(-20, -20, 40, 40);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "destination-over"; g.drawImage(base, 0, 0);
+  if (mouthCache.size > 24) mouthCache.clear();
+  mouthCache.set(key, c);
+  return c;
+}
+const FADE_MS = 60;   // mouth shapes blend into each other instead of cutting
 function loadImg(src) {
   if (!images.has(src)) images.set(src, new Promise((ok, no) => { const i = new Image(); i.decoding = "async"; i.onload = () => ok(i); i.onerror = () => { images.delete(src); no(new Error("missing " + src)); }; i.src = src; }));
   return images.get(src);
@@ -121,7 +144,7 @@ async function layer(ch, kind, name, look) {
 }
 
 // ---------------------------------------------------------------- the rig (DOM)
-const HEADS_BY_VISEME = { rest: "smile", mbp: "smile", a: "ah", o: "oh", u: "oh", e: "ee", cons: "ee", fv: "ee" };
+const HEADS_BY_VISEME = { rest: "smile", mbp: "smile", a: "ah", o: "oh", u: "oh", e: "ee", cons: "smile", fv: "ee" };   // cons: half-way loud consonants with no vowel near (no half-open drawing yet)
 const STATE_HEAD = { idle: "smile", listening: "listening", thinking: "thinking", speaking: "smile" };
 // gestures: which drawn pose shows it (when the outfit has one), the face, and how the body moves
 const GESTURE = {
@@ -240,7 +263,11 @@ class Rafiq25D {
     for (const n of ["blink", "ah", "oh", "ee", "listening", "thinking", "happy", "laughing", "concerned", "surprised", "encouraging"]) layer(ch, "head", n, look).then(decoded).catch(() => { });
   }
   // the next head replaces the current one in a single step, once decoded (two faces never show at once)
-  _showHeadNow(img, name) { paint(this.headCv, img); this.headName = name; }
+  _showHeadNow(img, name, fade = false) {
+    this._fade = fade && this.headPic && !reduceMQ.matches ? { from: this.headPic, t0: performance.now() } : null;
+    this.headPic = img; this.headName = name;
+    if (!this._fade) paint(this.headCv, img);   // else the loop fades it in
+  }
   // called every frame with the head the state wants; one change at a time, the latest wish wins
   async _setHead(name) {
     this.wantHead = name;
@@ -250,9 +277,14 @@ class Rafiq25D {
       while (this.wantHead !== this.headName) {
         const n = this.wantHead, token = this.lookKey, { ch, look } = this.shown;
         const src = await layer(ch, "head", n, look);
-        await decoded(src); const img = await loadImg(src);
+        await decoded(src); let img = await loadImg(src);
+        const mouth = MOUTH_HEADS.has(n) && CHARACTERS[ch].mouth;
+        if (mouth) {   // only the mouth changes: on the concerned face during safety messages, else the smile
+          const bsrc = await layer(ch, "head", this.mood === "concern" ? "concerned" : "smile", look);
+          await decoded(bsrc); img = mouthOn(await loadImg(bsrc), img, mouth);
+        }
         if (token !== this.lookKey) break;            // the look changed meanwhile: _refresh shows the right head
-        this._showHeadNow(img, n);
+        this._showHeadNow(img, n, this.state === "speaking" || this.override === "__speak");
       }
     } catch (e) { this._headRetryAt = performance.now() + 3000; }   // keep the current head; don't re-request a missing one every frame
     this._headBusy = false;
@@ -307,7 +339,7 @@ class Rafiq25D {
   _wantedHead() {
     if (this.override === "__speak") return HEADS_BY_VISEME[["a", "e", "o", "rest"][Math.floor(performance.now() / 160) % 4]];
     if (this.override) return this.override;
-    if (this.mood === "concern") return this.state === "speaking" ? HEADS_BY_VISEME[this.shape] || "concerned" : "concerned";
+    if (this.mood === "concern") return this.state === "speaking" && MOUTH_HEADS.has(HEADS_BY_VISEME[this.shape]) ? HEADS_BY_VISEME[this.shape] : "concerned";
     if (this.gesture) return this.gesture.head;
     if (this.state === "speaking") return HEADS_BY_VISEME[this.shape] || "smile";
     const h = STATE_HEAD[this.state] || "smile";
@@ -406,9 +438,14 @@ class Rafiq25D {
     if (this.state === "speaking" && voice) {
       const raw = voice.level(s); this.level += (raw - this.level) * (raw > this.level ? 0.6 : 0.16);
       const want = voice.viseme(this.level) || "rest";
-      if (want !== this.shape && (s - this.shapeSince > 0.07 || want === "mbp")) { this.shape = want; this.shapeSince = s; }
+      if (want !== this.shape && (s - this.shapeSince > 0.08 || want === "mbp")) { this.shape = want; this.shapeSince = s; }
     } else { this.shape = "rest"; this.level *= 0.9; }
     this._setHead(this._wantedHead());
+    if (this._fade) {
+      const a = (ms - this._fade.t0) / FADE_MS;
+      paint(this.headCv, this.headPic, a < 1 ? this._fade.from : null, Math.max(0, a));
+      if (a >= 1) this._fade = null;
+    }
     // breathing is a CSS animation (avatar.css); only the head's tilt and nod follow the voice here
     if (!reduceMQ.matches) {
       const talk = this.state === "speaking" ? this.level : 0;

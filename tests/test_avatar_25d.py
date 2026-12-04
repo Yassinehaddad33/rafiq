@@ -135,3 +135,10 @@ def test_editor_data_in_node():
     r = subprocess.run(["node", str(ROOT / "tests" / "js" / "avatar25d.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "avatar checks passed" in r.stdout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
+def test_lip_sync_shapes_in_node():
+    r = subprocess.run(["node", str(ROOT / "tests" / "js" / "voice-sync.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "voice sync checks passed" in r.stdout
