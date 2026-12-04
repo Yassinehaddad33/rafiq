@@ -28,12 +28,11 @@ RAW = ROOT / "design" / "avatar25d" / "mouths"
 MODELS = ["gemini-2.5-flash-image", "gemini-3-pro-image-preview"]
 BACKDROP = (241, 230, 214)
 # mouth oval [cx, cy, rx, ry] per character, same as catalog.js; eyes+nose box used to line answers up
-# The oval covers everything the redrawn mouth changed, not only the lips: the redraws also move the
-# moustache (male) and the mouth corners (both), so a lips-only oval leaves two versions of the face
-# showing. Measured on head_smile: moustache y 303-333, mouth line x 258-370 y 335-343 (male);
-# mouth line x 248-352 y 296-312 (female).
-CHAR = {"male": {"mouth": (312, 366, 64, 62), "anchor": (200, 190, 412, 320), "who": "the bearded man"},
-        "female": {"mouth": (302, 326, 58, 44), "anchor": (190, 175, 410, 290), "who": "the woman"}}
+# The app shows the oval fully only out to 0.75 of its radius (fading to 1.2), so the oval is sized for that
+# core to hold the whole mouth line: x 244-358 y 326-351 plus the open shapes' jaw (male: his heads differ from
+# the smile only there, see MALE_LIPS); x 248-352 y 296-312 (female, whose redraws also move the mouth corners).
+CHAR = {"male": {"mouth": (302, 352, 90, 60), "anchor": (200, 190, 412, 320), "who": "the bearded man"},
+        "female": {"mouth": (302, 326, 76, 50), "anchor": (190, 175, 410, 290), "who": "the woman"}}
 SHAPES = {   # the sound groups voice-sync.js uses
     "mbp": "lips gently pressed together and closed, as when saying 'm', 'b' or 'p'; relaxed, not smiling widely",
     "cons": "mouth slightly open, relaxed and neutral, lips a little apart with only a hint of the upper teeth, as in the middle of saying 't', 'd', 'n' or 's'",
@@ -156,21 +155,32 @@ def from_grid(path):
             print(f"cut {ch}_{shape}.png (scale {1 / t:.2f}, match {score:.2f})")
 
 
-def beard_back(sq, lined, size):
-    """mask of where the smile head's beard goes back on top: the redraws draw a narrower beard, so beside the
-    moustache and on the cheeks their skin showed as pale grey smudges in the oval. Only above the mouth line
-    or outside the mouth-and-chin core, so the dropped jaw and lower lip of the open shapes stay."""
-    grey = lambda im: cv2.cvtColor(np.asarray(im.convert("RGB")), cv2.COLOR_RGB2GRAY)
-    soft = lambda x, s: cv2.GaussianBlur(x.astype(np.float32), (0, 0), s)
-    core = np.zeros(sq.size[::-1], np.uint8)
-    cv2.ellipse(core, BEARD_CORE[:2], BEARD_CORE[2:], 0, 0, 360, 1, -1)
-    where = soft(np.maximum(np.mgrid[:core.shape[0], :core.shape[1]][0] < MOUTH_LINE, 1 - core), 4)
-    w = np.clip(soft(grey(sq) < 110, 2) * soft(grey(lined) > 120, 2) * 1.5, 0, 1) * where   # smile beard, redraw skin
-    return Image.fromarray((w[:size[1], :size[0]] * 255).astype(np.uint8))
+# Rafik only: his redraws reshape the beard and moustache around the lips, and any of that in the oval showed
+# as a second moustache or grey smudges. So each redraw is kept only inside a tight ellipse around its own
+# lips [cx, cy, rx, ry], on the smile head with the smile's lips painted out; beard and moustache stay the
+# smile's. Measured by eye on the lined-up design/avatar25d/mouths/male_*.png (layer pixels).
+MALE_LIPS = {"mbp": (300, 340, 55, 11), "cons": (305, 344, 49, 16), "a": (306, 362, 47, 28), "e": (304, 351, 57, 25),
+             "o": (302, 358, 29, 32), "u": (305, 354, 33, 28), "fv": (306, 351, 50, 23)}
+SMILE_LIPS = [(244, 327), (270, 333), (300, 330), (330, 333), (356, 326), (356, 338), (330, 347), (300, 351), (270, 348), (244, 340)]
 
 
-# male head_smile, layer pixels: just under the moustache, and the lips + chin + goatee core [cx, cy, rx, ry]
-MOUTH_LINE, BEARD_CORE = 338, (312, 385, 60, 72)
+def smile_lips(a):
+    """where the male smile head's lips are (inside SMILE_LIPS, minus the moustache hairs hanging over them)"""
+    grey, red = cv2.cvtColor(a, cv2.COLOR_RGB2GRAY), cv2.cvtColor(a, cv2.COLOR_RGB2LAB)[..., 1]
+    poly = np.zeros(grey.shape, np.uint8)
+    cv2.fillPoly(poly, [np.array(SMILE_LIPS)], 1)
+    return (poly > 0) & ~((grey < 100) & (red < 150))
+
+
+def paint_out(a, m):
+    """a (picture or mask) with region m filled, column by column, by what is just below it"""
+    fill = a.copy()
+    for x in np.unique(np.where(m)[1]):
+        ys = np.where(m[:, x])[0]
+        fill[ys, x] = a[ys.max() + 3, x]
+    w = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.2)
+    w = w[..., None] if a.ndim == 3 else w
+    return a * (1 - w) + cv2.GaussianBlur(fill, (0, 0), 2.5) * w
 
 
 def build(ch, shape):
@@ -181,6 +191,13 @@ def build(ch, shape):
     lined, score = line_up(Image.open(raw), sq, CHAR[ch]["anchor"])
     if score < 0.8:
         print(f"WARNING {ch} {shape}: the answer's face doesn't match the smile head (score {score:.2f}); check it or --force a new one")
+    if ch == "male":
+        lx, ly, lrx, lry = MALE_LIPS[shape]
+        w = np.zeros(sq.size[::-1], np.float32)
+        cv2.ellipse(w, (lx, ly), (lrx, lry), 0, 0, 360, 1, -1)
+        w = cv2.GaussianBlur(w, (0, 0), 2.5)
+        band = smile_lips(np.asarray(sq))
+        lined = Image.fromarray((paint_out(np.asarray(sq), band) * (1 - w[..., None]) + np.asarray(lined) * w[..., None]).astype(np.uint8))
     cx, cy, rx, ry = CHAR[ch]["mouth"]
     m = Image.new("L", sq.size, 0)
     ImageDraw.Draw(m).ellipse((cx - rx, cy - ry, cx + rx, cy + ry), fill=255)
@@ -188,10 +205,16 @@ def build(ch, shape):
     out = head.copy()
     patch = lined.convert("RGBA").crop((0, 0) + head.size)
     out.paste(patch, (0, 0), Image.fromarray((np.asarray(m.crop((0, 0) + head.size)) * (np.asarray(head.getchannel("A")) / 255)).astype("uint8")))
-    if ch == "male":
-        out.paste(head, (0, 0), beard_back(sq, lined, head.size))
     dst = ART / ch / f"head_m-{shape}.webp"
     out.save(dst, "WEBP", quality=90, method=6)
+    if ch == "male":   # his skin-tone mask made the same way: the smile's, lips painted out, the colour rule in the new lips
+        from build_avatar25d import skin_mask
+        H, W = head.size[1], head.size[0]
+        smile = np.asarray(Image.open(ART / ch / "headskin_smile.webp").convert("RGB"))[..., 2].astype(np.float32)
+        rule = (skin_mask(np.asarray(out.convert("RGB")).astype(float)) & (np.asarray(out.getchannel("A")) > 20)) * 255.0
+        skin = np.zeros((H, W, 3), np.uint8)
+        skin[..., 2] = np.clip(paint_out(smile, band[:H, :W]) * (1 - w[:H, :W]) + rule * w[:H, :W], 0, 255)
+        Image.fromarray(skin).save(ART / ch / f"headskin_m-{shape}.webp", "WEBP", quality=85, method=6)
     mask = ART / ch / "headmask_smile.webp"   # same head outline: the hijab recolouring mask is the smile's
     if mask.exists():
         shutil.copyfile(mask, ART / ch / f"headmask_m-{shape}.webp")
