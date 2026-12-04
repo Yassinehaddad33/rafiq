@@ -37,7 +37,7 @@ function page(session = { url: "wss://x", voice_id: "v", voice_settings: {}, tex
   const PLAYER = { currentTime: 0, duration: NaN, play() { w.playing = true; return Promise.resolve(); }, pause() { w.playing = false; } };
   const fetch = async (_, o) => (w.asked = JSON.parse(o.body), { ok: httpStatus === 200, status: httpStatus, json: async () => session, text: async () => "off" });
   const env = { MediaSource: Object.assign(MS, { isTypeSupported: () => true }), WebSocket: WS, PLAYER, fetch,
-    URL: { createObjectURL: () => "blob:x", revokeObjectURL() { } }, window: { MediaSource: MS }, console: { warn() { } },
+    URL: { createObjectURL: () => "blob:x", revokeObjectURL() { } }, window: (w.win = { MediaSource: MS }), console: { warn() { } },
     TOKEN: "t", LANG: "en", persona: () => who, VOICE_WAIT_MS: 200, finishSpeech: () => { w.finished++; } };
   const make = new Function(...Object.keys(env), `let GEN = 1, AUDIO = null;
     ${code}
@@ -118,6 +118,20 @@ await test("a connection lost mid-answer plays what arrived, then says the missi
   assert.ok(w.ended, "what arrived is played to its end"); assert.deepEqual(w.from, []);
   PLAYER.onended(); await tick();
   assert.deepEqual(w.from, [1], "the second part, which never arrived, is said next");
+});
+
+await test("lip-sync timings line up whether ElevenLabs counts them per chunk or from the start", async () => {
+  const timed = (text, t0) => ({ chars: [...text], char_start_times_ms: [...text].map((_, i) => t0 + i * 30), char_durations_ms: [...text].map(() => 30) });
+  for (const second of [0, 400]) {   // 0: each chunk starts at 0; 400: counted from the start of the answer
+    const { w, run } = page(); run(); await tick(); await tick();
+    const ws = w.sockets[0];
+    ws.msg({ audio: b64(400), alignment: timed("Hello there. ", 0) });
+    await tick(); await tick();
+    ws.msg({ audio: b64(400), alignment: timed("How are you? ", second) });
+    await tick(); await tick();
+    const a = w.win.RAFIK_SPEECH.align;
+    assert.equal(a.start[13], 400, `second chunk lands at 0.4 s (timings from ${second})`);
+  }
 });
 
 console.log(`${passed} voice stream checks passed`);

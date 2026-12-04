@@ -585,8 +585,11 @@ async function streamParts(parts, gen, revealTo, fromPart) {
     if (!started && (ended || buffered >= STREAM_START_S)) start();
     const c = queue.shift();
     if (c) {
-      // each chunk's timings start at 0: shift them to where the chunk lands in the stream
-      const a = c.a, at = buffered * 1000;
+      // shift each chunk's timings to where the chunk lands in the stream. ElevenLabs' docs don't say whether
+      // they start at 0 per chunk or count from the start of the answer: timings that already begin past the
+      // previous chunk's end are taken as counted from the start (shifting those again made the mouth drift).
+      const a = c.a, t0 = a && a.char_start_times_ms && a.char_start_times_ms[0], last = align.end[align.end.length - 1] || 0;
+      const at = last > 300 && t0 >= last - 150 ? 0 : buffered * 1000;
       if (a && a.chars) a.chars.forEach((ch, i) => { align.chars += ch; align.start.push(at + a.char_start_times_ms[i]); align.end.push(at + a.char_start_times_ms[i] + a.char_durations_ms[i]); });
       try { sb.appendBuffer(c.bytes); } catch (e) { fail(); }
     } else if (ended) {
@@ -719,7 +722,7 @@ else if (persona() === "female") u.pitch = 1.1;   // no male voice: the default 
   // the browser voice gives no timings: the face estimates them, re-synced at each word
   const sp = window.RAFIK_SPEECH = { text, est: true, at: 0, from: 0 };
   u.onstart = () => { sp.at = performance.now(); };
-  u.onboundary = e => { sp.from = e.charIndex; sp.at = performance.now(); };
+  u.onboundary = e => { sp.from = e.charIndex; sp.at = performance.now(); sp.bound = true; };   // many voices never send these: the face then follows a speech rhythm
   let done = false; const once = () => { if (!done) { done = true; next(); } };
   u.onend = u.onerror = once;
   setTimeout(once, 4000 + text.length * 110);   // Chrome sometimes never fires "end"
