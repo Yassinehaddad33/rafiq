@@ -51,5 +51,5 @@ Rafika shows her hair by default; the hijab is an accessory in the editor (`HEAD
 Space, prompt: remove only the hijab, shoulder-length wavy dark brown hair, same face, framing and style).
 `scripts/build_rafika_hair.py` puts that hair and neck on every outfit (plain round neckline in the
 outfit's colour where the hijab covered it) and cuts every head down to the face, so expressions and
-mouth shapes are the drawn ones. FLUX.1 Kontext [dev] outputs are under the FLUX.1 [dev] non-commercial
-licence: fine for the demo; regenerate or check the licence before any commercial release.
+mouth shapes are the drawn ones. The model is under the FLUX.1 [dev] Non-Commercial Licence; check its
+terms for outputs before any commercial release.
