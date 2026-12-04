@@ -34,6 +34,15 @@ const I18N = { ar: {
   // incoming call
   "is calling you": "يعيّطلك", "for your medicine": "على الدوا متاعك", "to see how you are": "باش يطمّن عليك", "about lunch": "على الغدا",
   "Decline": "رفض", "Accept": "جاوب", "Call declined": "المكالمة ترفضت",
+  // notifications on this phone
+  "Notifications on this phone": "التنبيهات على التليفون هذا", "Turn on": "شعّل", "Off": "مطفي", "Test": "جرّب", "Test sent": "تبعثت تجربة",
+  "Rafik's calls and reminders reach you even when the app is closed": "المكالمات والتذكيرات متاع رفيق يوصلوك حتى كي التطبيق مسكّر",
+  "On iPhone: tap Share, then Add to Home Screen, and open Rafik from there": "في الآيفون: اضغط على Partager، من بعد Sur l'écran d'accueil، وحلّ رفيق من غادي",
+  "This browser cannot show notifications": "المتصفّح هذا ما ينجمش يورّي التنبيهات",
+  "Notifications are not set up on the server yet": "التنبيهات مازالت ما تحضّرتش",
+  "Allow notifications for Rafik in your phone settings": "اسمح بالتنبيهات لرفيق في إعدادات التليفون",
+  "Blocked. Allow notifications for Rafik in your phone settings": "مسكّرة. اسمح بالتنبيهات لرفيق في إعدادات التليفون",
+  "Notifications turned on": "التنبيهات تشعّلت", "Could not turn on notifications": "ما نجمناش نشعّلو التنبيهات",
   // medication screen
   "Medication": "الدوا", "It's time for your medication": "وقت الدوا متاعك", "Have you taken it?": "خذيتو؟", "Hello! It's Rafik.": "عسلامة! أنا رفيق.",
   "All done for now": "كمّلنا توّا", "Thank you, it's noted": "يعطيك الصحة، تسجّلت", "It's time for your {part} medication": "وقت دوا {part}",

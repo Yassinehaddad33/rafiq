@@ -303,6 +303,7 @@ Open http://localhost:8000 and click **Try as a patient** or **Try as a doctor**
 - `ELEVENLABS_API_KEY` adds the natural voices of Rafik and Rafika, with one voice per companion and language (`ELEVENLABS_VOICE_RAFIK_DERJA`, `_FR`, `_EN` and `ELEVENLABS_VOICE_RAFIKA_DERJA`, `_FR`, `_EN`). Test it with `npm run voice-check`.
 - `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` adds natural conversation, AI understanding, the AI safety screen, and real photo and report reading. Test it with `python scripts/llm_check.py`.
 - `TWILIO_*` and `PUBLIC_BASE_URL` add real phone calls.
+- `RAFIK_VAPID_PRIVATE_KEY` (make one with `python -m app.push`) turns on notifications: "Rafik is calling you" when a call rings and appointment reminders (the evening before and 2 hours before). On iPhone (iOS 16.4+) they work only from the Home Screen app: Share, Add to Home Screen, open Rafik, then Settings, Notifications on this phone, Turn on. Optional `RAFIK_VAPID_SUBJECT` (a `mailto:` or `https:` contact) defaults to `PUBLIC_BASE_URL`.
 - `DATABASE_URL` switches from local SQLite to Supabase Postgres.
 
 <details>

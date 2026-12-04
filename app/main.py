@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from . import accounts, boards, config, conversation, db, labs, llm, meal, memory, rules, safety, scheduler, seed, summary, telephony, voice
+from . import accounts, boards, config, conversation, db, labs, llm, meal, memory, push, rules, safety, scheduler, seed, summary, telephony, voice
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 
@@ -135,6 +135,12 @@ def clinician_page():
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     return FileResponse(config.STATIC_DIR / "icons" / "favicon.ico", media_type="image/x-icon")
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker():
+    # served from the root so it controls the whole app (needed for notifications on the Home Screen app)
+    return FileResponse(config.STATIC_DIR / "sw.js", media_type="text/javascript", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/apple-touch-icon.png", include_in_schema=False)
@@ -756,6 +762,40 @@ def demo_tick(who: dict = Depends(actor)):
     """Run the scheduler once now (for tests and demos)."""
     require_clinician(who)
     return {"created": scheduler.tick()}
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSub(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
+
+
+@app.get("/api/push/key")
+def push_key():
+    """The public VAPID key the browser needs to subscribe, or null when notifications are not set up."""
+    return {"key": push.public_key()}
+
+
+@app.post("/api/patients/{pid}/push")
+def push_subscribe(pid: str, body: PushSub, who: dict = Depends(actor)):
+    if who["role"] != "patient":
+        raise HTTPException(403, "only the patient can turn on notifications for their own phone")
+    patient_for(pid, who, "push_subscribe")
+    if not push.valid_endpoint(body.endpoint):
+        raise HTTPException(400, "not a known push service")
+    push.add(pid, body.model_dump())
+    return {"ok": True}
+
+
+@app.post("/api/patients/{pid}/push/test")
+def push_test(pid: str, who: dict = Depends(actor)):
+    if who["role"] != "patient":
+        raise HTTPException(403, "patients only")
+    return {"sent": push.notify(patient_for(pid, who, "push_test"), "call", tag="test")}
 
 
 @app.post("/api/cron/tick")

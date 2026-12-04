@@ -6,13 +6,15 @@ import logging
 import random
 from datetime import datetime, timedelta, timezone
 
-from . import config, conversation, db, telephony
+from . import config, conversation, db, push, telephony
 
 log = logging.getLogger("rafik.scheduler")
 WINDOW_MIN = 2            # a scheduled call fires within 2 minutes of its time
 RING_TIMEOUT_MIN = 3      # unanswered web calls count as missed after 3 minutes
 RECALL_AFTER_MIN = 15     # "later" answers get one call back
 DEFAULT_CHECKIN_WINDOWS = [["10:00", "11:30"], ["17:00", "19:00"]]
+APPT_EVENING_BEFORE = "18:00"   # appointment reminder the evening before...
+APPT_LEAD_MIN = 120              # ...and 2 hours before
 
 
 def _minutes(hhmm: str) -> int:
@@ -46,6 +48,8 @@ def start_call(patient: dict, kind: str, slot: str | None = None, med_ids=None, 
             db.conn().execute("UPDATE calls SET channel='web' WHERE id=?", (call["id"],))
             db.conn().commit()
             call = db.get_call(call["id"])
+    if call["channel"] == "web":   # the app may be closed: wake the phone so the call screen can ring
+        push.notify(patient, "call", tag=f"call-{call['id']}")
     return call
 
 
@@ -67,6 +71,21 @@ def due_slots(patient: dict, now_local: datetime) -> list[tuple[str, str]]:
     return slots
 
 
+def due_appointments(patient: dict, now_local: datetime) -> list[tuple[str, dict]]:
+    """Appointment reminders that are due now: ("appt_tomorrow" | "appt_soon", appointment)."""
+    today, now_m, out = now_local.date(), now_local.hour * 60 + now_local.minute, []
+    for a in (patient.get("plan") or {}).get("appointments") or []:
+        try:
+            day, at = datetime.fromisoformat(a["date"]).date(), _minutes(a["time"])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if day == today + timedelta(days=1) and 0 <= now_m - _minutes(APPT_EVENING_BEFORE) < WINDOW_MIN:
+            out.append(("appt_tomorrow", a))
+        if day == today and 0 <= now_m - (at - APPT_LEAD_MIN) < WINDOW_MIN:
+            out.append(("appt_soon", a))
+    return out
+
+
 def tick(now_local: datetime | None = None) -> list[dict]:
     now_local = now_local or conversation.local_now()
     created = []
@@ -79,6 +98,9 @@ def tick(now_local: datetime | None = None) -> list[dict]:
             key = f"{p['id']}|{now_local.date().isoformat()}|{kind}|{slot}"
             if db.claim_trigger(key):
                 created.append(start_call(p, kind, slot=slot if kind == "pill" else None))
+        for what, a in due_appointments(p, now_local):
+            if db.claim_trigger(f"{p['id']}|{a['date']}|{a['time']}|{what}"):
+                push.notify(p, what, tag=f"appt-{a['date']}", ttl=3600, time=a["time"])
         # one call back after "later"
         cutoff = (datetime.now(timezone.utc) - timedelta(minutes=RECALL_AFTER_MIN)).isoformat()
         since = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
