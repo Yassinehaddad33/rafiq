@@ -123,6 +123,8 @@ async function init() {
   go("home");
   if (!P.consent_at) consentSheet();
   setInterval(pollRinging, 3000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) pollRinging(); });   // opened from a notification: ring at once
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { });
 }
 // A failed start (bad network, server restarting) shows a retry over the app instead of wiping the page,
 // so the person never has to reload. Signed-out (401) is still handled by api() -> sign-in page.
@@ -178,10 +180,41 @@ $("#openSettings").onclick = () => {
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Rafik can call me"), h("div", { class: "muted" }, "Consent to calls and sharing with my care team")),
       h("button", { onclick: async () => { const on = !P.consent_at; await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: on } }); await refresh(); consentSw.classList.toggle("on", !!P.consent_at); toast(on ? "Calls turned on" : "Calls stopped"); } }, consentSw)),
     h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Plan"), h("div", { class: "muted" }, P.plan_status === "confirmed" ? tr("Confirmed by {name}", { name: P.confirmed_by }) : "Not yet confirmed by your doctor"))),
+    notifyBox(),
     doctorBox,
     h("button", { class: "btn ghost", style: "margin-top:16px", onclick: signOut }, "Sign out")));
   drawDoctors(doctorBox);
 };
+
+// ---------- notifications on this phone (Web Push) ----------
+// iPhone: only works from the Home Screen app (iOS 16.4+), and the permission prompt needs a tap.
+function notifyBox() {
+  const box = h("div", {});
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+  const row = (sub, btn) => box.replaceChildren(h("div", { class: "toggle" }, h("span", {}, h("b", {}, "Notifications on this phone"), h("div", { class: "muted" }, sub)), btn || ""));
+  if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window)) {
+    row(ios && !standalone ? "On iPhone: tap Share, then Add to Home Screen, and open Rafik from there" : "This browser cannot show notifications");
+    return box;
+  }
+  const on = () => row("Rafik's calls and reminders reach you even when the app is closed",
+    h("button", { class: "chip", onclick: async () => { try { await api(`/api/patients/${ME.id}/push/test`, { method: "POST" }); toast("Test sent"); } catch (e) { toast(e.message); } } }, "Test"));
+  const turnOn = async () => {
+    try {
+      const { key } = await api("/api/push/key");
+      if (!key) return toast("Notifications are not set up on the server yet");
+      if (await Notification.requestPermission() !== "granted") return toast("Allow notifications for Rafik in your phone settings");
+      const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready;
+      const raw = atob(key.replace(/-/g, "+").replace(/_/g, "/")), appKey = Uint8Array.from(raw, c => c.charCodeAt(0));
+      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+      await api(`/api/patients/${ME.id}/push`, { method: "POST", json: sub.toJSON() });
+      toast("Notifications turned on"); on();
+    } catch (e) { toast(e.message || "Could not turn on notifications"); }
+  };
+  if (Notification.permission === "denied") row("Blocked. Allow notifications for Rafik in your phone settings");
+  else if (Notification.permission === "granted") { on(); navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) api(`/api/patients/${ME.id}/push`, { method: "POST", json: s.toJSON() }).catch(() => { }); else row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on")); }); }
+  else row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on"));
+  return box;
+}
 
 // ---------- my doctor: link with the doctor's code, or end the link ----------
 const doctorBox = h("div", {});
