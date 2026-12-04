@@ -42,7 +42,7 @@ const I18N = { ar: {
   "Notifications are not set up on the server yet": "التنبيهات مازالت ما تحضّرتش",
   "Allow notifications for Rafik in your phone settings": "اسمح بالتنبيهات لرفيق في إعدادات التليفون",
   "Blocked. Allow notifications for Rafik in your phone settings": "مسكّرة. اسمح بالتنبيهات لرفيق في إعدادات التليفون",
-  "Notifications turned on": "التنبيهات تشعّلت", "Could not turn on notifications": "ما نجمناش نشعّلو التنبيهات",
+  "Notifications turned on": "التنبيهات تشعّلت", "Could not reach this phone. Tap Turn on again": "ما وصلتش للتليفون. اضغط شعّل مرة أخرى", "Could not turn on notifications": "ما نجمناش نشعّلو التنبيهات",
   // medication screen
   "Medication": "الدوا", "It's time for your medication": "وقت الدوا متاعك", "Have you taken it?": "خذيتو؟", "Hello! It's Rafik.": "عسلامة! أنا رفيق.",
   "All done for now": "كمّلنا توّا", "Thank you, it's noted": "يعطيك الصحة، تسجّلت", "It's time for your {part} medication": "وقت دوا {part}",

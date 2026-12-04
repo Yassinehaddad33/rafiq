@@ -197,21 +197,27 @@ function notifyBox() {
     return box;
   }
   const on = () => row("Rafik's calls and reminders reach you even when the app is closed",
-    h("button", { class: "chip", onclick: async () => { try { await api(`/api/patients/${ME.id}/push/test`, { method: "POST" }); toast("Test sent"); } catch (e) { toast(e.message); } } }, "Test"));
-  const turnOn = async () => {
-    try {
-      const { key } = await api("/api/push/key");
-      if (!key) return toast("Notifications are not set up on the server yet");
-      if (await Notification.requestPermission() !== "granted") return toast("Allow notifications for Rafik in your phone settings");
-      const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready;
-      const raw = atob(key.replace(/-/g, "+").replace(/_/g, "/")), appKey = Uint8Array.from(raw, c => c.charCodeAt(0));
-      const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
-      await api(`/api/patients/${ME.id}/push`, { method: "POST", json: sub.toJSON() });
-      toast("Notifications turned on"); on();
-    } catch (e) { toast(e.message || "Could not turn on notifications"); }
+    h("button", { class: "chip", onclick: async () => { try { const r = await api(`/api/patients/${ME.id}/push/test`, { method: "POST" }); toast(r.sent ? "Test sent" : "Could not reach this phone. Tap Turn on again"); if (!r.sent) row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on")); } catch (e) { toast(e.message); } } }, "Test"));
+  // the key is fetched before the tap: iPhone only shows the permission prompt if it is asked first thing in the tap
+  let appKey = null;
+  const keyReady = api("/api/push/key").then(({ key }) => { if (key) { const raw = atob(key.replace(/-/g, "+").replace(/_/g, "/")); appKey = Uint8Array.from(raw, c => c.charCodeAt(0)); } }).catch(() => { });
+  const sameKey = s => { const k = s.options && s.options.applicationServerKey; return k && new Uint8Array(k).join() === appKey.join(); };
+  const subscribe = async () => {
+    await keyReady;
+    if (!appKey) return toast("Notifications are not set up on the server yet");
+    const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !sameKey(sub)) { await sub.unsubscribe(); sub = null; }   // made with an older server key: pushes to it fail
+    sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+    await api(`/api/patients/${ME.id}/push`, { method: "POST", json: sub.toJSON() });
+    return true;
   };
+  const turnOn = () => Notification.requestPermission().then(async p => {   // no await before this line (iPhone)
+    if (p !== "granted") return row("Blocked. Allow notifications for Rafik in your phone settings");
+    if (await subscribe()) { toast("Notifications turned on"); on(); }
+  }).catch(e => toast(e.message || "Could not turn on notifications"));
   if (Notification.permission === "denied") row("Blocked. Allow notifications for Rafik in your phone settings");
-  else if (Notification.permission === "granted") { on(); navigator.serviceWorker.ready.then(r => r.pushManager.getSubscription()).then(s => { if (s) api(`/api/patients/${ME.id}/push`, { method: "POST", json: s.toJSON() }).catch(() => { }); else row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on")); }); }
+  else if (Notification.permission === "granted") { on(); subscribe().catch(() => row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on"))); }
   else row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on"));
   return box;
 }
