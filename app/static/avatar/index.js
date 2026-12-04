@@ -15,8 +15,8 @@
 //   beginEdit() draft setDraft(patch) setDraftCharacter(id) applyDraft() resetDraft() cancelEdit() dirty
 //   portrait                    data: URL of the face, for chat bubbles (event "rafik-avatar" type "portrait")
 //   layers(look, char)          {body, head} image URLs for picture cards
-import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=10";
-import * as Prefs from "./prefs.js?v=10";
+import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=11";
+import * as Prefs from "./prefs.js?v=11";
 
 const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
 const HOSTS = { home: "avHomeHost", talk: "avTalkHost", avatar: "avStudioHost" };

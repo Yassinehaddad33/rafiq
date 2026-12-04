@@ -2,12 +2,12 @@
 
 Sources (made in the Gemini app from the hijab sheets, same grid, only the hijab replaced by hair):
   design/avatar25d/sheets/female_core_hair.png, female_expr_b_hair.png   (same cells as female_core / _expr_b)
+  design/avatar25d/sheets/female_outfits_a_hair.png, female_outfits_b_hair.png (same cells as the outfit sheets)
   design/avatar25d/mouths/grid_hair.png                                   (same 2 x 7 grid as mouths/grid.png)
 Outputs in app/static/avatar/art/female/:
   head_<name>_hair.webp     every expression: the drawn face (and neck) of that cell, the hair comes from the body
   head_m-<shape>_hair.webp  the lip-sync mouths, each on the smile face (as scripts/gen_mouths.py does)
-  body_<outfit>_hair.webp   every outfit with her hair (from the smile cell); where the hijab covered the
-                            neckline, a plain round neckline in the outfit's colour
+  body_<outfit>_hair.webp   every outfit as drawn with her hair (sheets female_outfits_a_hair / _b_hair)
   mask_<outfit>_hair.webp   R: clothes (outfit recolouring)
 Every cell is lined up on the eyes and nose of the hijab reference, so glasses, mouths and the portrait crop
 are in the same place in both looks.
@@ -101,48 +101,33 @@ def mouths():
 
 
 def bodies(smile):
+    """every outfit as drawn with her hair (sheets female_outfits_a_hair / _b_hair), lined up on the smile
+    cell's eyes and nose so the face layers sit exactly on it"""
     man = json.loads((ART / "manifest.json").read_text())
     w, h = man["size"]
-    gen = smile.resize((w, h), Image.LANCZOS)
-    ga = np.asarray(gen).astype(float)
-    hsv = cv2.cvtColor(ga.astype(np.uint8), cv2.COLOR_RGB2HSV).astype(float)
-    yy, xx = np.mgrid[0:h, 0:w]
-    hair = (hsv[..., 2] < 120) & (hsv[..., 0] <= 25)
-    hair = cv2.morphologyEx(hair.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8)).astype(bool)
     g = {k: int(v) for k, v in man["geom"].items()}
-    sil = B.silhouette(gen, g)
-    # the dress in the smile cell: below its round neckline (measured on the drawn dress), not her hair
-    top = 455 - ((xx[0] - g["cx"]) / 72.0) ** 2 * 15
-    dress = sil & ~hair & (yy >= top[None, :])
-    shade = (0.86 + 0.14 * np.clip((yy - top[None, :]) / 10.0, 0, 1))[..., None]
-
-    def scarf(n, k):
-        m = np.asarray(Image.open(ART / f"mask_{n}.webp").convert("RGB"))[..., 1] > 40
-        return cv2.dilate(m.astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)
-    ref = scarf("dress_cream", 25)
-    headzone = np.asarray(Image.open(ART / "head_smile.webp"))[..., 3] > 20
-    beside = np.zeros((h, w), bool); beside[522:550, 180:250] = True; beside[522:550, 356:426] = True
-    for name in man["bodies"]:
-        if name == "dress_cream":           # her own outfit in the sheet: the picture as drawn
-            gen.filter(ImageFilter.UnsharpMask(1.4, 55, 2)).save(ART / "body_dress_cream_hair.webp", "WEBP", quality=88, method=6)
-            clothes = dress
-        else:
-            body = np.asarray(Image.open(ART / f"body_{name}.webp").convert("RGB")).astype(float)
-            region = (scarf(name, 15) & ref & (yy < 516)) | headzone | hair | (ref & (yy < 440))
-            fill = region & dress & (yy < 516)
-            take = region & ~dress
-            out = body.copy()
-            out[take] = ga[take]
-            colour = np.median(body[beside], axis=0)          # the outfit just below, either side of the chest
-            soft = cv2.GaussianBlur(fill.astype(np.float32), (0, 0), 3)[..., None]
-            out = out * (1 - soft) + np.clip(colour * shade, 0, 255) * soft
-            Image.fromarray(out.astype(np.uint8)).save(ART / f"body_{name}_hair.webp", "WEBP", quality=88, method=6)
-            m0 = np.asarray(Image.open(ART / f"mask_{name}.webp").convert("RGB"))
-            clothes = ((m0[..., 0] > 128) & ~region) | fill
+    ref_bg = B.bg_color(smile)
+    spec = B.SHEETS["female"]
+    outfits = [("dress_cream", smile, 1.0)]
+    for key in ("outfits_a", "outfits_b"):
+        name, cols, rows, names = spec[key]
+        for n, cell in zip(names, B.cells(name + "_hair", cols, rows)):
+            al, _, score = B.align(cell, smile, EYES)
+            outfits.append((n, al if n in ("hoodie_cream", "dress_white", "tunic_white") else B.match_backdrop(al, ref_bg), score))   # cream clothes pass for backdrop there
+    yy = np.mgrid[0:h, 0:w][0]
+    for n, im, score in outfits:
+        big = im.resize((w, h), Image.LANCZOS)
+        big.filter(ImageFilter.UnsharpMask(1.4, 55, 2)).save(ART / f"body_{n}_hair.webp", "WEBP", quality=88, method=6)
+        a = np.asarray(big).astype(float)
+        hsv = cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2HSV)
+        hair = (hsv[..., 2] < 110) & (hsv[..., 0] <= 25) & (hsv[..., 1] > 60)
+        clothes = B.silhouette(big, g) & (yy > g["cut"] - 6) & ~B.skin_mask(a) & ~hair
+        clothes = cv2.morphologyEx(clothes.astype(np.uint8), cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
         m = np.zeros((h, w, 3), np.uint8)
-        m[..., 0] = cv2.GaussianBlur(clothes.astype(np.uint8) * 255, (5, 5), 0)
-        Image.fromarray(m).save(ART / f"mask_{name}_hair.webp", "WEBP", quality=80, method=6)
-    return len(man["bodies"])
+        m[..., 0] = cv2.GaussianBlur(clothes * 255, (5, 5), 0)
+        Image.fromarray(m).save(ART / f"mask_{n}_hair.webp", "WEBP", quality=80, method=6)
+        print(f"body {n}: match {score:.2f}")
+    return len(outfits)
 
 
 def main():
