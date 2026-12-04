@@ -108,3 +108,15 @@ def test_appointment_reminders_evening_before_and_two_hours_before():
     assert [w for w, _ in scheduler.due_appointments(p, datetime(2026, 12, 4, 18, 0))] == ["appt_tomorrow"]
     assert [w for w, _ in scheduler.due_appointments(p, datetime(2026, 12, 5, 8, 30))] == ["appt_soon"]
     assert scheduler.due_appointments(p, datetime(2026, 12, 5, 9, 0)) == []
+
+
+def test_subscriptions_read_from_postgres_style_rows(monkeypatch):
+    class Cur:
+        def fetchone(self):
+            return {"value": json.dumps([{"endpoint": ENDPOINT}])}   # psycopg dict_row, as on Vercel + Supabase
+
+    class Conn:
+        def execute(self, *a):
+            return Cur()
+    monkeypatch.setattr(db, "conn", lambda: Conn())
+    assert push.subs("pat_amira") == [{"endpoint": ENDPOINT}]

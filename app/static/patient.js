@@ -215,7 +215,7 @@ function notifyBox() {
   const turnOn = () => Notification.requestPermission().then(async p => {   // no await before this line (iPhone)
     if (p !== "granted") return row("Blocked. Allow notifications for Rafik in your phone settings");
     if (await subscribe()) { toast("Notifications turned on"); on(); }
-  }).catch(e => toast(e.message || "Could not turn on notifications"));
+  }).catch(e => toast(tr("Could not turn on notifications") + " (" + (e.status || e.name || "?") + (e.message ? ": " + e.message : "") + ")"));
   if (Notification.permission === "denied") row("Blocked. Allow notifications for Rafik in your phone settings");
   else if (Notification.permission === "granted") { on(); subscribe().catch(() => row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on"))); }
   else row("Off", h("button", { class: "chip", onclick: turnOn }, "Turn on"));
