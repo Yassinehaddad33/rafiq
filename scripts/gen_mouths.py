@@ -10,6 +10,9 @@ Run on the owner's computer (needs the Gemini key, which is never printed):
     python scripts/gen_mouths.py --env PATH/TO/.env            (all shapes, both characters; skips ones made)
     python scripts/gen_mouths.py --env PATH/TO/.env --only male:a --force
     python scripts/gen_mouths.py --build                       (no Gemini: rebuild heads from design/avatar25d/mouths/)
+    python scripts/gen_mouths.py --grid design/avatar25d/mouths/grid.png
+        (no Gemini: one picture made in the Gemini app, 7 columns in SHAPES order, top row male, bottom row female,
+         separated by white lines; each cell is found, lined up with the smile head and built)
 Raw answers go to design/avatar25d/mouths/<character>_<shape>.png; heads to app/static/avatar/art/<character>/head_m-<shape>.webp
 """
 import base64, json, os, shutil, sys, time, urllib.error, urllib.request
@@ -97,6 +100,58 @@ def line_up(answer, ref, box):
     return Image.fromarray(out), float(score)
 
 
+def from_grid(path):
+    """cut a 2 x 7 grid (white separator lines) into design/avatar25d/mouths/<character>_<shape>.png, each
+    scaled and moved onto the smile head (cells are smaller and framed differently from the stored heads)"""
+    g = np.asarray(Image.open(path).convert("RGB"))
+    grey = g.mean(axis=2)
+
+    def spans(line_is_white):
+        out, start = [], None
+        for i, w in enumerate(list(line_is_white) + [True]):
+            if not w and start is None:
+                start = i
+            elif w and start is not None:
+                if i - start > 40:
+                    out.append((start, i))
+                start = None
+        return out
+    rows, cols = spans(grey.mean(1) > 250), spans(grey.mean(0) > 250)
+    assert len(rows) == 2 and len(cols) == len(SHAPES), f"expected 2 x {len(SHAPES)} cells, found {len(rows)} x {len(cols)}"
+    for (y0, y1), ch in zip(rows, ["male", "female"]):
+        _, sq = base_rgb(ch)
+        ref = cv2.cvtColor(np.asarray(sq), cv2.COLOR_RGB2GRAY)
+        ax0, ay0, ax1, ay1 = CHAR[ch]["anchor"]
+        for (x0, x1), shape in zip(cols, SHAPES):
+            cell = g[y0:y1, x0:x1]
+            gc = cv2.cvtColor(cell, cv2.COLOR_RGB2GRAY)
+            best = (-2, 1.0, 0, 0)
+            for t in np.arange(0.35, 1.4, 0.005):   # size of the stored head's eyes+nose inside the cell
+                tpl = cv2.resize(ref[ay0:ay1, ax0:ax1], None, fx=t, fy=t, interpolation=cv2.INTER_AREA)
+                if tpl.shape[0] > gc.shape[0] or tpl.shape[1] > gc.shape[1]:
+                    continue
+                _, mx, _, loc = cv2.minMaxLoc(cv2.matchTemplate(gc, tpl, cv2.TM_CCOEFF_NORMED))
+                if mx > best[0]:
+                    best = (mx, t, loc[0], loc[1])
+            score, t, lx, ly = best
+            M = np.float32([[1 / t, 0, ax0 - lx / t], [0, 1 / t, ay0 - ly / t]])
+            out = cv2.warpAffine(cell, M, sq.size, flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE)
+            # fine-tune (small turn and shift) on the face, then sharpen what the upscale softened
+            try:
+                W = np.eye(2, 3, dtype=np.float32)
+                fm = np.zeros(ref.shape, np.uint8); fm[ay0:CHAR[ch]["mouth"][1] - CHAR[ch]["mouth"][3], ax0:ax1] = 255
+                _, W = cv2.findTransformECC(ref.astype(np.float32), cv2.cvtColor(out, cv2.COLOR_RGB2GRAY).astype(np.float32), W,
+                                            cv2.MOTION_EUCLIDEAN, (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 200, 1e-6), fm, 5)
+                out = cv2.warpAffine(out, W, sq.size, flags=cv2.INTER_LANCZOS4 | cv2.WARP_INVERSE_MAP, borderMode=cv2.BORDER_REPLICATE)
+            except cv2.error:
+                pass
+            if t < 1:
+                blur = cv2.GaussianBlur(out, (0, 0), 1.2 / t)
+                out = cv2.addWeighted(out, 1.6, blur, -0.6, 0)
+            Image.fromarray(out).save(RAW / f"{ch}_{shape}.png")
+            print(f"cut {ch}_{shape}.png (scale {1 / t:.2f}, match {score:.2f})")
+
+
 def build(ch, shape):
     raw = RAW / f"{ch}_{shape}.png"
     if not raw.exists():
@@ -126,7 +181,9 @@ def main():
     if "--only" in args:
         jobs = [tuple(j.split(":")) for j in args[args.index("--only") + 1].split(",")]
     RAW.mkdir(parents=True, exist_ok=True)
-    if "--build" not in args:
+    if "--grid" in args:
+        from_grid(args[args.index("--grid") + 1])
+    elif "--build" not in args:
         key = key_from(args[args.index("--env") + 1] if "--env" in args else None)
         if not key:
             sys.exit("No GEMINI_API_KEY found (environment or --env file)")
