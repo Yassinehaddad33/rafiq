@@ -107,10 +107,10 @@ Track 03 **Area A** (care navigation: finding appropriate nearby facilities, tra
 ## Meet Rafik and Rafika
 
 <p align="center">
-  <img src="docs/readme/rafik-and-rafika.webp" alt="Rafik, a bearded young man in a white jebba with gold embroidery, and Rafika, a young woman in a beige hijab and a teal kaftan" width="78%">
+  <img src="docs/readme/rafik-and-rafika.webp" alt="Rafik, a bearded young man in a white jebba with gold embroidery, and Rafika, a young woman with shoulder-length dark hair and a teal kaftan" width="78%">
 </p>
 
-The patient chooses a companion: **Rafik** or **Rafika**. They are rendered 2.5D characters with a warm, animated-film look, and each introduces itself by its own name, in its own voice. Instead of a heavy 3D engine, they are built from layered pictures: a head layer swaps over an outfit layer to drive blinking, lip-sync and expressions, while CSS and the Web Animations API handle breathing, nods and gestures.
+The patient chooses a companion: **Rafik** or **Rafika**. They are rendered 2.5D characters with a warm, animated-film look, and each introduces itself by its own name, in its own voice. Their look is the patient's choice: outfits, colours, glasses and, for Rafika, an optional hijab (she shows her hair by default). Instead of a heavy 3D engine, they are built from layered pictures: a head layer swaps over an outfit layer to drive blinking, lip-sync and expressions, while CSS and the Web Animations API handle breathing, nods and gestures.
 
 <p align="center">
   <img src="docs/readme/expressions.webp" alt="Six expressions for each companion: smiling, listening, thinking, laughing, concerned and encouraging" width="92%">
@@ -511,7 +511,7 @@ Contributions are welcome, especially from Tunisian Derja speakers, accessibilit
 ## Acknowledgements
 
 - Built for **HackNHeal 2026**, Track 03 (*Healthcare Access and Care Coordination*), Area B: care continuity and support.
-- The Rafik and Rafika artwork was generated for this project with Figma AI from the team's prompts (see [design/avatar25d/README.md](design/avatar25d/README.md)) and should get a human design review before public release.
+- The Rafik and Rafika artwork was generated for this project with Figma AI from the team's prompts; Rafika's hair was added with FLUX.1 Kontext [dev] (see [design/avatar25d/README.md](design/avatar25d/README.md)) and should get a human design review before public release.
 - Clinical rules cite published guidelines, including the ADA Standards of Care 2026 and the EULAR SLE 2023 recommendations, tagged by evidence type (`guideline`, `prescription` or `project assumption`). Citing a source is not clinical validation.
 - Technology icons come from [Simple Icons](https://simpleicons.org) (CC0); trademarks belong to their owners.
 
