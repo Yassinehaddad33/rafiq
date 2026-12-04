@@ -1,4 +1,6 @@
 fastapi>=0.115
+# 1.46 breaks FastAPI 0.165 telemetry (get_logger TypeError on every request); lift when fixed upstream
+opentelemetry-api<1.46
 uvicorn[standard]>=0.30
 python-multipart>=0.0.9
 pydantic>=2.7
