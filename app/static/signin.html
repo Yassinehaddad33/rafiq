@@ -222,10 +222,16 @@
   // already signed in on this device: go straight in
   sessionStorage.removeItem("rafik_token");
   if ((localStorage.getItem("rafik_token") || "").startsWith("demo-")) localStorage.removeItem("rafik_token");  // old demo links stored it
-  const saved = localStorage.getItem("rafik_token");
+  // Go in at once with the role remembered on this phone (the app page signs out by itself if the token was revoked).
+  // Only a 401 ends the session: a slow or failed request (server waking up, no network) must not log the person out.
+  const saved = localStorage.getItem("rafik_token"), savedRole = localStorage.getItem("rafik_role");
+  if (saved && savedRole) return home(savedRole);
   if (saved) {
-    try { const r = await fetch("/api/me", { headers: { "X-Rafik-Token": saved } }); if (r.ok) return home((await r.json()).role); } catch (e) { }
-    localStorage.removeItem("rafik_token");
+    try {
+      const r = await fetch("/api/me", { headers: { "X-Rafik-Token": saved } });
+      if (r.ok) { const role = (await r.json()).role; localStorage.setItem("rafik_role", role); return home(role); }
+      if (r.status === 401) localStorage.removeItem("rafik_token");
+    } catch (e) { }
   }
 
   $("#tabIn").onclick = () => setMode("in");
@@ -256,6 +262,7 @@
       const d = await r.json();
       if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : tr("Please check the fields and try again."));
       localStorage.setItem("rafik_token", d.token);
+      localStorage.setItem("rafik_role", d.role);
       home(d.role);
     } catch (ex) { err.textContent = ex.message === "Failed to fetch" ? tr("No connection. Please try again.") : ex.message; err.classList.add("show"); }
     finally { $("#go").disabled = false; }

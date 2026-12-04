@@ -19,7 +19,7 @@ async function api(path, opts = {}) {
   return data;
 }
 
-function signOut() { localStorage.removeItem("rafik_token"); sessionStorage.removeItem("rafik_token"); location.href = "/"; }
+function signOut() { localStorage.removeItem("rafik_token"); localStorage.removeItem("rafik_role"); sessionStorage.removeItem("rafik_token"); location.href = "/"; }
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
