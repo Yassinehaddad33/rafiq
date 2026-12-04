@@ -70,12 +70,15 @@ def main():
         m = np.zeros((h, w, 3), np.uint8)
         m[..., 0] = cv2.GaussianBlur(clothes.astype(np.uint8) * 255, (5, 5), 0)
         save(Image.fromarray(m), ART / f"mask_{name}_hair.webp", q=80)
+    core = np.clip((1.0 - np.sqrt(((xx - 302) / 104.0) ** 2 + ((yy - 282) / 104.0) ** 2)) / 0.12, 0, 1)
     heads = sorted(p.stem[5:] for p in ART.glob("head_*.webp") if not p.stem.endswith("_hair"))
     for n in heads:
         rgba = np.asarray(Image.open(ART / f"head_{n}.webp").convert("RGBA")).copy()
         s = np.asarray(Image.open(ART / f"headmask_{n}.webp").convert("L"))
-        s = cv2.dilate(s, np.ones((9, 9), np.uint8))       # the scarf and its shadow on the forehead
-        keep = cv2.GaussianBlur(255 - s, (15, 15), 0).astype(float) / 255
+        bare = 1 - cv2.GaussianBlur(s, (0, 0), 2).astype(float) / 255
+        s = cv2.dilate(s, np.ones((25, 25), np.uint8))       # the scarf, its rim and shadow: the face fades into the body's face well inside that edge
+        keep = cv2.GaussianBlur(255 - s, (0, 0), 9).astype(float) / 255
+        keep = np.maximum(keep, core * bare)                # eyes, mouth and chin always fully drawn
         rgba[..., 3] = (rgba[..., 3] * keep).astype(np.uint8)
         save(Image.fromarray(rgba, "RGBA"), ART / f"head_{n}_hair.webp", alpha=True)
     print(f"{len(man['bodies'])} bodies, {len(heads)} heads")
