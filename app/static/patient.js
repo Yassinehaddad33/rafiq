@@ -121,10 +121,14 @@ async function init() {
   for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
     $("#brandList").append(h("li", {}, icon("checkCircle", 20), t));
   go("home");
+  pollRinging();   // opened from "Rafik is calling you": show the call now, not at the next poll
   if (!P.consent_at) consentSheet();
   setInterval(pollRinging, 3000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollRinging(); });   // opened from a notification: ring at once
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => { });
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/sw.js").catch(() => { });
+    navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.ring) pollRinging(); });
+  }
 }
 // A failed start (bad network, server restarting) shows a retry over the app instead of wiping the page,
 // so the person never has to reload. Signed-out (401) is still handled by api() -> sign-in page.

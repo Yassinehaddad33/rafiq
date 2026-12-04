@@ -120,3 +120,29 @@ def test_subscriptions_read_from_postgres_style_rows(monkeypatch):
             return Cur()
     monkeypatch.setattr(db, "conn", lambda: Conn())
     assert push.subs("pat_amira") == [{"endpoint": ENDPOINT}]
+
+
+def test_call_push_opens_that_call(client, vapid):
+    k, sub = _browser()
+    client.post("/api/patients/pat_amira/push", json=sub, headers=AMIRA)
+    c = client.post("/api/patients/pat_amira/calls", json={"kind": "checkin"}, headers=AMIRA).json()
+    assert _decrypt(k, sub, vapid[-1][1])["url"] == f"/patient?call={c['id']}"
+
+
+def test_stale_ringing_call_never_rings_instead_of_the_new_one(client):
+    old = client.post("/api/patients/pat_amira/calls", json={"kind": "pill", "slot": "08:00"}, headers=AMIRA).json()
+    db.conn().execute("UPDATE calls SET created_at=? WHERE id=?", ("2020-01-01T00:00:00+00:00", old["id"]))
+    db.conn().commit()
+    new = client.post("/api/patients/pat_amira/calls", json={"kind": "checkin"}, headers=AMIRA).json()
+    r = client.get("/api/patients/pat_amira/calls?ringing=true", headers=AMIRA).json()
+    assert [c["id"] for c in r] == [new["id"]]
+    assert client.get(f"/api/calls/{old['id']}", headers=AMIRA).json()["status"] == "missed"
+
+
+def test_phone_call_audio_is_remade_on_any_server_instance(client, monkeypatch):
+    from app import main, voice
+    monkeypatch.setattr(voice, "synth", lambda text, lang, companion="male": ("k1", b"mp3:" + text.encode()))
+    url = main.voice_url("k1", "Hello.", "en", "male").split("/voice/", 1)[1]
+    assert client.get("/voice/" + url).content == b"mp3:Hello."
+    assert client.get("/voice/" + url.replace("s=", "s=0")).status_code == 404       # bad signature
+    assert client.get("/voice/" + url.replace("k1.mp3", "k2.mp3")).status_code == 404   # text of another key

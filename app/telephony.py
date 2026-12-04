@@ -53,7 +53,8 @@ def _speak(target, s: str, lang: str, companion: str = "male"):
     """Rafik's (or Rafika's) ElevenLabs voice when available, otherwise Twilio's own voice."""
     out = tts_voice.synth(s, lang, companion=companion) if config.PUBLIC_BASE_URL else None
     if out:
-        target.play(f"{config.PUBLIC_BASE_URL}/voice/{out[0]}.mp3")
+        from .main import voice_url   # late import: main imports this module
+        target.play(voice_url(out[0], s, lang, companion))
     else:
         target.say(tts_voice.spoken(s, lang), voice=VOICES.get(lang), language=SPEECH_LANG.get(lang))
 

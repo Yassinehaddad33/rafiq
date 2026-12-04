@@ -49,7 +49,7 @@ def start_call(patient: dict, kind: str, slot: str | None = None, med_ids=None, 
             db.conn().commit()
             call = db.get_call(call["id"])
     if call["channel"] == "web":   # the app may be closed: wake the phone so the call screen can ring
-        push.notify(patient, "call", tag=f"call-{call['id']}")
+        push.notify(patient, "call", url=f"/patient?call={call['id']}", tag=f"call-{call['id']}")
     return call
 
 
