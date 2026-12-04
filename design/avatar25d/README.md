@@ -46,10 +46,10 @@ head expressions, motion and small effects instead. To add them, generate a 4×2
 
 ## Rafika without the hijab (2026-12-04)
 
-Rafika shows her hair by default; the hijab is an accessory in the editor (`HEADWEAR` in `catalog.js`).
-`hair/kontext_dress_cream.jpg` is `body_dress_cream` edited with FLUX.1 Kontext [dev] (free Hugging Face
-Space, prompt: remove only the hijab, shoulder-length wavy dark brown hair, same face, framing and style).
-`scripts/build_rafika_hair.py` puts that hair and neck on every outfit (plain round neckline in the
-outfit's colour where the hijab covered it) and cuts every head down to the face, so expressions and
-mouth shapes are the drawn ones. The model is under the FLUX.1 [dev] Non-Commercial Licence; check its
-terms for outputs before any commercial release.
+Rafika comes in two looks the person picks in the studio: without the hijab (default) and with it. The hijab
+pictures above are kept unchanged. The no-hijab sources were made by the project owner in the Gemini app from
+the hijab sheets (same grid, only the hijab replaced by hair): `sheets/female_core_hair.png`,
+`sheets/female_expr_b_hair.png` and `mouths/grid_hair.png`. `scripts/build_rafika_hair.py` turns them into the
+`*_hair` layers (faces, expressions, the 7 lip-sync mouths, and her hair on all 13 outfits, with a plain round
+neckline in the outfit's colour where the hijab covered it). `hair/kontext_dress_cream.jpg` is an earlier
+FLUX.1 Kontext [dev] trial, no longer used by the build.
