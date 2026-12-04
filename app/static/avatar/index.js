@@ -15,8 +15,8 @@
 //   beginEdit() draft setDraft(patch) setDraftCharacter(id) applyDraft() resetDraft() cancelEdit() dirty
 //   portrait                    data: URL of the face, for chat bubbles (event "rafik-avatar" type "portrait")
 //   layers(look, char)          {body, head} image URLs for picture cards
-import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=11";
-import * as Prefs from "./prefs.js?v=11";
+import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=13";
+import * as Prefs from "./prefs.js?v=13";
 
 const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
 const HOSTS = { home: "avHomeHost", talk: "avTalkHost", avatar: "avStudioHost" };
@@ -75,7 +75,7 @@ const isSkin = (r, g, b) => {                       // warm skin tones (same rul
   return hue >= 4 && hue <= 44 ? 1 : 0;
 };
 // Re-tint a layer. Each job: { mask: Uint8Array|fn, color: [r,g,b] } keeps the shading (luminance).
-function tint(data, w, h, jobs, tone) {
+function tint(data, w, h, jobs, tone, skinAt) {
   const d = data.data;
   for (const job of jobs) {
     // reference brightness of the area, so light and dark garments both take the new colour well
@@ -91,9 +91,11 @@ function tint(data, w, h, jobs, tone) {
       d[i] += (Math.min(255, tr * k) - d[i]) * m; d[i + 1] += (Math.min(255, tg * k) - d[i + 1]) * m; d[i + 2] += (Math.min(255, tb * k) - d[i + 2]) * m;
     }
   }
+  // skin: the drawn skin mask when the art has one (shine and shadows included), else the colour rule
   if (tone) for (let p = 0, i = 0; p < w * h; p++, i += 4) {
-    if (d[i + 3] < 8 || !isSkin(d[i], d[i + 1], d[i + 2])) continue;
-    d[i] = Math.min(255, d[i] * tone[0]); d[i + 1] = Math.min(255, d[i + 1] * tone[1]); d[i + 2] = Math.min(255, d[i + 2] * tone[2]);
+    const m = d[i + 3] < 8 ? 0 : skinAt ? skinAt(p) : isSkin(d[i], d[i + 1], d[i + 2]);
+    if (m <= 0) continue;
+    for (let c = 0; c < 3; c++) d[i + c] += (Math.min(255, d[i + c] * tone[c]) - d[i + c]) * m;
   }
 }
 const layerCache = new Map();
@@ -135,7 +137,10 @@ async function layer(ch, kind, name, look) {
       const chan = kind === "head" ? 0 : 1;
       jobs.push({ color: hex(hijabHex), at: p => m[p * 4 + chan] / 255 });
     }
-    await queued(() => { tint(data, w, h, jobs, tone); g.putImageData(data, 0, 0); });
+    let skinAt = null;   // Rafika's art carries skin masks (B channel): the face is tinted whole, shine included
+    const skinFile = !tone || kind === "gesture" ? null : hair ? (kind === "head" ? `headmask_${name}_hair` : `mask_${name}_hair`) : ch === "female" && kind === "head" ? `headskin_${name}` : null;
+    if (skinFile) { const m = await masks(skinFile); skinAt = p => m[p * 4 + 2] / 255; }
+    await queued(() => { tint(data, w, h, jobs, tone, skinAt); g.putImageData(data, 0, 0); });
     const blob = await new Promise(ok => c.toBlob(ok, "image/webp", 0.92));
     if (!blob) throw new Error("could not recolour " + file);   // canvas too large / out of memory
     return URL.createObjectURL(blob);

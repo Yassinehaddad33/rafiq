@@ -1,7 +1,7 @@
 // "My Rafiq": the character editor. Changes show at once on the big preview (a draft); "Apply
 // changes" saves them, "Reset" goes back to the saved look. Picture cards are the real layers
 // stacked (body + head + glasses), so every card shows exactly what the companion will look like.
-import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, HEADWEAR, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=11";
+import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, HEADWEAR, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=13";
 
 const A = () => window.RafikAvatar;
 // the companion's name follows the character: she is Rafika, he is Rafik (English text is the translation key)
