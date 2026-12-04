@@ -137,8 +137,8 @@ async function layer(ch, kind, name, look) {
       const chan = kind === "head" ? 0 : 1;
       jobs.push({ color: hex(hijabHex), at: p => m[p * 4 + chan] / 255 });
     }
-    let skinAt = null;   // Rafika's art carries skin masks (B channel): the face is tinted whole, shine included
-    const skinFile = !tone || kind === "gesture" ? null : hair ? (kind === "head" ? `headmask_${name}_hair` : `mask_${name}_hair`) : ch === "female" && kind === "head" ? `headskin_${name}` : null;
+    let skinAt = null;   // skin masks (B channel, from colour maps): the face is tinted whole, shine included
+    const skinFile = !tone || kind === "gesture" ? null : hair ? (kind === "head" ? `headmask_${name}_hair` : `mask_${name}_hair`) : kind === "head" ? `headskin_${name}` : ch === "male" ? `mask_${name}` : null;
     if (skinFile) { const m = await masks(skinFile); skinAt = p => m[p * 4 + 2] / 255; }
     await queued(() => { tint(data, w, h, jobs, tone, skinAt); g.putImageData(data, 0, 0); });
     const blob = await new Promise(ok => c.toBlob(ok, "image/webp", 0.92));
