@@ -402,7 +402,16 @@ def create_call(pid: str, body: CallBody, who: dict = Depends(actor)):
 def calls(pid: str, who: dict = Depends(actor), ringing: bool = False):
     patient_for(pid, who, "list_calls")
     if ringing:
-        return [{**c, "snapshot": snapshot(c)} for c in db.ringing_calls(pid)]
+        # Without the cron nothing else ends an unanswered call: end stale ones here, so an old call
+        # never rings in place of the new one. Newest first.
+        cut = (datetime.now(timezone.utc) - timedelta(minutes=scheduler.RING_TIMEOUT_MIN)).isoformat()
+        live = []
+        for c in db.ringing_calls(pid):
+            if c["created_at"] <= cut:
+                conversation.mark_missed(c)
+            else:
+                live.append(c)
+        return [{**c, "snapshot": snapshot(c)} for c in reversed(live)]
     return db.list_calls(pid)
 
 
@@ -608,10 +617,25 @@ async def voice_hello():
     return Response(out[1], media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=86400"})
 
 
+def _voice_sig(key: str, t: str, lang: str, who: str) -> str:
+    return hmac.new(config.SECRET.encode(), f"{key}|{t}|{lang}|{who}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def voice_url(key: str, text: str, lang: str, who: str) -> str:
+    """Link Twilio plays; carries the signed text so any server instance can make the audio again."""
+    from urllib.parse import urlencode
+    t = base64.urlsafe_b64encode(text.encode()).decode()
+    return f"{config.PUBLIC_BASE_URL}/voice/{key}.mp3?" + urlencode({"t": t, "lang": lang, "who": who, "s": _voice_sig(key, t, lang, who)})
+
+
 @app.get("/voice/{key}.mp3")
-def voice_file(key: str):
+def voice_file(key: str, t: str = "", lang: str = "en", who: str = "male", s: str = ""):
     """Audio already generated for a Twilio call (the key is an unguessable hash)."""
     data = voice.cached(key)
+    if not data and t and hmac.compare_digest(s, _voice_sig(key, t, lang, who)):
+        # serverless: Twilio's request may reach another instance than the one that made the audio
+        out = voice.synth(base64.urlsafe_b64decode(t.encode()).decode(), lang, companion=who)
+        data = out[1] if out and out[0] == key else None
     if not data:
         raise HTTPException(404)
     return Response(data, media_type="audio/mpeg")

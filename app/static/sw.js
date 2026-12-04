@@ -11,7 +11,8 @@ self.addEventListener("notificationclick", e => {
   e.notification.close();
   const url = (e.notification.data && e.notification.data.url) || "/patient";
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const c of list) if (new URL(c.url).pathname === url && "focus" in c) return c.focus();
+    // app already open: bring it forward and make it check for the ringing call at once
+    for (const c of list) if (new URL(c.url).pathname === "/patient" && "focus" in c) { c.postMessage({ ring: true }); return c.focus(); }
     return self.clients.openWindow(url);
   }));
 });
