@@ -133,7 +133,7 @@ def notify(patient: dict, what: str, url: str = "/patient", tag: str = "rafik", 
             elif r.status_code < 300:
                 sent += 1
             else:
-                log.warning("push refused: %s", r.status_code)
+                log.warning("push refused: %s %s", r.status_code, r.text[:200])
         except Exception as e:  # noqa: BLE001
             log.warning("push failed: %s", type(e).__name__)
     return sent
