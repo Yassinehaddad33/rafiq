@@ -74,7 +74,7 @@ def valid_endpoint(url: str) -> bool:
 # ---------- subscriptions (kept in the meta table: no schema change) ----------
 def subs(pid: str) -> list[dict]:
     row = db.conn().execute("SELECT value FROM meta WHERE key=?", (f"push:{pid}",)).fetchone()
-    return json.loads(row[0]) if row and row[0] else []
+    return json.loads(row["value"]) if row and row["value"] else []   # by name: Postgres rows are dicts
 
 
 def _save(pid: str, items: list[dict]) -> None:
