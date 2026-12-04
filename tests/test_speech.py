@@ -155,3 +155,12 @@ def test_every_word_the_model_is_told_to_avoid_is_one_the_filter_blocks():
     for lang, text in conversation.AVOID_WORDS.items():
         for word in re.findall(r'"([^"]+)"', text):
             assert conversation.BLOCKED_RE.search(word) or conversation.BLOCKED_RE.search(normalize(word)), (lang, word)
+
+
+def test_each_companion_can_have_its_own_voice(monkeypatch):
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "shared-ar", "en": "brian", "fr": ""})
+    monkeypatch.setattr(config, "ELEVENLABS_COMPANION_VOICES",
+                        {"male": {"ar": "rafik-ar", "fr": ""}, "female": {"ar": "rafika-ar", "fr": "rafika-fr"}})
+    assert voice.voice_for("ar") == "rafik-ar" and voice.voice_for("ar", "female") == "rafika-ar"
+    assert voice.voice_for("fr", "female") == "rafika-fr" and voice.voice_for("fr", "male") == ""   # no shared FR
+    assert voice.voice_for("en", "female") == "brian"                                               # falls back

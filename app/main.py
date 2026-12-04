@@ -544,6 +544,7 @@ class TtsBody(BaseModel):
     timing: bool = False     # also return when each character is spoken (for the face's lip-sync)
     previous_text: str = ""  # the sentences around this one, so an answer spoken in parts keeps one intonation
     next_text: str = ""
+    companion: str = "male"  # who speaks: "male" (Rafik) | "female" (Rafika), for ELEVENLABS_VOICE_RAFIK(A)_*
 
 
 @app.post("/api/tts")
@@ -552,13 +553,13 @@ async def tts(body: TtsBody, who: dict = Depends(actor)):
     503: ElevenLabs is off (no key, bad key, no credits, today's cap): use the browser voice from now on.
     502: it did not answer in time this once: the browser says this part, the next part tries ElevenLabs again.
     422: no ElevenLabs voice set for this language: the browser says this answer (other languages unaffected).
-    The voice follows the language only: Rafik and Rafika sound the same in one language."""
+    Rafik and Rafika share the language's voice unless ELEVENLABS_VOICE_RAFIK(A)_* gives each their own."""
     if max(len(body.text), len(body.previous_text), len(body.next_text)) > 2000:
         raise HTTPException(400, "text too long")
-    if not voice.voice_for(body.lang):
+    if not voice.voice_for(body.lang, body.companion):
         raise HTTPException(422, f"no ElevenLabs voice set for {body.lang!r}")
     out = await asyncio.to_thread(voice.synth, body.text, body.lang, body.timing,
-                                  body.previous_text, body.next_text, voice.deadline())
+                                  body.previous_text, body.next_text, voice.deadline(), body.companion)
     if not out:
         raise HTTPException(503 if not voice.enabled() or voice.over_budget() else 502, voice.status())
     if body.timing:
@@ -569,6 +570,7 @@ async def tts(body: TtsBody, who: dict = Depends(actor)):
 class TtsStreamBody(BaseModel):
     texts: list[str]         # the answer's spoken parts, in order (patient.js speechParts)
     lang: str = "en"
+    companion: str = "male"  # "male" (Rafik) | "female" (Rafika)
 
 
 @app.post("/api/tts/stream")
@@ -580,9 +582,9 @@ async def tts_stream(body: TtsStreamBody, who: dict = Depends(actor)):
     if not body.texts or len(body.texts) > 40 or any(len(t) > 2000 for t in body.texts) \
             or sum(map(len, body.texts)) > 6000:
         raise HTTPException(400, "text too long")
-    if not voice.voice_for(body.lang):
+    if not voice.voice_for(body.lang, body.companion):
         raise HTTPException(422, f"no ElevenLabs voice set for {body.lang!r}")
-    s = await asyncio.to_thread(voice.stream_session, body.texts, body.lang)
+    s = await asyncio.to_thread(voice.stream_session, body.texts, body.lang, body.companion)
     if not s:
         raise HTTPException(503, voice.stream_status())
     return JSONResponse(s, headers={"Cache-Control": "no-store"})
