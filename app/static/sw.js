@@ -1,6 +1,18 @@
 // Rafik service worker: shows reminders and "Rafik is calling you" pushes, and opens the app when tapped.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+// The app's own files (pages, scripts, pictures) come from this phone's cache at once and are refreshed in the
+// background, so opening Rafik doesn't wait for the server to wake up. API calls and audio always go to the server.
+const SHELL = "rafik-shell-v1";
+self.addEventListener("fetch", e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== "GET" || u.origin !== location.origin) return;
+  if (!(u.pathname.startsWith("/static/") || u.pathname === "/patient" || u.pathname === "/")) return;
+  const key = u.pathname.startsWith("/static/") ? e.request : u.pathname;   // a page is kept once, whatever its ?call=
+  const fresh = caches.open(SHELL).then(c => fetch(e.request).then(r => { if (r.ok) c.put(key, r.clone()); return r; }));
+  e.waitUntil(fresh.catch(() => { }));   // refresh the copy in the background
+  e.respondWith(caches.match(key).then(hit => hit || fresh));
+});
 self.addEventListener("push", e => {
   let d = {}; try { d = e.data.json(); } catch (_) { d = { title: "Rafik", body: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(d.title || "Rafik", {

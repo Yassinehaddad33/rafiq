@@ -112,10 +112,12 @@ async function init() {
   const tick = () => { const d = new Date(); $("#clock").textContent = d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
   tick(); if (!init.started) setInterval(tick, 5000);
   init.started = true;   // init can run again after a failed start: don't stack timers
+  const foods = api("/api/foods");   // in parallel with /api/me: one round trip less before the home screen shows
+  foods.catch(() => { });
   ME = await api("/api/me");
   if (ME.role !== "patient") { location.href = "/dashboard"; return; }
   window.RAFIK_ME_ID = ME.id; AV("setUser", ME.id);   // the companion's look is remembered per person
-  FOODS = (await api("/api/foods")).foods;
+  FOODS = (await foods).foods;
   await refresh();
   $("#brandList").innerHTML = "";
   for (const t of ["Talk naturally", "Get clear answers", "Stay on track", "Feel supported"])
