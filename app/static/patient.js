@@ -472,7 +472,7 @@ async function fetchVoice(text, before, after) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
     try {
       const r = await fetch("/api/tts", { method: "POST", signal: ctl.signal, headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, lang: LANG, timing: true, previous_text: before || "", next_text: after || "" }) });
+        body: JSON.stringify({ text, lang: LANG, timing: true, previous_text: before || "", next_text: after || "", companion: persona() }) });
       if (r.ok) {
         // audio plus when each character is spoken, so the face can mouth the sounds
         const j = await r.json(), bin = atob(j.audio), bytes = new Uint8Array(bin.length);
@@ -506,7 +506,7 @@ async function streamParts(parts, gen, revealTo, fromPart) {
   let s = null;
   try {
     const r = await fetch("/api/tts/stream", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
-      body: JSON.stringify({ texts: parts.map(p => p.text), lang: LANG }) });
+      body: JSON.stringify({ texts: parts.map(p => p.text), lang: LANG, companion: persona() }) });
     if (r.ok) s = await r.json();
     else if (r.status === 503 || r.status === 404) { EL_STREAM = false; console.warn("[rafik] streaming voice unavailable:", await r.text()); }
   } catch (e) { }

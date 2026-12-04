@@ -49,9 +49,9 @@ async def _verify(request: Request) -> dict:
     return form
 
 
-def _speak(target, s: str, lang: str):
-    """Rafik's ElevenLabs voice when available, otherwise Twilio's own voice."""
-    out = tts_voice.synth(s, lang) if config.PUBLIC_BASE_URL else None
+def _speak(target, s: str, lang: str, companion: str = "male"):
+    """Rafik's (or Rafika's) ElevenLabs voice when available, otherwise Twilio's own voice."""
+    out = tts_voice.synth(s, lang, companion=companion) if config.PUBLIC_BASE_URL else None
     if out:
         target.play(f"{config.PUBLIC_BASE_URL}/voice/{out[0]}.mp3")
     else:
@@ -61,16 +61,17 @@ def _speak(target, s: str, lang: str):
 def _twiml(call: dict, sentences: list[str], ended: bool) -> Response:
     from twilio.twiml.voice_response import Gather, VoiceResponse
     lang = call["context"]["lang"]
+    who = (call.get("state") or {}).get("companion") or call["context"].get("companion") or "male"
     vr = VoiceResponse()
     if ended:
         for s in sentences:
-            _speak(vr, s, lang)
+            _speak(vr, s, lang, who)
         vr.hangup()
     else:
         g = Gather(input="speech", action=f"/twilio/gather/{call['id']}", method="POST",
                    language=SPEECH_LANG.get(lang), speech_timeout="auto", timeout=6)
         for s in sentences:
-            _speak(g, s, lang)
+            _speak(g, s, lang, who)
         vr.append(g)
         # no speech heard: re-prompt once through the gather endpoint with empty text
         vr.redirect(f"/twilio/gather/{call['id']}?silence=1", method="POST")

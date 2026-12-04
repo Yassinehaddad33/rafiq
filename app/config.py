@@ -69,6 +69,12 @@ ELEVENLABS_VOICES = {
     "en": _env("ELEVENLABS_VOICE_EN", "ELEVENLABS_VOICE_ID", "ELEVENLABS_VOICE_ID_FEMALE") or "nPczCjzI2devNBz1zQrb",
     "fr": _env("ELEVENLABS_VOICE_FR", "ELEVENLABS_VOICE_ID_FR", "ELEVENLABS_VOICE_ID_FEMALE_FR"),
 }
+# Optional: a voice per companion and language (ELEVENLABS_VOICE_RAFIK_DERJA, ELEVENLABS_VOICE_RAFIKA_FR, ...).
+# Empty = the shared voice above for that language.
+ELEVENLABS_COMPANION_VOICES = {
+    who: {lang: _env(f"ELEVENLABS_VOICE_{name}_{suffix}") for lang, suffix in (("ar", "DERJA"), ("en", "EN"), ("fr", "FR"))}
+    for who, name in (("male", "RAFIK"), ("female", "RAFIKA"))
+}
 # The app's voice: Eleven v4 Turbo, streamed through the Text to Dialogue WebSocket (browser only).
 ELEVENLABS_MODEL_ID = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or "eleven_v4_turbo"
 # 0 = don't stream; the app then uses the per-sentence HTTP voice below (a quick way back if v4 sounds wrong).
