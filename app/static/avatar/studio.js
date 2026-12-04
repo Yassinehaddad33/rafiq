@@ -1,7 +1,7 @@
 // "My Rafiq": the character editor. Changes show at once on the big preview (a draft); "Apply
 // changes" saves them, "Reset" goes back to the saved look. Picture cards are the real layers
 // stacked (body + head + glasses), so every card shows exactly what the companion will look like.
-import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=7";
+import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, HEADWEAR, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=8";
 
 const A = () => window.RafikAvatar;
 // the companion's name follows the character: she is Rafika, he is Rafik (English text is the translation key)
@@ -44,13 +44,15 @@ function clothesTab(av) {
 }
 function accessoriesTab(av) {
   const { ch, look } = av.shown, out = [];
+  if (ch === "female") out.push(section("hijab", "🧕", "Hijab", h("div", { class: "av-cards" }, ...HEADWEAR.map(w =>
+    card(w.label, look.headwear === w.id, () => av.setDraft({ headwear: w.id }), stack(ch, Object.assign({}, look, { headwear: w.id }), { crop: "face" }))))));
   out.push(section("glasses", "👓", "Glasses", h("div", { class: "av-cards" }, ...GLASSES.map(g =>
     card(g.label, look.glasses === g.id, () => av.setDraft({ glasses: g.id }), stack(ch, Object.assign({}, look, { glasses: g.id }), { crop: "face" }))))));
   return out;
 }
 function colorsTab(av) {
   const { ch, look } = av.shown, out = [section("ocol", "🎨", "Outfit colour", swatches(OUTFIT_COLORS, look.outfitColor, id => av.setDraft({ outfitColor: id })))];
-  if (ch === "female") out.push(section("hcol", "🧕", "Hijab colour", swatches(HIJAB_COLORS, look.hijab, id => av.setDraft({ hijab: id }))));
+  if (ch === "female" && look.headwear === "hijab") out.push(section("hcol", "🧕", "Hijab colour", swatches(HIJAB_COLORS, look.hijab, id => av.setDraft({ hijab: id }))));
   out.push(section("skin", "✋", "Skin tone", swatches(SKIN_TONES, look.skin, id => av.setDraft({ skin: id }))));
   return out;
 }

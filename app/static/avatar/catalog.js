@@ -4,8 +4,8 @@
 // design/avatar25d/README.md for how it is made).
 
 export const ART = "/static/avatar/art";
-// bump when the pictures change (2026-12-01: the man without the chechia), so no phone keeps the old ones
-export const ART_VERSION = "2026-12-01";
+// bump when the pictures change (2026-12-04: Rafika without the hijab by default), so no phone keeps the old ones
+export const ART_VERSION = "2026-12-04";
 
 // geometry of each character's art (pixels of the stored layers, see art/<character>/manifest.json)
 export const CHARACTERS = {
@@ -78,6 +78,13 @@ export const GLASSES = [
   { id: "sun", label: "Sunglasses" },
 ];
 
+// headwear for the woman: no hijab by default (her hair shows), the hijab is an accessory.
+// "none" uses the *_hair art layers (scripts/build_rafika_hair.py)
+export const HEADWEAR = [
+  { id: "none", label: "No hijab" },
+  { id: "hijab", label: "Hijab" },
+];
+
 // colours
 export const OUTFIT_COLORS = [
   { id: "original", label: "Original", color: null },
@@ -126,7 +133,7 @@ export const GESTURES = [
   { id: "goodbye", label: "Goodbye", emoji: "🙋" },
 ];
 
-const look = (outfit, o = {}) => Object.assign({ outfit, outfitColor: "original", hijab: "original", glasses: "none", skin: "original" }, o);
+const look = (outfit, o = {}) => Object.assign({ outfit, outfitColor: "original", headwear: "none", hijab: "original", glasses: "none", skin: "original" }, o);
 export const DEFAULT_PREFS = { character: "male", looks: { male: look("jebba_white"), female: look("dress_cream") } };
 
 export const find = (list, id) => list.find(x => x.id === id) || null;
