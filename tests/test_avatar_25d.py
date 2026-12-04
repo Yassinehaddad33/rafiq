@@ -90,8 +90,13 @@ def test_lip_sync_never_reroutes_the_voice():
     assert "mozCaptureStream" not in vs.replace("not Firefox's mozCaptureStream", "")
     idx = _read(AV / "index.js")
     assert "RafikVoiceSync" in idx and "createMediaElementSource" not in idx
-    for viseme in ("rest", "a", "o", "e"):
-        assert re.search(rf"\b{viseme}: \"(smile|ah|oh|ee)\"", idx), viseme   # every mouth shape has a drawn head
+    heads = dict(re.findall(r'(\w+): "([\w-]+)"', re.search(r"HEADS_BY_VISEME = \{([^}]*)\}", idx).group(1)))
+    assert set(heads) == {"rest", "mbp", "a", "o", "u", "e", "cons", "fv"}
+    for ch in ("male", "female"):
+        for head in heads.values():   # every mouth shape has a drawn head (and the hijab recolouring mask)
+            assert (AV / "art" / ch / f"head_{head}.webp").exists(), (ch, head)
+            if ch == "female":
+                assert (AV / "art" / ch / f"headmask_{head}.webp").exists(), (ch, head)
 
 
 def test_calm_during_safety_messages_and_reduced_motion():
