@@ -1,6 +1,5 @@
 """Audition ElevenLabs voices for Derja, French and English on Eleven v4 Turbo, to choose
-ELEVENLABS_VOICE_DERJA, ELEVENLABS_VOICE_EN and ELEVENLABS_VOICE_FR (one voice per language, shared by
-Rafik and Rafika).
+the six ELEVENLABS_VOICE_RAFIK_* / ELEVENLABS_VOICE_RAFIKA_* voices (one per companion and language).
 
 Run from the rafik folder:  .venv/bin/python scripts/voice_audition_v4.py            (all three languages)
                             .venv/bin/python scripts/voice_audition_v4.py ar fr      (some of them)
@@ -34,7 +33,7 @@ from app import config, voice  # noqa: E402
 
 OUT = ROOT / "data" / "voices" / "audition"
 NAMES = {"ar": "Tunisian Derja", "fr": "French", "en": "English"}
-ENV = {"ar": "ELEVENLABS_VOICE_DERJA", "fr": "ELEVENLABS_VOICE_FR", "en": "ELEVENLABS_VOICE_EN"}
+ENV = {"ar": "ELEVENLABS_VOICE_RAFIK(A)_DERJA", "fr": "ELEVENLABS_VOICE_RAFIK(A)_FR", "en": "ELEVENLABS_VOICE_RAFIK(A)_EN"}
 # The same everyday lines for every candidate of a language: a greeting, an appointment reminder, small talk.
 # Neutral about who speaks, so male and female voices say exactly the same words.
 LINES = {
@@ -83,10 +82,11 @@ CANDIDATES = {
 
 
 async def sample(lang: str, vid: str) -> tuple[bytes, float | None, str]:
-    config.ELEVENLABS_VOICES[lang] = vid          # this process only: the app's own path, with this voice
-    s = voice.stream_session(LINES[lang], lang)
+    config.ELEVENLABS_VOICES["male"][lang] = vid  # this process only: the app's own path, with this voice
+    s = voice.stream_session(LINES[lang], lang, "male")
     if not s:
         return b"", None, f"no session: {voice.stream_status()}"
+    assert s["voice_id"] == vid, "the session would speak with another voice"   # never substitute silently
     t0, first, audio = time.monotonic(), None, bytearray()
     async with websockets.connect(s["url"], open_timeout=10) as ws:
         await ws.send(json.dumps({"voices": [vid], "voice_settings": s["voice_settings"]}))
@@ -134,10 +134,11 @@ async def main():
     for lang in langs:
         (OUT / lang).mkdir(parents=True, exist_ok=True)
         cands = CANDIDATES[lang] + [(v, "your candidate") for v in extra]
-        current = config.ELEVENLABS_VOICES.get(lang)
-        if current and current not in {v for v, _ in cands}:
-            cands.insert(0, (current, "the voice set now"))
-        print(f"\n{NAMES[lang]} ({ENV[lang]} now: {current or 'not set'})")
+        for who in ("female", "male"):   # the voices set now for Rafik and Rafika
+            current = config.ELEVENLABS_VOICES[who].get(lang)
+            if current and current not in {v for v, _ in cands}:
+                cands.insert(0, (current, f"set now for {'Rafika' if who == 'female' else 'Rafik'}"))
+        print(f"\n{NAMES[lang]}")
         results[lang] = []
         for n, (vid, label) in enumerate(cands, 1):
             try:

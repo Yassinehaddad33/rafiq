@@ -99,18 +99,29 @@ def pronounce(text: str, lang: str = "ar") -> str:
     return text
 
 
-def voice_for(lang: str) -> str:
-    """The ElevenLabs voice for a language (ELEVENLABS_VOICE_DERJA / _EN / _FR), whichever companion speaks.
-    "" = none set for that language: ElevenLabs stays silent there rather than speak it with another accent."""
-    return config.ELEVENLABS_VOICES.get(lang, "")
+COMPANIONS = ("male", "female")   # Rafik, Rafika (patient.js persona())
+
+
+def voice_for(lang: str, companion: str = "male") -> str:
+    """The ElevenLabs voice for this companion in this language (ELEVENLABS_VOICE_RAFIK_* / RAFIKA_*, see config).
+    "" = none set (or an unknown companion): ElevenLabs stays silent rather than speak with another accent or
+    the other character's voice."""
+    return config.ELEVENLABS_VOICES.get(companion, {}).get(lang, "")
 
 
 def voices_status() -> dict:
-    return {lang: "set" if vid else "not set: browser voice" for lang, vid in config.ELEVENLABS_VOICES.items()}
+    """Which of the six voices are set, and from which variable: never the voice IDs."""
+    out = {}
+    for who, name in (("male", "rafik"), ("female", "rafika")):
+        out[name] = {}
+        for lang in ("ar", "fr", "en"):
+            src = config.ELEVENLABS_VOICE_FROM.get(who, {}).get(lang, "")
+            out[name][lang] = (f"set ({src})" if src else "set") if voice_for(lang, who) else "not set: browser voice"
+    return out
 
 
-def key_for(text: str, lang: str) -> str:
-    raw = f"{voice_for(lang)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
+def key_for(text: str, lang: str, companion: str = "male") -> str:
+    raw = f"{voice_for(lang, companion)}|{config.ELEVENLABS_MODEL}|{lang}|{text}"
     return hashlib.sha256(raw.encode()).hexdigest()[:24]
 
 
@@ -138,7 +149,8 @@ def _parse_alignment(a) -> dict | None:
 
 
 def synth(text: str, lang: str = "en", timed: bool = False,
-          previous_text: str = "", next_text: str = "", until: float | None = None) -> tuple[str, bytes] | None:
+          previous_text: str = "", next_text: str = "", until: float | None = None,
+          companion: str = "male") -> tuple[str, bytes] | None:
     """Return (key, mp3 bytes), or None if ElevenLabs is off, failed, or could not answer before `until`
     (a time.monotonic() deadline, default TTS_DEADLINE from now).
     timed=True asks for per-character timings too (same voice, same billing); read them with alignment(key).
@@ -146,9 +158,10 @@ def synth(text: str, lang: str = "en", timed: bool = False,
     keeps one natural intonation (ElevenLabs request stitching)."""
     until = until or deadline()
     text = spoken((text or "").strip(), lang)
-    if not text or not enabled() or not voice_for(lang):
+    vid = voice_for(lang, companion)
+    if not text or not enabled() or not vid:
         return None
-    k = key_for(text, lang)
+    k = key_for(text, lang, companion)
     hit = cached(k)
     if hit:
         return k, hit
@@ -173,7 +186,7 @@ def synth(text: str, lang: str = "en", timed: bool = False,
             if not _slots.acquire(timeout=left):
                 break
             try:
-                r = httpx.post(f"{API}/text-to-speech/{voice_for(lang)}{path}?output_format={FORMATS[_fmt['i']]}",
+                r = httpx.post(f"{API}/text-to-speech/{vid}{path}?output_format={FORMATS[_fmt['i']]}",
                                headers={"xi-api-key": config.ELEVENLABS_API_KEY, "accept": "application/json" if timed else "audio/mpeg"},
                                json=body, timeout=min(REQUEST_TIMEOUT, left))
             finally:
@@ -268,13 +281,14 @@ def stream_enabled() -> bool:
     return config.ELEVENLABS_STREAMING and enabled() and _stream["ok"] is not False
 
 
-def stream_session(texts: list[str], lang: str = "en") -> dict | None:
+def stream_session(texts: list[str], lang: str = "en", companion: str = "male") -> dict | None:
     """Everything the browser needs to stream one answer itself, without ever seeing the API key:
     a WebSocket URL carrying a single-use token (valid 15 minutes, consumed on connect), the voice to
     register (one per connection on v4 Turbo), its settings, and each part's text as it should be spoken.
     None = use the HTTP voice instead (streaming off or failing, ElevenLabs off, today's cap reached,
-    no voice set for this language)."""
-    if not stream_enabled() or not voice_for(lang):
+    no voice set for this companion and language)."""
+    vid = voice_for(lang, companion)
+    if not stream_enabled() or not vid:
         return None
     spoken_texts = [spoken((t or "").strip(), lang) for t in texts]
     if not any(spoken_texts) or not _spend(sum(map(len, spoken_texts))):
@@ -299,7 +313,7 @@ def stream_session(texts: list[str], lang: str = "en") -> dict | None:
     if code:
         query["language_code"] = code
     s = SETTINGS_AR if lang == "ar" else SETTINGS
-    return {"url": f"{TTD_WS}?{urlencode(query)}", "voice_id": voice_for(lang),
+    return {"url": f"{TTD_WS}?{urlencode(query)}", "voice_id": vid,
             "voice_settings": {"stability": s["stability"], "similarity": s["similarity_boost"]},
             "texts": spoken_texts}
 

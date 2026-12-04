@@ -14,7 +14,7 @@ const code = src.slice(a, b);
 const tick = () => new Promise(r => setTimeout(r, 5));
 const b64 = n => Buffer.alloc(n, 1).toString("base64");
 
-function page(session = { url: "wss://x", voice_id: "v", voice_settings: {}, texts: ["Hello there.", "How are you?"] }, httpStatus = 200) {
+function page(session = { url: "wss://x", voice_id: "v", voice_settings: {}, texts: ["Hello there.", "How are you?"] }, httpStatus = 200, who = "male") {
   const w = { sockets: [], appended: [], said: [], finished: 0, from: [], ended: false };
   class SB {
     constructor() { this.updating = false; this.total = 0; this.h = []; }
@@ -35,10 +35,10 @@ function page(session = { url: "wss://x", voice_id: "v", voice_settings: {}, tex
     msg(m) { this.onmessage({ data: JSON.stringify(m) }); }
   }
   const PLAYER = { currentTime: 0, duration: NaN, play() { w.playing = true; return Promise.resolve(); }, pause() { w.playing = false; } };
-  const fetch = async () => ({ ok: httpStatus === 200, status: httpStatus, json: async () => session, text: async () => "off" });
+  const fetch = async (_, o) => (w.asked = JSON.parse(o.body), { ok: httpStatus === 200, status: httpStatus, json: async () => session, text: async () => "off" });
   const env = { MediaSource: Object.assign(MS, { isTypeSupported: () => true }), WebSocket: WS, PLAYER, fetch,
     URL: { createObjectURL: () => "blob:x", revokeObjectURL() { } }, window: { MediaSource: MS }, console: { warn() { } },
-    TOKEN: "t", LANG: "en", persona: () => "male", VOICE_WAIT_MS: 200, finishSpeech: () => { w.finished++; } };
+    TOKEN: "t", LANG: "en", persona: () => who, VOICE_WAIT_MS: 200, finishSpeech: () => { w.finished++; } };
   const make = new Function(...Object.keys(env), `let GEN = 1, AUDIO = null;
     ${code}
     return { streamParts, interrupt() { GEN++; if (STREAM) { STREAM.ws.close(); STREAM = null; } }, get gen() { return GEN; }, get on() { return EL_STREAM; } };`);
@@ -59,6 +59,13 @@ await test("sends one voice, the whole answer, then flush and close", async () =
   assert.deepEqual(sent.slice(1, 3).map(m => m.inputs[0].text), ["Hello there. ", "How are you? "]);
   assert.deepEqual(sent.slice(3), [{ flush: true }, { close_socket: true }]);
   assert.ok(!JSON.stringify(sent).includes("xi_api_key"), "the browser never sends a key");
+});
+
+await test("asks for the voice of the companion on screen", async () => {
+  for (const who of ["male", "female"]) {
+    const { w, run } = page(undefined, 200, who); run(); await tick();
+    assert.equal(w.asked.companion, who); assert.equal(w.asked.lang, "en");
+  }
 });
 
 await test("chunks are appended in order, playback starts, the end finishes the turn", async () => {

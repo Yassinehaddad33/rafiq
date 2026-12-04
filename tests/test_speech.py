@@ -129,9 +129,9 @@ def test_elevenlabs_gets_the_spoken_text_and_warm_settings(client, monkeypatch):
 
 
 def test_french_has_its_own_native_voice_never_the_english_one(monkeypatch):
-    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "", "en": "brian", "fr": ""})
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"male": {"ar": "", "en": "brian", "fr": ""}})
     assert voice.voice_for("fr") == "" and voice.voice_for("ar") == ""   # unset: no English accent in French
-    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"ar": "", "en": "brian", "fr": "french"})
+    monkeypatch.setattr(config, "ELEVENLABS_VOICES", {"male": {"ar": "", "en": "brian", "fr": "french"}})
     assert voice.voice_for("fr") == "french" and voice.voice_for("en") == "brian"
 
 

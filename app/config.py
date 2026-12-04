@@ -59,16 +59,27 @@ def _env(*names: str) -> str:
     return next((v for v in (os.environ.get(n, "").strip() for n in names) if v), "")
 
 
-# One voice per language, the same whether Rafik or Rafika is speaking (choose them with
-# scripts/voice_audition_v4.py). The older per-character names are read as a fallback.
-# No Derja or French voice set = no ElevenLabs voice in that language (the browser's or Twilio's own
-# voice speaks), never an English voice with an English accent. English defaults to the premade
-# "Brian", the voice the app already used.
-ELEVENLABS_VOICES = {
-    "ar": _env("ELEVENLABS_VOICE_DERJA", "ELEVENLABS_VOICE_ID_AR", "ELEVENLABS_VOICE_ID_FEMALE_AR"),
-    "en": _env("ELEVENLABS_VOICE_EN", "ELEVENLABS_VOICE_ID", "ELEVENLABS_VOICE_ID_FEMALE") or "nPczCjzI2devNBz1zQrb",
-    "fr": _env("ELEVENLABS_VOICE_FR", "ELEVENLABS_VOICE_ID_FR", "ELEVENLABS_VOICE_ID_FEMALE_FR"),
+# One voice per companion and language (choose them with scripts/voice_audition_v4.py):
+#   ELEVENLABS_VOICE_RAFIK_DERJA / _FR / _EN   and   ELEVENLABS_VOICE_RAFIKA_DERJA / _FR / _EN.
+# Migration fallbacks, in order: the shared per-language names (ELEVENLABS_VOICE_DERJA / _FR / _EN, one voice
+# for both), then the older per-character names: ELEVENLABS_VOICE_ID(_AR/_FR) was Rafik's,
+# ELEVENLABS_VOICE_ID_FEMALE(_AR/_FR) Rafika's. A female variable never reaches Rafik, nor a male one Rafika.
+# Nothing set = no ElevenLabs voice there (the browser's or Twilio's own voice speaks), never another
+# language's voice with its accent. Only Rafik's English has a default: the premade "Brian".
+_VOICE_ENV = {
+    "male": {"ar": ("ELEVENLABS_VOICE_RAFIK_DERJA", "ELEVENLABS_VOICE_DERJA", "ELEVENLABS_VOICE_ID_AR"),
+             "fr": ("ELEVENLABS_VOICE_RAFIK_FR", "ELEVENLABS_VOICE_FR", "ELEVENLABS_VOICE_ID_FR"),
+             "en": ("ELEVENLABS_VOICE_RAFIK_EN", "ELEVENLABS_VOICE_EN", "ELEVENLABS_VOICE_ID")},
+    "female": {"ar": ("ELEVENLABS_VOICE_RAFIKA_DERJA", "ELEVENLABS_VOICE_DERJA", "ELEVENLABS_VOICE_ID_FEMALE_AR"),
+               "fr": ("ELEVENLABS_VOICE_RAFIKA_FR", "ELEVENLABS_VOICE_FR", "ELEVENLABS_VOICE_ID_FEMALE_FR"),
+               "en": ("ELEVENLABS_VOICE_RAFIKA_EN", "ELEVENLABS_VOICE_EN", "ELEVENLABS_VOICE_ID_FEMALE")},
 }
+# Which variable each voice came from ("" = none set), for /api/status: names only, never the IDs.
+ELEVENLABS_VOICE_FROM = {who: {lang: next((n for n in names if os.environ.get(n, "").strip()), "")
+                               for lang, names in langs.items()} for who, langs in _VOICE_ENV.items()}
+ELEVENLABS_VOICES = {who: {lang: _env(*names) for lang, names in langs.items()} for who, langs in _VOICE_ENV.items()}
+if not ELEVENLABS_VOICES["male"]["en"]:
+    ELEVENLABS_VOICES["male"]["en"], ELEVENLABS_VOICE_FROM["male"]["en"] = "nPczCjzI2devNBz1zQrb", "default (Brian)"
 # The app's voice: Eleven v4 Turbo, streamed through the Text to Dialogue WebSocket (browser only).
 ELEVENLABS_MODEL_ID = os.environ.get("ELEVENLABS_MODEL_ID", "").strip() or "eleven_v4_turbo"
 # 0 = don't stream; the app then uses the per-sentence HTTP voice below (a quick way back if v4 sounds wrong).

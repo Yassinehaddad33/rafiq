@@ -472,7 +472,7 @@ async function fetchVoice(text, before, after) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), VOICE_WAIT_MS);
     try {
       const r = await fetch("/api/tts", { method: "POST", signal: ctl.signal, headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, lang: LANG, timing: true, previous_text: before || "", next_text: after || "" }) });
+        body: JSON.stringify({ text, lang: LANG, companion: persona(), timing: true, previous_text: before || "", next_text: after || "" }) });
       if (r.ok) {
         // audio plus when each character is spoken, so the face can mouth the sounds
         const j = await r.json(), bin = atob(j.audio), bytes = new Uint8Array(bin.length);
@@ -506,7 +506,7 @@ async function streamParts(parts, gen, revealTo, fromPart) {
   let s = null;
   try {
     const r = await fetch("/api/tts/stream", { method: "POST", headers: { "X-Rafik-Token": TOKEN, "Content-Type": "application/json" },
-      body: JSON.stringify({ texts: parts.map(p => p.text), lang: LANG }) });
+      body: JSON.stringify({ texts: parts.map(p => p.text), lang: LANG, companion: persona() }) });
     if (r.ok) s = await r.json();
     else if (r.status === 503 || r.status === 404) { EL_STREAM = false; console.warn("[rafik] streaming voice unavailable:", await r.text()); }
   } catch (e) { }
@@ -629,7 +629,9 @@ function playPart(blob, text, gen, next, fail) {
 }
 // Fallback only: a calm browser voice of the same gender as the chosen companion.
 const MALE = /\b(Andrew|Brian|Guy|Christopher|Eric|Roger|Davis|Steffan|Ryan|Thomas|David|Mark|Daniel|Henri|Paul|Remy|Rémy|Claude|Alain|Jean|Hamed|Hedi|Naayf|Shakir|Male)\b/i;
-const SPEECH_LANG = { ar: "ar-TN", fr: "fr-FR", en: "en-US" };
+// Android has no ar-TN text-to-speech voice and silently picks an unrelated one; ar-SA is installed widely.
+// Edge's Tunisian "Hedi" is still found by name in pickVoice().
+const SPEECH_LANG = { ar: "ar-SA", fr: "fr-FR", en: "en-US" };
 const FEMALE = /female|zira|hazel|susan|aria|jenny|michelle|denise|julie|hortense|sonia|libby|emma|ava|samantha|karen|moira|tessa|amelie|amélie|audrey|marie/i;
 const FEMALE_OK = /\b(Reem|Amany|Salma|Zariyah|Layla|Mouna|Denise|Julie|Hortense|Eloise|Vivienne|Aria|Jenny|Michelle|Emma|Ava|Sonia|Libby|Samantha|Zira|Female)\b/i;
 function pickVoice() {
@@ -667,7 +669,7 @@ const u = new SpeechSynthesisUtterance(text);
 const v = pickVoice();
 u.lang = v ? v.lang : (SPEECH_LANG[LANG] || "en-US");
 if (v) u.voice = v;
-else u.pitch = persona() === "female" ? 1.1 : .8;
+else if (persona() === "female") u.pitch = 1.1;   // no male voice: the default one at its own pitch (0.8 sounded robotic)
   u.rate = .92;
   // the browser voice gives no timings: the face estimates them, re-synced at each word
   const sp = window.RAFIK_SPEECH = { text, est: true, at: 0, from: 0 };
