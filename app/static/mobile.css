@@ -423,3 +423,19 @@ a.row-card { text-decoration: none; color: inherit; }
 /* shown when the app could not start; the person retries in place instead of reloading */
 .boot-fail { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px; text-align: center; background: var(--cream); }
 .boot-fail a { color: var(--sage-d); }
+
+/* Care: answer a dose without a call, and the last 7 days (glyph + text, never colour alone) */
+.medrow.dose { flex-wrap: wrap; gap: 10px 12px; }
+.medrow.dose + .medrow.dose { margin-top: 12px; padding-top: 12px; }
+.medrow.dose .pillbox { width: 52px; height: 52px; border-radius: 15px; }
+.medrow.dose .state { margin-top: 3px; }
+.dose-acts { flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dose-acts .chip { min-height: 44px; margin: 0; padding: 6px 4px; gap: 4px; font-size: 14.5px; line-height: 1.15; justify-content: center; text-align: center; overflow-wrap: anywhere; }
+.dose-acts .chip:disabled { opacity: .55; }
+@media (max-width: 359px) { .dose-acts .chip svg { display: none; } }   /* very narrow phones: the words fit on one line */
+.adh7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+.adh-day { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; border-radius: 12px; background: var(--cream-2); color: var(--ink-2); font-size: 13px; }
+.adh-day b { font-size: 19px; }
+.adh-day.done { background: #e3f3e6; color: #1f6b34; }
+.adh-day.miss { background: var(--red-l); color: #a3302a; }
+.adh-day.part { background: #fdf1d8; color: #7a5212; }

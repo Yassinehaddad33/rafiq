@@ -800,6 +800,37 @@ def glucose(pid: str, body: GlucoseBody, who: dict = Depends(actor)):
     return {"event": e, "evaluation": ev}
 
 
+class DoseBody(BaseModel):
+    med_id: str
+    slot: str
+    status: Literal["taken", "not_taken", "later"]
+
+
+@app.post("/api/patients/{pid}/doses")
+def log_dose(pid: str, body: DoseBody, who: dict = Depends(actor)):
+    """Today's dose answered in the app instead of on a call: the same event a call logs (last answer wins)."""
+    p = patient_for(pid, who, "dose_entry")
+    if who["role"] != "patient":
+        raise HTTPException(403, "only the patient records their own doses")
+    med = next((m for m in (p.get("plan") or {}).get("medications", []) if m["id"] == body.med_id), None)
+    if not med or body.slot not in (med.get("times") or []):
+        raise HTTPException(422, "this dose is not in your plan")
+    d = rules.dose_for(med, conversation.local_now().date())
+    if not d["known"]:
+        raise HTTPException(422, "no prescribed stage for today; please ask your doctor")
+    data = {"med_id": med["id"], "med": med["name"], "status": body.status, "slot": body.slot, "dose": d.get("dose"), "unit": d.get("unit")}
+    if d.get("taper"):
+        data["taper_stage"] = d["taper"]["stage_number"]
+    e = db.add_event(pid, "dose", data, rule_ids=d.get("rule_ids", []), source="app")
+    instruction = None
+    if body.status == "not_taken":   # same as the call: the plan's own wording, and insulin skips go to the doctor
+        instruction = rules.loc(med, "missed_dose_instruction", p.get("language") or "ar")
+        if med.get("is_insulin"):
+            db.add_event(pid, "flag", {"label": "Insulin dose not taken", "severity": "clinician"},
+                         rule_ids=["SAFE-INSULIN-SKIP-01"], source="app")
+    return {"event": e, "missed_dose_instruction": instruction}
+
+
 @app.get("/api/patients/{pid}/events")
 def events(pid: str, who: dict = Depends(actor), days: int = 14, kind: str | None = None):
     patient_for(pid, who, "view_events")

@@ -104,8 +104,11 @@ def tick(now_local: datetime | None = None) -> list[dict]:
         # one call back after "later"
         cutoff = (datetime.now(timezone.utc) - timedelta(minutes=RECALL_AFTER_MIN)).isoformat()
         since = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
-        for e in db.list_events(p["id"], since_iso=since, kind="dose"):
-            if e["data"].get("status") == "later" and e["ts"] <= cutoff and db.claim_trigger(f"recall|{e['id']}"):
+        doses = db.list_events(p["id"], since_iso=since, kind="dose")
+        for i, e in enumerate(doses):
+            # answered since (e.g. "I took it" in the app): no call back
+            answered = any((x["data"]["med_id"], x["data"].get("slot")) == (e["data"]["med_id"], e["data"].get("slot")) for x in doses[i + 1:])
+            if e["data"].get("status") == "later" and not answered and e["ts"] <= cutoff and db.claim_trigger(f"recall|{e['id']}"):
                 created.append(start_call(p, "pill", slot=e["data"].get("slot"), med_ids=[e["data"]["med_id"]]))
     # unanswered calls
     ring_cut = (datetime.now(timezone.utc) - timedelta(minutes=RING_TIMEOUT_MIN)).isoformat()

@@ -52,6 +52,13 @@ const I18N = { ar: {
   "No, I haven't taken it": "لا، ما خذيتوش", "Suggested site is highlighted": "البلاصة المقترحة ملوّنة", "Talk to Rafik": "احكي مع رفيق",
   // dose states
   "Completed": "تعمل", "Reminder set": "باش نفكّرك", "Call missed": "ما جاوبتش", "Not taken": "ما تخذاش", "Not confirmed yet": "مازال ما تأكّدش",
+  "I took it": "خذيتو", "Took it": "خذيتو", "Didn't take": "ما خذيتوش", "Remind me later": "فكّرني من بعد", "I didn't take it": "ما خذيتوش",
+  "Saved. Well done!": "تسجّل. برافو!", "Rafik will call you back in about 15 minutes": "رفيق باش يعاود يعيّطلك بعد ربع ساعة تقريب",
+  "Saved. Turn on calls in Settings to get a reminder": "تسجّل. شعّل المكالمات في الإعدادات باش نفكّرك",
+  "Thank you for telling me": "يعيشك اللي قلتلي", "From your plan: ": "من البرنامج متاعك: ", "OK": "باهي",
+  "Could not save. Please try again.": "ما تسجّلش. عاود جرّب.",
+  "My last 7 days": "آخر 7 أيّام", "No record": "ما تسجّل شي", "{a} of {b} taken": "{a} من {b} تخذاو", "{n} not taken": "{n} ما تخذاوش",
+  "✓ all taken · ✕ not taken · – no record": "✓ تخذاو الكل · ✕ ما تخذاش · – ما تسجّل شي", "Couldn't load your last 7 days.": "ما نجّمناش نحلّو آخر 7 أيّام.",
   // consent and settings
   "Hello {name}, I'm Rafik": "عسلامة {name}، أنا رفيق",
   "Hello {name}, I'm Rafika": "عسلامة {name}، أنا رفيقة", "Rafika": "رفيقة",

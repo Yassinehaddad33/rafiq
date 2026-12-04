@@ -163,6 +163,39 @@ function doseState(m, t) {
   const now = new Date(), [hh, mm] = t.split(":").map(Number);
   return (now.getHours() * 60 + now.getMinutes()) < hh * 60 + mm ? ["wait", "Upcoming"] : ["wait", "Not confirmed yet"];
 }
+// Answer a dose without a call. Tapping another answer corrects it (the last answer counts).
+function doseActions(m, t) {
+  const cur = (P.today_doses || {})[`${m.id}|${t}`];
+  // short visible label; the full sentence (which contains it) is the spoken name
+  const btn = (status, label, full, ic) => h("button", { class: "chip" + (cur === status ? " solid" : ""), "aria-pressed": String(cur === status), "aria-label": full, onclick: async () => {
+    group.querySelectorAll("button").forEach(b => b.disabled = true);
+    try {
+      const r = await api(`/api/patients/${ME.id}/doses`, { method: "POST", json: { med_id: m.id, slot: t, status } });
+      await refresh(); renderCare();
+      if (r.missed_dose_instruction) sheet(h("div", {}, h("h2", {}, "Thank you for telling me"), h("p", {}, h("b", {}, "From your plan: "), r.missed_dose_instruction),
+        h("button", { class: "btn primary", onclick: closeSheet }, icon("check"), "OK")));
+      else toast(status === "taken" ? "Saved. Well done!" : P.consent_at ? "Rafik will call you back in about 15 minutes" : "Saved. Turn on calls in Settings to get a reminder");
+    } catch (e) { toast(e.message || "Could not save. Please try again."); group.querySelectorAll("button").forEach(b => b.disabled = false); }
+  } }, icon(ic, 16), label);
+  const group = h("div", { class: "dose-acts", role: "group", "aria-label": `${m.name} ${t}` },
+    btn("taken", "Took it", "I took it", "check"), btn("later", "Later", "Remind me later", "clock"), btn("not_taken", "Didn't take", "I didn't take it", "close"));
+  return group;
+}
+// Last 7 days from /summary. Only recorded answers count: a dose with no record is "no record", never "missed".
+async function adherenceStrip(card) {
+  let S;
+  try { S = await api(`/api/patients/${ME.id}/summary?days=7`); } catch (e) { card.append(h("div", { class: "muted" }, "Couldn't load your last 7 days.")); return; }
+  const adh = Object.values(S.adherence), row = h("div", { class: "adh7", role: "list" });
+  for (const d of S.period.days) {
+    let due = 0, taken = 0, no = 0;
+    for (const a of adh) for (const s of a.slots) { due++; const st = a.grid[`${d}|${s}`]; if (st === "taken") taken++; else if (st === "not_taken") no++; }
+    const label = !taken && !no ? tr("No record") : tr("{a} of {b} taken", { a: taken, b: due }) + (no ? ", " + tr("{n} not taken", { n: no }) : "");
+    const [cls, g] = due && taken === due ? ["done", "✓"] : no ? ["miss", "✕"] : taken ? ["part", `${taken}/${due}`] : ["none", "–"];
+    const day = new Date(d + "T12:00:00").toLocaleDateString(LOCALE(), { weekday: "short" });
+    row.append(h("div", { class: "adh-day " + cls, role: "listitem", title: label, "aria-label": `${fmtDate(d)}: ${label}` }, h("span", { "aria-hidden": "true" }, day), h("b", { "aria-hidden": "true" }, g)));
+  }
+  card.append(row, h("div", { class: "muted", style: "margin-top:8px" }, tr("✓ all taken · ✕ not taken · – no record")));
+}
 function nextDose() {
   const now = new Date(), cur = now.getHours() * 60 + now.getMinutes();
   const all = P.today.flatMap(m => m.times.map(t => ({ ...m, time: t, mins: +t.slice(0, 2) * 60 + +t.slice(3) })));
@@ -962,14 +995,16 @@ function renderCare() {
   const medCard = h("div", { class: "card" }, h("div", { class: "card-h" }, "Today's medication"));
   for (const m of P.today) for (const t of m.times) {
     const [cls, label] = doseState(m, t);
-    medCard.append(h("div", { class: "medrow" },
-      h("div", { class: "pillbox" + (m.is_insulin ? " inj" : "") }, icon(m.is_insulin ? "drop" : "pill", 30, 1.6)),
+    medCard.append(h("div", { class: "medrow dose" },
+      h("div", { class: "pillbox" + (m.is_insulin ? " inj" : "") }, icon(m.is_insulin ? "drop" : "pill", 26, 1.6)),
       h("div", { style: "flex:1;min-width:0" }, h("h3", {}, m.name), h("div", { class: "muted" }, m.known ? h("bdi", {}, `${m.dose} ${m.unit}`) : tr("No stage today"), ` · ${t}`),
         m.taper ? h("div", { class: "muted" }, tr("Taper stage {a} of {b}, day {c}", { a: m.taper.stage_number, b: m.taper.stage_count, c: m.taper.day_in_stage })) : null,
-        h("div", { class: "state " + cls }, cls === "done" ? icon("checkCircle", 18) : cls === "miss" ? icon("alert", 16) : icon("clock", 16), label))));
+        h("div", { class: "state " + cls }, cls === "done" ? icon("checkCircle", 18) : cls === "miss" ? icon("alert", 16) : icon("clock", 16), label)),
+      m.known ? doseActions(m, t) : null));
   }
   if (P.next_injection_site?.next) medCard.append(h("div", { class: "result ok", style: "margin-top:14px" }, "Next insulin site: ", h("b", {}, P.next_injection_site.next), " ", whyChip("INJ-ROT-01")));
   body.append(h("div", { class: "lead" }, tr("Here's your day, {name}.", { name: first(P.display_name) })), medCard);
+  if (P.today.length) { const wk = h("div", { class: "card" }, h("h3", {}, "My last 7 days")); body.append(wk); adherenceStrip(wk); }
   const appt = nextAppt();
   if (appt) body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic blue big" }, icon("calendar", 28)),
     h("div", { style: "flex:1;min-width:0" }, h("h3", {}, "Next Appointment"), h("div", { class: "muted" }, `${relDay(appt.date)} · ${appt.time}`), h("div", { class: "muted" }, appt.with),
