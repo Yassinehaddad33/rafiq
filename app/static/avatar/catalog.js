@@ -5,7 +5,7 @@
 
 export const ART = "/static/avatar/art";
 // bump when the pictures change (2026-12-04: Rafika without the hijab by default), so no phone keeps the old ones
-export const ART_VERSION = "2026-12-04b";
+export const ART_VERSION = "2026-12-04c";
 
 // geometry of each character's art (pixels of the stored layers, see art/<character>/manifest.json)
 export const CHARACTERS = {

@@ -1,7 +1,7 @@
 // "My Rafiq": the character editor. Changes show at once on the big preview (a draft); "Apply
 // changes" saves them, "Reset" goes back to the saved look. Picture cards are the real layers
 // stacked (body + head + glasses), so every card shows exactly what the companion will look like.
-import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, HEADWEAR, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=9";
+import { CHARACTERS, CATEGORIES, OUTFITS, EXPRESSIONS, GLASSES, HEADWEAR, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, GESTURES } from "./catalog.js?v=10";
 
 const A = () => window.RafikAvatar;
 // the companion's name follows the character: she is Rafika, he is Rafik (English text is the translation key)
@@ -89,8 +89,14 @@ function renderChars(av) {
   box.innerHTML = "";
   for (const c of Object.values(CHARACTERS)) {
     const look = (av.draft || av.prefs).looks[c.id];
-    box.append(h("button", { class: "av-char", type: "button", "aria-pressed": av.character === c.id ? "true" : "false", onclick: () => av.setDraftCharacter(c.id) },
-      stack(c.id, look, { crop: "face" }), c.label));
+    // Rafika comes twice, without and with the hijab: the choice is right there, next to the characters
+    const kinds = c.id === "female" ? HEADWEAR.map(w => ({ w: w.id, label: w.id === "hijab" ? "Female, hijab" : c.label })) : [{ label: c.label }];
+    for (const k of kinds) {
+      const on = av.character === c.id && (!k.w || look.headwear === k.w);
+      box.append(h("button", { class: "av-char", type: "button", "aria-pressed": on ? "true" : "false",
+        onclick: () => { av.setDraftCharacter(c.id); if (k.w) av.setDraft({ headwear: k.w }); } },
+        stack(c.id, k.w ? Object.assign({}, look, { headwear: k.w }) : look, { crop: "face" }), k.label));
+    }
   }
 }
 function render() {
