@@ -37,15 +37,16 @@ function swatches(list, current, pick, swatchOf = c => c.swatch || c.color || "l
 }
 
 function clothesTab(av) {
-  const { ch, look } = av.shown;
-  return CATEGORIES.map(cat => section("cat-" + cat.id, cat.icon, cat.label,
+  const { ch, look } = av.shown, out = [];
+  // Rafika: with or without the hijab, chosen first, inside her own section
+  if (ch === "female") out.push(section("hijab", "🧕", "Hijab", h("div", { class: "av-cards" }, ...HEADWEAR.map(w =>
+    card(w.label, look.headwear === w.id, () => av.setDraft({ headwear: w.id }), stack(ch, Object.assign({}, look, { headwear: w.id }), { crop: "face" }))))));
+  return out.concat(CATEGORIES.map(cat => section("cat-" + cat.id, cat.icon, cat.label,
     h("div", { class: "av-cards" }, ...OUTFITS[ch].filter(o => o.cat === cat.id).map(o =>
-      card(o.label, look.outfit === o.id, () => av.setDraft({ outfit: o.id, outfitColor: "original" }), stack(ch, Object.assign({}, look, { outfit: o.id, outfitColor: "original" })))))));
+      card(o.label, look.outfit === o.id, () => av.setDraft({ outfit: o.id, outfitColor: "original" }), stack(ch, Object.assign({}, look, { outfit: o.id, outfitColor: "original" }))))))));
 }
 function accessoriesTab(av) {
   const { ch, look } = av.shown, out = [];
-  if (ch === "female") out.push(section("hijab", "🧕", "Hijab", h("div", { class: "av-cards" }, ...HEADWEAR.map(w =>
-    card(w.label, look.headwear === w.id, () => av.setDraft({ headwear: w.id }), stack(ch, Object.assign({}, look, { headwear: w.id }), { crop: "face" }))))));
   out.push(section("glasses", "👓", "Glasses", h("div", { class: "av-cards" }, ...GLASSES.map(g =>
     card(g.label, look.glasses === g.id, () => av.setDraft({ glasses: g.id }), stack(ch, Object.assign({}, look, { glasses: g.id }), { crop: "face" }))))));
   return out;
@@ -89,14 +90,8 @@ function renderChars(av) {
   box.innerHTML = "";
   for (const c of Object.values(CHARACTERS)) {
     const look = (av.draft || av.prefs).looks[c.id];
-    // Rafika comes twice, without and with the hijab: the choice is right there, next to the characters
-    const kinds = c.id === "female" ? HEADWEAR.map(w => ({ w: w.id, label: w.id === "hijab" ? "Female, hijab" : c.label })) : [{ label: c.label }];
-    for (const k of kinds) {
-      const on = av.character === c.id && (!k.w || look.headwear === k.w);
-      box.append(h("button", { class: "av-char", type: "button", "aria-pressed": on ? "true" : "false",
-        onclick: () => { av.setDraftCharacter(c.id); if (k.w) av.setDraft({ headwear: k.w }); } },
-        stack(c.id, k.w ? Object.assign({}, look, { headwear: k.w }) : look, { crop: "face" }), k.label));
-    }
+    box.append(h("button", { class: "av-char", type: "button", "aria-pressed": av.character === c.id ? "true" : "false", onclick: () => av.setDraftCharacter(c.id) },
+      stack(c.id, look, { crop: "face" }), c.label));
   }
 }
 function render() {

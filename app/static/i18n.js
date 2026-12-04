@@ -145,7 +145,7 @@ const I18N = { ar: {
   "My Rafik": "رفيق متاعي", "Change Rafik's look and gestures": "بدّل شكل رفيق وحركاتو", "Rafik's gestures": "حركات رفيق", "Back": "ارجع",
   "Drag to turn · tap Rafik to say hello": "اسحب باش تدوّرو · انقر على رفيق باش يسلّم عليك",
   "Your device can't show Rafik in 3D. Your choices are saved and the call works as usual.": "التليفون متاعك ما ينجمش يورّي رفيق في 3D. اختياراتك محفوظة والمكالمة تخدم عادي.",
-  "Character": "الشخصية", "Clothes": "اللبسة", "Gestures": "الحركات", "Choose your companion": "اختار رفيقك", "Male": "راجل", "Female": "مرا", "Female, hijab": "مرا بالحجاب",
+  "Character": "الشخصية", "Clothes": "اللبسة", "Gestures": "الحركات", "Choose your companion": "اختار رفيقك", "Male": "راجل", "Female": "مرا",
   "Skin tone": "لون البشرة", "Hair colour": "لون الشعر", "Hair style": "تسريحة الشعر", "Outfits": "اللبسات", "Robe": "جبّة", "Dress": "روبة", "None": "بلاش",
   "Robe colour": "لون الجبّة", "Dress colour": "لون الروبة", "Top": "الفوقاني", "Top colour": "لون الفوقاني", "Under the cardigan": "تحت الجيلي",
   "Bottom": "اللوطاني", "Bottom colour": "لون اللوطاني", "Shoes": "الصبّاط", "Accessories": "الإكسسوارات", "Tap a gesture": "انقر على حركة",
