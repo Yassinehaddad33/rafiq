@@ -1026,10 +1026,18 @@ async function openMemories() {
 
 // ---------- Reports ----------
 let LAB = null;
+let REPORT_STATUS = null;
+let REPORT_RENDER_ID = 0;
 async function renderReports() {
+  const renderId = ++REPORT_RENDER_ID;
   const body = $("#reportBody"); body.innerHTML = "";
   const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
-  file.onchange = () => { if (file.files[0]) { const fd = new FormData(); fd.append("photo", file.files[0]); analyzeLab(fd); } };
+  file.onchange = async () => {
+    const f = file.files[0]; if (!f) return;
+    REPORT_STATUS = { kind: "loading", text: "Preparing your report photo..." }; renderReports();
+    const photo = await shrinkPhoto(f, 2400, true);
+    const fd = new FormData(); fd.append("photo", photo, "report.jpg"); analyzeLab(fd);
+  };
   const pdf = h("input", { type: "file", accept: "application/pdf", class: "hidden" });
   pdf.onchange = () => { if (pdf.files[0]) { const fd = new FormData(); fd.append("photo", pdf.files[0]); analyzeLab(fd); } };
   body.append(h("div", { class: "card" }, h("div", { class: "doc" },
@@ -1054,8 +1062,21 @@ async function renderReports() {
     body.append(h("button", { class: "btn primary", onclick: askQuestion }, icon("chat", 22), "Ask a Question"),
       h("button", { class: "btn quiet", onclick: () => { LAB = null; renderReports(); } }, "Upload another report"));
   }
+  const statusState = REPORT_STATUS;
+  const statusEl = statusState && h("div", { class: "result " + (statusState.kind === "error" ? "bad" : "warn"), role: "status", "aria-live": "polite" }, statusState.text);
+  if (statusEl) body.append(statusEl);
+  const summaryCard = h("div", { class: "card", style: "margin-top:16px" },
+    h("h3", {}, "My last 14 days"),
+    h("div", { class: "muted", style: "margin-bottom:12px" }, "This is what your doctor sees at your next visit."),
+    h("div", { class: "statgrid" },
+      h("div", { class: "stat" }, h("div", { class: "v" }, "…"), h("div", { class: "l" }, "doses confirmed taken")),
+      h("div", { class: "stat" }, h("div", { class: "v" }, "…"), h("div", { class: "l" }, "check-ins with Rafik")),
+      h("div", { class: "stat" }, h("div", { class: "v" }, "…"), h("div", { class: "l" }, "meals checked")),
+      h("div", { class: "stat" }, h("div", { class: "v" }, "…"), h("div", { class: "l" }, "questions for your doctor"))));
+  body.append(summaryCard);
   try {
     const events = await api(`/api/patients/${ME.id}/events?days=36500&kind=note`);
+    if (renderId !== REPORT_RENDER_ID) return;
     const reports = events.filter(e => e.data?.kind === "lab_report").sort((a, b) => b.ts.localeCompare(a.ts));
     body.append(h("div", { class: "card", style: "margin-top:16px" }, h("h3", {}, "Previous lab reports"),
       reports.length ? h("p", { class: "muted small" }, "Select a report to view its saved results and details.") : h("p", { class: "muted" }, "Your uploaded reports will appear here.")));
@@ -1075,12 +1096,13 @@ async function renderReports() {
       if (d.simulated) info.append(h("p", { class: "sim" }, "Demo or simulated extraction"));
       body.append(h("details", { class: "card" }, h("summary", { style: "cursor:pointer" }, h("b", {}, title), ` · ${fmtTime(report.ts)}`), info));
     }
-  } catch (e) { toast("Couldn't load previous lab reports."); }
+  } catch (e) { if (renderId !== REPORT_RENDER_ID) return; toast("Couldn't load previous lab reports."); }
   try {
     const S = await api(`/api/patients/${ME.id}/summary?days=14`);
+    if (renderId !== REPORT_RENDER_ID) return;
     const adh = Object.values(S.adherence); const taken = adh.reduce((a, x) => a + (x.taken || 0), 0), logged = adh.reduce((a, x) => a + (x.logged || 0), 0);
     const chk = (S.symptoms && Object.values(S.symptoms)[0] || []).filter(x => x && x.value != null || typeof x === "number").length;
-    body.append(h("div", { class: "card", style: "margin-top:16px" }, h("h3", {}, "My last 14 days"), h("div", { class: "muted", style: "margin-bottom:12px" }, "This is what your doctor sees at your next visit."),
+    summaryCard.replaceWith(h("div", { class: "card", style: "margin-top:16px" }, h("h3", {}, "My last 14 days"), h("div", { class: "muted", style: "margin-bottom:12px" }, "This is what your doctor sees at your next visit."),
       h("div", { class: "statgrid" },
         h("div", { class: "stat" }, h("div", { class: "v" }, logged ? Math.round(100 * taken / logged) + "%" : "–"), h("div", { class: "l" }, "doses confirmed taken")),
         h("div", { class: "stat" }, h("div", { class: "v" }, chk || "–"), h("div", { class: "l" }, "check-ins with Rafik")),
@@ -1089,9 +1111,20 @@ async function renderReports() {
   } catch (e) { }
 }
 async function analyzeLab(fd) {
-  $("#reportBody").prepend(h("div", { class: "result ok" }, "Reading your report..."));
-  try { LAB = await api(`/api/patients/${ME.id}/lab-report`, { method: "POST", body: fd }); renderReports(); }
-  catch (e) { toast(e.message); renderReports(); }
+  REPORT_STATUS = { kind: "loading", text: "Reading your report..." };
+  renderReports();
+  const ctl = new AbortController(), timeout = setTimeout(() => ctl.abort(), 90000);
+  try {
+    LAB = await api(`/api/patients/${ME.id}/lab-report`, { method: "POST", body: fd, signal: ctl.signal });
+    REPORT_STATUS = null;
+  } catch (e) {
+    LAB = null;
+    REPORT_STATUS = { kind: "error", text: e.name === "AbortError"
+      ? "Report scanning took too long. Check your connection and try again."
+      : !e.status ? "Couldn't reach the report scanner. Check your connection and try again."
+        : e.message || "We couldn't scan this report. Please try again." };
+  } finally { clearTimeout(timeout); }
+  renderReports();
 }
 function escalationSheet(esc) {
   sheet(h("div", {}, h("h2", { style: "color:var(--red)" }, esc.label || "Please get help now"), h("p", {}, esc.script), h("a", { class: "call190", href: "tel:190" }, icon("phone", 20), "Call SAMU 190")));
@@ -1141,7 +1174,7 @@ let MEAL = null, MEAL_IMG = null;
 // on the phone, uploaded slowly and could pass the server's 8 MB limit. One decode here shrinks it to at most
 // 1600 px (plenty to recognise food; re-encoding also drops the photo's location metadata).
 // If the browser can't do it, the original file is used, as before.
-async function shrinkPhoto(file, max = 1600) {
+async function shrinkPhoto(file, max = 1600, forceJpeg = false) {
   try {
     const bmp = await createImageBitmap(file);   // honours the camera's EXIF rotation
     const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
@@ -1149,7 +1182,7 @@ async function shrinkPhoto(file, max = 1600) {
     c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height); bmp.close();
     const blob = await new Promise(ok => c.toBlob(ok, "image/jpeg", 0.85));
     c.width = c.height = 0;   // free the canvas memory now, not at the next garbage collection
-    return blob && blob.size < file.size ? blob : file;
+    return blob && (forceJpeg || blob.size < file.size) ? blob : file;
   } catch (e) { return file; }
 }
 function setMealImg(blob) { if (MEAL_IMG) URL.revokeObjectURL(MEAL_IMG); MEAL_IMG = blob ? URL.createObjectURL(blob) : null; }

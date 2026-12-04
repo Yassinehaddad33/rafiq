@@ -55,7 +55,7 @@ def _gemini_parts(content) -> list[dict]:
     return parts
 
 
-def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool = False) -> str | None:
+def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool = False, timeout: float = 9) -> str | None:
     """One Gemini call. Returns the text, or None on any failure (callers fall back)."""
     global _gemini_model, LAST_MODEL_USED
     import httpx
@@ -75,11 +75,11 @@ def _gemini(system: str, messages: list[dict], max_tokens: int, json_mode: bool 
     models = list(dict.fromkeys(models))[:3]
     for model in models:
         try:
-            r = httpx.post(GEMINI_URL.format(model=model), json=body, timeout=9,
+            r = httpx.post(GEMINI_URL.format(model=model), json=body, timeout=timeout,
                            headers={"x-goog-api-key": config.GEMINI_API_KEY})
             if r.status_code == 400 and "thinkingConfig" in gen:  # Google's 400 doesn't always name the field
                 gen.pop("thinkingConfig", None)
-                r = httpx.post(GEMINI_URL.format(model=model), json=body, timeout=9,
+                r = httpx.post(GEMINI_URL.format(model=model), json=body, timeout=timeout,
                                headers={"x-goog-api-key": config.GEMINI_API_KEY})
         except httpx.HTTPError as e:
             log.warning("Gemini %s failed: %s", model, type(e).__name__)
@@ -183,13 +183,14 @@ def _text(resp) -> str:
     return "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
 
 
-def structured(system: str, user, schema: dict, max_tokens: int = 1500, effort: str = "low") -> dict | None:
+def structured(system: str, user, schema: dict, max_tokens: int = 1500, effort: str = "low", timeout: float | None = None) -> dict | None:
     """Return JSON matching `schema`, or None in offline mode / on error."""
     if not available():
         return None
     content = user if isinstance(user, list) else [{"type": "text", "text": user}]
     if provider() == "gemini":
-        out = _gemini(system + _schema_hint(schema), [{"role": "user", "content": content}], max_tokens, json_mode=True)
+        out = _gemini(system + _schema_hint(schema), [{"role": "user", "content": content}], max_tokens,
+                       json_mode=True, timeout=timeout or 9)
         if not out:
             return None
         try:

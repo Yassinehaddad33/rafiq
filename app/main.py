@@ -729,9 +729,15 @@ async def lab_report(pid: str, who: dict = Depends(actor), photo: UploadFile | N
             if data[:5] != b"%PDF-":  # the browser's content type is not trusted
                 raise HTTPException(415, "not a valid PDF")
             mt = "application/pdf"
+        elif data.startswith(b"\xff\xd8\xff"):
+            mt = "image/jpeg"
+        elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+            mt = "image/png"
+        elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+            mt = "image/webp"
         else:
-            mt = photo.content_type if photo.content_type in ("image/jpeg", "image/png", "image/webp", "image/gif") else "image/jpeg"
-    return labs.analyze(p, data, mt)
+            raise HTTPException(415, "This image format isn't supported. Choose a JPG, PNG, or WebP image.")
+    return labs.analyze(p, data, mt, demo=bool(demo))
 
 
 class GlucoseBody(BaseModel):
