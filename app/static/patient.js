@@ -972,7 +972,9 @@ function renderCare() {
   body.append(h("div", { class: "lead" }, tr("Here's your day, {name}.", { name: first(P.display_name) })), medCard);
   const appt = nextAppt();
   if (appt) body.append(h("div", { class: "card" }, h("div", { class: "medrow" }, h("span", { class: "badge-ic blue big" }, icon("calendar", 28)),
-    h("div", { style: "flex:1" }, h("h3", {}, "Next Appointment"), h("div", { class: "muted" }, `${relDay(appt.date)} · ${appt.time}`), h("div", { class: "muted" }, appt.with)))));
+    h("div", { style: "flex:1;min-width:0" }, h("h3", {}, "Next Appointment"), h("div", { class: "muted" }, `${relDay(appt.date)} · ${appt.time}`), h("div", { class: "muted" }, appt.with),
+      appt.place ? h("div", { class: "muted" }, appt.place) : null, appt.notes ? h("div", { class: "muted" }, appt.notes) : null),
+    h("button", { class: "btn ghost small", onclick: () => editAppt(appt) }, "Change"))));
   if (P.plan.diet?.notes) body.append(h("div", { class: "card tip" }, icon("bell", 24), h("div", {}, h("b", {}, "From your plan: "), P.plan.diet.notes)));
   if (P.plan.glucose?.monitoring) {
     const inp = h("input", { class: "field", placeholder: "e.g. 126 mg/dL" }), out = h("div");
@@ -998,6 +1000,101 @@ function renderCare() {
     h("span", { class: "badge-ic blue" }, icon("spark")),
     h("span", { class: "grow" }, h("div", { class: "t" }, "What Rafik remembers"), h("div", { class: "s" }, "Learned from your calls — you can remove anything")),
     icon("chevron")));
+}
+
+// ---------- Change an appointment ----------
+// Touch: the fields. Voice: the mic beside each field fills it from what you say. A spoken date or time is used only
+// when it holds clear numbers ("14/12", "10:30", "10h30"); otherwise we show what we heard and let the patient pick.
+// Every change is shown again and saved only after "Yes, save". Reminders follow by themselves (the scheduler reads the plan).
+const latinDigits = s => s.replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x6F0);
+function spokenTime(s) {
+  const m = latinDigits(s).match(/\b([01]?\d|2[0-3])\s*[:hH]\s*([0-5]\d)?(?!\d)/);
+  return m ? `${m[1].padStart(2, "0")}:${m[2] || "00"}` : null;
+}
+function spokenDate(s, today = new Date()) {   // day/month[/year], the Tunisian order
+  const m = latinDigits(s).match(/\b(\d{1,2})\s*[\/.\-]\s*(\d{1,2})(?:\s*[\/.\-]\s*(\d{2}|\d{4}))?(?!\d)/);
+  if (!m) return null;
+  const iso = (y, mo, d) => `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const t = iso(today.getFullYear(), today.getMonth() + 1, today.getDate());
+  let y = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : today.getFullYear();
+  if (!m[3] && iso(y, m[2], m[1]) < t) y++;   // "3/1" said in December means next January
+  const d = new Date(y, m[2] - 1, m[1]);
+  return d.getMonth() === m[2] - 1 && d.getDate() === +m[1] ? iso(y, m[2], m[1]) : null;   // rejects 31/02
+}
+let DICT = null;
+async function dictate(btn, use) {
+  if (DICT) { DICT.stop(); return; }   // second tap: finished talking
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { toast("Allow the microphone, or type it instead"); return; }
+  const rec = new MediaRecorder(stream), chunks = [];
+  const stop = () => { clearTimeout(DICT && DICT.timer); if (rec.state !== "inactive") rec.stop(); };
+  const mark = on => { btn.classList.toggle("primary", on); btn.setAttribute("aria-pressed", on ? "true" : "false"); };
+  rec.ondataavailable = e => chunks.push(e.data);
+  rec.onstop = async () => {
+    stream.getTracks().forEach(x => x.stop()); DICT = null; mark(false);
+    const text = await sttUpload(new Blob(chunks, { type: rec.mimeType }));
+    if (text === "off" || text === null) toast("Voice is not available right now. Please type it.");
+    else if (!text) toast("Sorry, I didn't catch that. Please say it again.");
+    else use(text);
+  };
+  rec.start(); DICT = { stop, timer: setTimeout(stop, 12000) }; mark(true);
+  toast("Listening... tap the mic again when you finish.");
+}
+function editAppt(a, draft = a, err = "") {
+  const today = new Date().toLocaleDateString("en-CA");
+  const f = {
+    date: h("input", { class: "field", type: "date", min: today }), time: h("input", { class: "field", type: "time" }),
+    with: h("input", { class: "field", maxlength: 120 }), place: h("input", { class: "field", maxlength: 200 }),
+    notes: h("textarea", { class: "field", rows: 3, maxlength: 500 }),
+  };
+  for (const k in f) f[k].value = draft[k] || "";   // .value, not a child text node: the page translator must never touch what was typed
+  const heard = (text, what) => toast(tr("I heard \"{text}\". Please choose the {what} on the screen.", { text, what: tr(what) }));
+  const voice = {
+    date: t => { const d = spokenDate(t); if (d && d >= today) f.date.value = d; else heard(t, "date"); },
+    time: t => { const v = spokenTime(t); if (v) f.time.value = v; else heard(t, "time"); },
+    with: t => { f.with.value = t; }, place: t => { f.place.value = t; }, notes: t => { f.notes.value = (f.notes.value + " " + t).trim(); },
+  };
+  const LABEL = { date: "Date", time: "Time", with: "Doctor", place: "Place", notes: "Notes" };
+  const row = k => {
+    const id = "appt-" + k; f[k].id = id;
+    return h("div", { style: "margin-top:12px" }, h("label", { for: id }, h("b", {}, LABEL[k])),
+      h("div", { class: "inline", style: "margin-top:6px" }, f[k],
+        h("button", { type: "button", class: "btn ghost small", "aria-label": tr("Say the {what}", { what: tr(LABEL[k]) }), "aria-pressed": "false",
+          onclick: e => dictate(e.currentTarget, voice[k]) }, icon("mic", 22))));
+  };
+  const msg = h("div", { role: "alert", class: err ? "result bad" : "" }, err);
+  sheet(h("div", {}, h("h2", { style: "margin:0 0 4px" }, "Change appointment"),
+    h("div", { class: "muted" }, "Type or tap the mic and say it. You will check everything before it is saved."),
+    ...Object.keys(f).map(row), h("div", { style: "height:12px" }), msg,
+    h("button", { class: "btn primary", style: "margin-top:12px", onclick: () => {
+      const d = { date: f.date.value, time: f.time.value, with: f.with.value.trim(), place: f.place.value.trim(), notes: f.notes.value.trim() };
+      const problem = !d.date ? "Please choose a date." : d.date < today ? "The date is in the past." : !d.time ? "Please choose a time." : !d.with ? "Please write who the appointment is with." : "";
+      if (problem) { msg.className = "result bad"; msg.textContent = tr(problem); return; }
+      confirmAppt(a, d, LABEL);
+    } }, icon("check", 20), "Check the changes")));
+}
+function confirmAppt(a, d, LABEL) {
+  const show = (k, v) => !v ? "–" : k === "date" ? fmtDate(v) : v;
+  const changed = Object.keys(LABEL).filter(k => (a[k] || "") !== d[k]);
+  if (!changed.length) { closeSheet(); toast("Nothing was changed."); return; }
+  const msg = h("div", { role: "alert" });
+  const save = h("button", { class: "btn primary", onclick: async () => {
+    save.disabled = true; msg.className = ""; msg.textContent = "";
+    try {
+      await api(`/api/patients/${ME.id}/appointments/${P.plan.appointments.findIndex(x => x.date === a.date && x.time === a.time)}`, { method: "PUT", json: { was: { date: a.date, time: a.time }, ...d } });
+      closeSheet(); await refresh(); renderCare(); toast("Saved. Reminders updated.");
+    } catch (e) {
+      if (e.status === 409) { closeSheet(); await refresh(); renderCare(); toast(e.message); return; }   // someone else changed it: show the fresh one
+      save.disabled = false; msg.className = "result bad"; msg.textContent = tr(e.message || "Not saved. Please try again.");   // the draft stays on screen
+    }
+  } }, icon("check", 20), "Yes, save");
+  sheet(h("div", {}, h("h2", { style: "margin:0 0 10px" }, "Save these changes?"),
+    ...changed.map(k => h("div", { class: "card", style: "margin:0 0 8px" }, h("b", {}, LABEL[k]),
+      h("div", { class: "muted" }, tr("Before:"), " ", h("del", {}, show(k, a[k]))), h("div", {}, tr("Now:"), " ", h("b", {}, show(k, d[k]))))),
+    msg, save, h("div", { style: "height:10px" }),
+    h("button", { class: "btn ghost", onclick: () => editAppt(a, d) }, "Change something")));
+  save.focus();
 }
 
 // ---------- What Rafik remembers ----------

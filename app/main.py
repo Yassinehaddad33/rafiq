@@ -354,6 +354,46 @@ def confirm_plan(pid: str, who: dict = Depends(actor)):
     return public(db.get_patient(pid))
 
 
+class AppointmentBody(BaseModel):
+    was: dict                      # date and time the editor saw, so a stale screen cannot overwrite a newer change
+    date: str
+    time: str
+    with_: str = Field(alias="with", max_length=120)
+    place: str = Field("", max_length=200)
+    notes: str = Field("", max_length=500)
+
+
+@app.put("/api/patients/{pid}/appointments/{idx}")
+def edit_appointment(pid: str, idx: int, body: AppointmentBody, who: dict = Depends(actor)):
+    """Change an appointment's logistics. Not a prescription, so the plan stays confirmed (like prefs).
+    Reminders follow on their own: the scheduler reads the plan on every tick."""
+    p = patient_for(pid, who, "appointment_edit")
+    plan = p.get("plan") or {}
+    appts = plan.get("appointments") or []
+    if not 0 <= idx < len(appts):
+        raise HTTPException(404, "appointment not found")
+    old = appts[idx]
+    if (old.get("date"), old.get("time")) != (body.was.get("date"), body.was.get("time")):
+        raise HTTPException(409, {"message": "This appointment was changed in the meantime. Please open it again."})
+    errs = []
+    try:
+        if date.fromisoformat(body.date) < conversation.local_now().date():
+            errs.append("The date is in the past.")
+    except ValueError:
+        errs.append("The date is not valid.")
+    if not rules.TIME_RE.match(body.time):
+        errs.append("The time is not valid.")
+    if not body.with_.strip():
+        errs.append("Please say who the appointment is with.")
+    if errs:
+        raise HTTPException(422, {"message": " ".join(errs), "errors": errs})
+    new = {**old, "date": body.date, "time": body.time, "with": body.with_.strip(), "place": body.place.strip(), "notes": body.notes.strip()}
+    plan["appointments"] = [*appts[:idx], new, *appts[idx + 1:]]
+    db.update_patient(pid, plan=plan)
+    db.add_event(pid, "appointment_change", {"before": old, "after": new, "by": f"{who['role']}:{who['name']}"})
+    return public(db.get_patient(pid))
+
+
 @app.post("/api/validate-plan")
 def validate(body: PlanBody):
     return {"errors": rules.validate_plan(body.plan)}
