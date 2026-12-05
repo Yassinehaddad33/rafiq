@@ -198,7 +198,7 @@
   </div>
 </main></div>
 </div></div>
-<script src="/static/i18n.js?v=3"></script>
+<script src="/static/i18n.js?v=8"></script>
 <script>
 (async () => {
   const $ = s => document.querySelector(s);
@@ -215,7 +215,7 @@
     $("#goText").textContent = tr(m === "in" ? "Sign in" : "Create my account");
     $("#err").classList.remove("show");
   };  document.querySelectorAll(".langs button").forEach(b => b.onclick = () => {
-    setUiLang(b.dataset.l); translatePage(); markLang(); $("#lang").value = UI; setMode(mode);
+    setUiLang(b.dataset.l, true); translatePage(); markLang(); $("#lang").value = UI; setMode(mode);
   });
   $("#lang").value = UI;
   const home = role => location.replace(role === "clinician" ? "/dashboard" : "/patient");
@@ -260,9 +260,10 @@
     try {
       const r = await fetch(mode === "in" ? "/api/auth/signin" : "/api/auth/signup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json();
-      if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : tr("Please check the fields and try again."));
+      if (!r.ok) throw new Error(typeof d.detail === "string" ? tr(d.detail) : tr("Please check the fields and try again."));
       localStorage.setItem("rafik_token", d.token);
       localStorage.setItem("rafik_role", d.role);
+      if (mode === "up" && role === "patient") setUiLang(body.language, true);   // the language chosen for Rafik is the app's language too
       home(d.role);
     } catch (ex) { err.textContent = ex.message === "Failed to fetch" ? tr("No connection. Please try again.") : ex.message; err.classList.add("show"); }
     finally { $("#go").disabled = false; }
