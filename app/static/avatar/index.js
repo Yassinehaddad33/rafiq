@@ -472,7 +472,7 @@ class Rafiq25D {
       const { ch, look } = { ch: this.prefs.character, look: this.look }, C = CHARACTERS[ch];
       const [b, h] = await Promise.all([layer(ch, "body", look.outfit, look).then(loadImg), layer(ch, "head", "smile", look).then(loadImg)]);
       const size = 192, c = document.createElement("canvas"); c.width = c.height = size;
-      const g = c.getContext("2d"), crop = C.size[0] * 0.62, x0 = C.neck[0] - crop / 2, y0 = Math.max(0, C.headTop - 6);
+      const g = c.getContext("2d"), crop = 470, x0 = (C.eyes[0][0] + C.eyes[1][0]) / 2 - crop / 2, y0 = Math.max(0, C.headTop - 25);   // the whole face, centred between the eyes
       g.fillStyle = "#f1e6d6"; g.fillRect(0, 0, size, size);
       g.drawImage(b, x0, y0, crop, crop, 0, 0, size, size); g.drawImage(h, x0, y0, crop, crop, 0, 0, size, size);
       if (look.glasses !== "none") { const svg = new XMLSerializer().serializeToString(this._glassesFor(ch, look.glasses)); const gi = await loadImg("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg)); g.drawImage(gi, x0, y0, crop, crop, 0, 0, size, size); }
