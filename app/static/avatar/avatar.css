@@ -97,6 +97,10 @@ body.av-3d .av-only { display: grid !important; }
 .av-stack.face img, .av-stack.face svg { width: 205%; top: -11%; }
 .av-stack.face[data-char="male"] img, .av-stack.face[data-char="male"] svg { left: 50%; transform: translateX(-45%); }
 .av-stack.face[data-char="female"] img, .av-stack.face[data-char="female"] svg { left: 50%; transform: translateX(-49.2%); top: -9%; }
+/* character picker: the whole face, a little smaller, centred in its circle */
+.av-char .av-stack.face img, .av-char .av-stack.face svg { width: 150%; top: -3%; }
+.av-char .av-stack.face[data-char="male"] img, .av-char .av-stack.face[data-char="male"] svg { transform: translateX(-48.5%); }
+.av-char .av-stack.face[data-char="female"] img, .av-char .av-stack.face[data-char="female"] svg { transform: translateX(-49.5%); top: -4%; }
 
 .av-swatches { display: flex; flex-wrap: wrap; gap: 8px 4px; }
 .av-sw { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: 12px; color: #6b6358; text-align: center; line-height: 1.15; }
