@@ -1321,8 +1321,9 @@ function setMealImg(blob) { if (MEAL_IMG) URL.revokeObjectURL(MEAL_IMG); MEAL_IM
 function renderMeal() {
   const body = $("#mealBody"); body.innerHTML = "";
   const file = h("input", { type: "file", accept: "image/*", capture: "environment", class: "hidden" });
-  file.onchange = async () => {
-    const f = file.files[0]; if (!f) return;
+  const gallery = h("input", { type: "file", accept: "image/*", class: "hidden" });   // no capture: opens the photo library
+  file.onchange = gallery.onchange = async (ev) => {
+    const f = ev.target.files[0]; if (!f) return;
     const small = await shrinkPhoto(f); setMealImg(small);
     const fd = new FormData(); fd.append("photo", small, small === f ? f.name : "meal.jpg"); analyzeMeal(fd);
   };
@@ -1331,6 +1332,7 @@ function renderMeal() {
     body.append(h("div", { class: "lead" }, "Show Rafik your plate."),
       h("div", { class: "card muted", style: "font-size:14.5px" }, "Rafik lists what it sees and how sure it is. You fix anything wrong, then Rafik compares the meal with the targets your doctor set: carbohydrates, salt and protein, never calories alone."),
       h("button", { class: "btn primary", onclick: () => file.click() }, icon("camera", 22), "Take a photo"), file,
+      h("button", { class: "btn ghost", style: "margin-top:12px", onclick: () => gallery.click() }, icon("upload", 22), "Choose a photo"), gallery,
       h("button", { class: "btn quiet", onclick: () => { setMealImg(null); const fd = new FormData(); fd.append("demo", "1"); analyzeMeal(fd); } }, "Try the sample plate"));
     return;
   }
