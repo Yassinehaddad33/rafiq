@@ -151,7 +151,7 @@ const I18N = { ar: {
   "My Meal": "الماكلة متاعي", "Your meal": "الماكلة متاعك", "Show Rafik your plate.": "ورّي لرفيق صحنك.",
   "Rafik lists what it sees and how sure it is. You fix anything wrong, then Rafik compares the meal with the targets your doctor set: carbohydrates, salt and protein, never calories alone.":
     "رفيق يكتب شنوّة يشوف وقدّاش متأكّد. إنت تصلّح اللي غالط، ومن بعد رفيق يقارن الماكلة بالأهداف اللي حطّهم الطبيب متاعك: النشويات، الملح والبروتين، موش الكالوريات برك.",
-  "Take a photo": "صوّر", "Try the sample plate": "جرّب بصحن مثال", "Sample plate (simulated detection)": "صحن مثال (تعرّف تجريبي)",
+  "Take a photo": "صوّر", "Choose a photo": "اختار تصويرة", "Try the sample plate": "جرّب بصحن مثال", "Sample plate (simulated detection)": "صحن مثال (تعرّف تجريبي)",
   "Your corrected plate": "الصحن بعد التصليح", "What Rafik sees": "شنوّة يشوف رفيق", "food": "ماكلة", "Something else": "حاجة أخرى", "grams": "غرام",
   "Confirmed by you": "إنت أكّدتها", "{c}% sure, please check": "متأكّد {c}%، ثبّت من فضلك", "{c}% sure": "متأكّد {c}%", "Remove": "نحّي",
   "Add food": "زيد ماكلة", "Recheck": "عاود ثبّت", "Rechecked with your corrections": "تثبّتت مع التصليحات متاعك",
@@ -240,6 +240,7 @@ fr: {
   "through every step of recovery": "à chaque étape de votre rétablissement", "Talk naturally": "Parlez naturellement",
   "Get clear answers": "Des réponses claires", "Stay on track": "Gardez le cap", "Feel supported": "Sentez-vous soutenu",
   "Rafik is a companion, not a doctor or an emergency service.": "Rafik est un compagnon, pas un médecin ni un service d'urgence.",
+  "Take a photo": "Prendre une photo", "Choose a photo": "Choisir une photo",
 } };
 
 let UI = (() => { try { return localStorage.getItem("rafik_lang"); } catch (e) { return null; } })() || "ar";
