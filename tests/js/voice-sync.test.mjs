@@ -37,4 +37,23 @@ test("browser voice without word timings: the mouth follows a rhythm, never free
   assert.equal(VS.viseme(0.6), "a");
 });
 
+test("Arabic letters keep their own mouth shapes", () => {
+  assert.equal(VS.visemeAt("ي", 0), "e");
+  assert.equal(VS.visemeAt("و", 0), "u");
+  assert.equal(VS.visemeAt("م", 0), "mbp");
+  assert.equal(VS.visemeAt("ف", 0), "fv");
+});
+
+test("the voice is still on its way: mouth shut and still, no fake talking", () => {
+  win.RAFIK_PLAYER = { paused: true };
+  win.RAFIK_SPEECH = null;                                        // the voice request hasn't answered yet
+  assert.equal(VS.viseme(0.6), "rest");
+  assert.equal(VS.level(1.3), 0);
+  win.RAFIK_SPEECH = { align: { chars: "", start: [], end: [] }, text: "salut", player: true };   // stream not started
+  assert.equal(VS.viseme(0.6), "rest");
+  win.RAFIK_SPEECH = { text: "hello there", est: true, at: 1, from: 0 };   // the browser's own voice: not the player
+  assert.equal(VS.viseme(0.6), "a");
+  win.RAFIK_PLAYER = undefined;
+});
+
 console.log(`${passed} voice sync checks passed`);

@@ -15,8 +15,8 @@
 //   beginEdit() draft setDraft(patch) setDraftCharacter(id) applyDraft() resetDraft() cancelEdit() dirty
 //   portrait                    data: URL of the face, for chat bubbles (event "rafik-avatar" type "portrait")
 //   layers(look, char)          {body, head} image URLs for picture cards
-import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=16";
-import * as Prefs from "./prefs.js?v=16";
+import { ART, ART_VERSION, CHARACTERS, OUTFITS, EXPRESSIONS, OUTFIT_COLORS, HIJAB_COLORS, SKIN_TONES, outfitOf, find } from "./catalog.js?v=17";
+import * as Prefs from "./prefs.js?v=17";
 
 const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
 const HOSTS = { home: "avHomeHost", talk: "avTalkHost", avatar: "avStudioHost" };
@@ -291,6 +291,7 @@ class Rafiq25D {
           await decoded(bsrc); img = mouthOn(await loadImg(bsrc), img, mouth);
         }
         if (token !== this.lookKey) break;            // the look changed meanwhile: _refresh shows the right head
+        if (n !== this.wantHead) continue;            // took too long (cold cache): that syllable is gone, go to the current one
         this._showHeadNow(img, n, this.state === "speaking" || this.override === "__speak");
       }
     } catch (e) { this._headRetryAt = performance.now() + 3000; }   // keep the current head; don't re-request a missing one every frame

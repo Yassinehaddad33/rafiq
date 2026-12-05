@@ -5,7 +5,7 @@
 
 export const ART = "/static/avatar/art";
 // bump when the pictures change (2026-12-05b: lip-sync mouths are only the lips on the smile's own beard and moustache), so no phone keeps the old ones
-export const ART_VERSION = "2026-12-05b";
+export const ART_VERSION = "2026-12-05c";
 
 // geometry of each character's art (pixels of the stored layers, see art/<character>/manifest.json)
 export const CHARACTERS = {

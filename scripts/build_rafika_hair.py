@@ -32,6 +32,7 @@ TOP = B.GEOM["female"]["template"]     # the top of the head: lines each express
 G = B.GEOM["female"]
 
 
+CHIN_FILL = 300                         # layer rows above the mouth (catalog.js female mouth y=326): filled to the outline
 EYE_HOLES = [(244, 214), (356, 212)]     # catalog.js CHARACTERS.female.eyes (layer pixels): never tinted as skin
 
 
@@ -90,10 +91,18 @@ def heads(ref):
     smile_face = face_mask(smile)
     h, w = smile_face.shape
     yy = np.mgrid[0:h, 0:w][0]
-    room = cv2.dilate(smile_face.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))).astype(bool)
+    # Above the mouth an expression's face is filled to its convex outline: the forehead shine and shadowed eyes
+    # aren't skin coloured, and a gap open to the edge stayed see-through, so the body's smile eye and forehead
+    # showed through (thinking, encouraging). The smile itself stays as drawn: the body under it is the same face.
+    hull = lambda m: cv2.fillPoly(np.zeros(m.shape, np.uint8), [cv2.convexHull(cv2.findNonZero(m.astype(np.uint8)))], 1).astype(bool)
+    upper = yy < CHIN_FILL
+    room = cv2.dilate((smile_face | (hull(smile_face) & upper)).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))).astype(bool)
     for n, cell in cells.items():
         al = smile if n == "smile" else B.align(cell, smile, TOP)[0]
-        m = face_mask(al) & room
+        m = face_mask(al)
+        if n != "smile":
+            m |= hull(m) & upper
+        m &= room
         alpha = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 1.2)
         alpha *= np.clip((G["cut"] + 20 - yy) / 8, 0, 1)
         rgba = np.dstack([np.asarray(al), (alpha * 255).astype(np.uint8)])

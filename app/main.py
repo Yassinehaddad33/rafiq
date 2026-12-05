@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from typing import Literal
 
@@ -32,7 +33,7 @@ async def lifespan(app: FastAPI):
         db.conn()
         seed.seed()
         seed.seed_accounts()
-        _ready["done"] = True
+        _ready["done"], _ready["day"] = True, seed.datetime.now(seed.TZ).date()
     except Exception:  # noqa: BLE001  the middleware below retries and reports the reason
         logging.exception("startup failed")
     task = asyncio.create_task(scheduler.run_forever()) if config.SCHEDULER_ENABLED else None
@@ -42,6 +43,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="RAFIK", version="0.1.0", lifespan=lifespan)
+app.add_middleware(GZipMiddleware, minimum_size=1024)  # ~250 KB of JS/CSS/i18n is ~70 KB gzipped on a first visit
 
 
 @app.middleware("http")

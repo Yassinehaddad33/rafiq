@@ -68,7 +68,8 @@
   const put = (chars, v) => { for (const c of chars) V[c] = v; };
   put("aàâäáã", "a"); put("eéèêëiîïíyÿ", "e"); put("oôöó", "o"); put("uùûüúw", "u");
   put("mbp", "mbp"); put("fv", "fv");
-  put("اآأإىة", "a");   // ع ح ه ء are throat consonants, not open vowels put("يئ", "e"); put("وؤ", "u"); put("بم", "mbp"); put("ف", "fv"); put("شج", "u");
+  put("اآأإىة", "a");   // ع ح ه ء are throat consonants, not open vowels
+  put("يئ", "e"); put("وؤ", "u"); put("بم", "mbp"); put("ف", "fv"); put("شج", "u");
   const visemeAt = (text, i) => {
     const c = (text[i] || " ").toLowerCase(), n = (text[i + 1] || "").toLowerCase(), p = (text[i - 1] || "").toLowerCase();
     if (/[ً-ْـ]/.test(c)) return i > 0 ? visemeAt(text, i - 1) : "rest";   // Arabic vowel marks, tatweel: keep the letter's shape
@@ -117,8 +118,11 @@
     return null;
   };
 
+  // speaking, but the recorded voice hasn't started (still being made, or between parts): no fake talking
+  const waiting = () => { const sp = window.RAFIK_SPEECH, p = player(); return (!sp || sp.player) && !!p && p.paused; };
   // mouth shape for this frame; `level` is the smoothed loudness the caller keeps
   const viseme = level => {
+    if (waiting()) return "rest";
     const at = speechIndex();
     let want;
     if (at && at.i >= 0) want = shapeAt(at.text, at.i);
@@ -132,7 +136,7 @@
   window.RafikVoiceSync = {
     VISEMES: ["rest", "cons", "e", "a", "o", "u", "fv", "mbp"],
     /** raw loudness this frame (0..1), real when the analyser can hear the voice, else a speech-like rhythm */
-    level: seconds => realLevel() ?? fakeLevel(seconds),
+    level: seconds => realLevel() ?? (waiting() ? 0 : fakeLevel(seconds)),
     realLevel, viseme, visemeAt,
   };
 })();

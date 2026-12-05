@@ -1,7 +1,7 @@
 // Rafiq's look, remembered on this device for each signed-in person.
 // Stored in localStorage only (no health data, nothing sent to the server). Anything unknown or
 // damaged is dropped and replaced by the defaults, so a bad value can never break the app.
-import { CHARACTERS, OUTFITS, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, HEADWEAR, SKIN_TONES, DEFAULT_PREFS } from "./catalog.js?v=16";
+import { CHARACTERS, OUTFITS, GLASSES, OUTFIT_COLORS, HIJAB_COLORS, HEADWEAR, SKIN_TONES, DEFAULT_PREFS } from "./catalog.js?v=17";
 
 const KEY = "rafik_avatar_v3";
 const has = (list, v) => typeof v === "string" && list.some(x => x.id === v);
