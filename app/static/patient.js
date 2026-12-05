@@ -798,10 +798,10 @@ const ANDROID = /Android/i.test(navigator.userAgent);
 // Android speech services commonly lack the Tunisia-specific ar-TN recognition
 // pack. The closest widely installed Arabic recognition locale is Saudi Arabic.
 const RECOGNITION_LANG = { ar: "ar-SA", fr: "fr-FR", en: "en-US" };
-const MIC = { stream: null, src: null, an: null, buf: null, rec: null, timer: null, mime: "", finish: null };
+const MIC = { stream: null, src: null, an: null, buf: null, rec: null, timer: null, mime: "", finish: null, noise: 0 };
 // Android's native recognizer avoids MediaRecorder container/codec mismatches
 // and prevents simultaneous capture through SpeechRecognition and getUserMedia.
-let STT_OK = !(ANDROID && SR), STT_FAILS = 0, BROWSER_EMPTY = 0, micPaused = false, rec = null, listening = false, BUSY = false, UPLOADING = false, TURN = 0;
+let STT_OK = !(ANDROID && SR), STT_FAILS = 0, STT_EMPTY = 0, BROWSER_EMPTY = 0, micPaused = false, rec = null, listening = false, BUSY = false, UPLOADING = false, TURN = 0;
 // a phone that suspended the audio (screen lock, app switch) gets it back on the next tap
 document.addEventListener("pointerdown", () => { if (actx && actx.state === "suspended") actx.resume().catch(() => { }); }, true);
 
@@ -823,6 +823,11 @@ async function micOpen() {
     MIC.an = actx.createAnalyser(); MIC.an.fftSize = 2048; MIC.buf = new Float32Array(MIC.an.fftSize);
     MIC.src.connect(MIC.an);
     MIC.mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+    // Measure the room once, now, before Rafik's greeting. Before, each turn measured it during its own
+    // first 0.4 s: a patient who answered right away was measured as "room noise", the threshold rose
+    // above their own voice, and the first answer was missed or cut ("I didn't catch that").
+    const lv = []; for (let i = 0; i < 8; i++) { await new Promise(ok => setTimeout(ok, 40)); if (i > 1) lv.push(level()); }
+    lv.sort((a, b) => a - b); MIC.noise = lv[lv.length >> 1] || 0;
     setTrack(false);
     return true;
   } catch (e) {
@@ -873,7 +878,7 @@ function vadTurn() {
   MIC.rec = r;
   r.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
   r.start(250);
-  const t0 = performance.now(); let noise = 0, samples = 0, start = 0, last = 0, heard = false;
+  const t0 = performance.now(); let noise = MIC.noise, start = 0, last = 0, heard = false;
   const finish = keep => {
     clearInterval(MIC.timer); MIC.timer = null; MIC.finish = null;
     // Keep the source track enabled until MediaRecorder has flushed its final
@@ -892,7 +897,9 @@ function vadTurn() {
       // answers and noisy clips). Retrying the same recorder/STT path forever made
       // the patient hear the same prompt again and again. Treat an empty result as
       // an STT failure too, then hand this turn to the browser recognizer.
-      if (SR && (text === "off" || text === "" || (text === null && ++STT_FAILS >= 2))) {
+      // One empty result (a cough, a too-short clip) no longer drops ElevenLabs for the rest of the call:
+      // the browser's recognizer (ar-SA) understands Derja poorly. Two in a row still hand over.
+      if (SR && (text === "off" || (text === "" && ++STT_EMPTY >= 2) || (text === null && ++STT_FAILS >= 2))) {
         STT_OK = false;
         toast("Sorry, I didn't catch that. Please say it again.");
         // Android can keep the getUserMedia device reserved even after its track
@@ -901,7 +908,7 @@ function vadTurn() {
         micClose();
         return startListening();
       }   // server can't transcribe: release its device before browser recognition
-      if (text) { STT_FAILS = 0; return send(text); }
+      if (text) { STT_FAILS = STT_EMPTY = 0; return send(text); }
       toast("Sorry, I didn't catch that. Please say it again.");
       listenTurn();                                                       // keep listening
     } : () => { MIC.rec = null; };
@@ -911,8 +918,7 @@ function vadTurn() {
   MIC.timer = setInterval(() => {
     if (!MIC.an) return;
     const now = performance.now(), l = level();
-    if (now - t0 < 400) { noise += l; samples++; return; }               // measure the room for 0.4 s
-    if (samples) { noise = noise / samples; samples = 0; }
+    if (now - t0 < 250) return;   // the tail of Rafik's voice; still recorded, so an early answer keeps its start
     const thr = Math.max(0.012, noise * 2.8);
     if (l > thr) {
       if (!start) start = now;
@@ -920,7 +926,7 @@ function vadTurn() {
       if (!heard && now - start > 200) { heard = true; showListening(true, "I'm listening..."); }
     } else if (!heard) {
       if (start && now - last > 300) start = 0;                           // a click or a cough, not speech
-      noise = noise * 0.97 + l * 0.03;                                    // follow the room's noise
+      MIC.noise = noise = noise * 0.97 + l * 0.03;                        // follow the room's noise, across turns
     }
     if (heard && (now - last > 1100 || now - start > 30000)) finish(true); // you stopped talking (or 30 s max)
     else if (!heard && now - t0 > 20000) { finish(false); setTimeout(listenTurn, 50); } // long silence: fresh recording, keep listening
