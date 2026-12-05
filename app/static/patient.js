@@ -145,8 +145,11 @@ function start() {
 }
 async function refresh() {
   P = await api(`/api/patients/${ME.id}`);
+  const picked = (() => { try { return localStorage.getItem("rafik_lang"); } catch (e) { return null; } })();
+  if (picked && picked !== P.language && ["ar", "fr", "en"].includes(picked))   // a language picked on this phone (e.g. on the sign-in page) sticks: Rafik speaks it too
+    { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { language: picked } }); P = await api(`/api/patients/${ME.id}`); }
   LANG = P.language || "ar";
-  if (LANG !== UI) { setUiLang(LANG); translatePage(); }   // the interface follows the language Rafik speaks (French keeps the English interface)
+  if (LANG !== UI) { setUiLang(LANG); translatePage(); }   // the interface follows the language Rafik speaks
   const hr = new Date().getHours();
   $("#greet1").textContent = tr("{g}, {name}!", { g: tr(hr < 12 ? "Good morning" : hr < 18 ? "Good afternoon" : "Good evening"), name: first(P.display_name) });
   $("#greet2").textContent = tr("How are you feeling today?");
@@ -211,7 +214,7 @@ function consentSheet() {
     h("button", { class: "btn primary", onclick: async () => { await api(`/api/patients/${ME.id}/consent`, { method: "POST", json: { accepted: true } }); closeSheet(); await refresh(); toast("Thank you! Rafik is ready."); } }, icon("check"), "I agree, Rafik can call me")));
 }
 $("#openSettings").onclick = () => {
-  const seg = h("div", { class: "seg" }, ...[["ar", "تونسي"], ["fr", "Français"], ["en", "English"]].map(([k, l]) => h("button", { class: LANG === k ? "on" : "", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { language: k } }); setUiLang(k); location.reload(); } }, l)));
+  const seg = h("div", { class: "seg" }, ...[["ar", "تونسي"], ["fr", "Français"], ["en", "English"]].map(([k, l]) => h("button", { class: LANG === k ? "on" : "", onclick: async () => { await api(`/api/patients/${ME.id}/prefs`, { method: "POST", json: { language: k } }); setUiLang(k, true); location.reload(); } }, l)));
   const consentSw = h("span", { class: "switch" + (P.consent_at ? " on" : "") });
   sheet(h("div", {},
     h("h2", {}, "Settings"),

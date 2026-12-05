@@ -1,7 +1,7 @@
 // Rafik service worker: shows reminders and "Rafik is calling you" pushes, and opens the app when tapped.
 self.addEventListener("install", () => self.skipWaiting());
 // Pages are refreshed from the server first (up to PAGE_WAIT_MS), then use the current shell cache.
-const SHELL = "rafik-shell-v2", PAGE_WAIT_MS = 3000;
+const SHELL = "rafik-shell-v3", PAGE_WAIT_MS = 3000;
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
   const u = new URL(e.request.url);
